@@ -34,44 +34,46 @@ export const CLOSEDLOOP_TELEMETRY_SAB_BYTES = 8 + CLOSEDLOOP_TELEMETRY_F64_LEN *
  */
 export const CLOSEDLOOP_TELEMETRY_POLL_MS = 48;
 
+// The numeric order is the Rust worklet_engine wire ABI.
+const MODES: readonly ClosedLoopWorkletMode[] = ["sws_plas", "theta_gamma_pac", "rsa_baroreflex"];
+const TRUST: readonly WorkletTrustState[] = ["admit", "hold", "off"];
+const TIERS: readonly SensorRoutingTier[] = ["inactive", "tier1_sub_cycle_phase_lock", "tier2_macro_control"];
+const REFUSALS: readonly WorkletRouteRefusal[] = [
+  "none", "bluetooth_a2dp_refused", "total_latency_exceeded_40ms",
+  "tier2_insufficient_for_sub_cycle", "route_latency_unmeasured",
+  "missing_oscillator_role", "sleep_gate_vetoed",
+];
+
+/** Check numeric domains without filling holes or coercing malformed port values. */
+function validFields(values: Float64Array | readonly number[]): boolean {
+  if (values.length !== CLOSEDLOOP_TELEMETRY_F64_LEN) return false;
+  for (let i = 0; i < values.length; i++) {
+    if (!Number.isFinite(values[i])) return false;
+  }
+  for (const i of [11, 14, 15]) {
+    if (!Number.isSafeInteger(values[i]) || values[i] < 0) return false;
+  }
+  for (const i of [6, 8, 12]) {
+    if (values[i] < 0 || values[i] > 1) return false;
+  }
+  return values[7] >= 0 && values[9] >= 0 && values[10] >= 0 && values[13] >= 0;
+}
+
 /**
- * Decode a 16-element raw `f64` worklet telemetry array into a structured object.
+ * Decode an entire worklet report or reject it without synthesizing a trust decision.
  *
- * @param values 16-element numeric telemetry slice emitted by `ClosedLoopAudioEngine`.
- * @returns Strongly typed telemetry snapshot with caller-safe refusal messaging.
+ * @param values Exact 16-element numeric telemetry slice emitted by ClosedLoopAudioEngine.
+ * @returns Valid snapshot with refusal messaging, or null for malformed data.
  */
 export function decodeClosedLoopTelemetry(
   values: Float64Array | readonly number[],
-): ClosedLoopWorkletTelemetry {
-  const modeNum = Math.trunc(values[0] ?? 0);
-  const mode: ClosedLoopWorkletMode =
-    modeNum === 1 ? "theta_gamma_pac" : modeNum === 2 ? "rsa_baroreflex" : "sws_plas";
-
-  const trustNum = Math.trunc(values[1] ?? 1);
-  const trustState: WorkletTrustState =
-    trustNum === 0 ? "admit" : trustNum === 2 ? "off" : "hold";
-
-  const tierNum = Math.trunc(values[2] ?? 0);
-  const routingTier: SensorRoutingTier =
-    tierNum === 1
-      ? "tier1_sub_cycle_phase_lock"
-      : tierNum === 2
-        ? "tier2_macro_control"
-        : "inactive";
-
-  const refNum = Math.trunc(values[3] ?? 0);
-  const routeRefusal: WorkletRouteRefusal =
-    refNum === 1
-      ? "bluetooth_a2dp_refused"
-      : refNum === 2
-        ? "total_latency_exceeded_40ms"
-        : refNum === 3
-          ? "tier2_insufficient_for_sub_cycle"
-          : refNum === 4
-            ? "route_latency_unmeasured"
-            : refNum === 5
-              ? "missing_oscillator_role"
-              : "none";
+): ClosedLoopWorkletTelemetry | null {
+  if (!validFields(values)) return null;
+  const mode = MODES[values[0]];
+  const trustState = TRUST[values[1]];
+  const routingTier = TIERS[values[2]];
+  const routeRefusal = REFUSALS[values[3]];
+  if (!mode || !trustState || !routingTier || !routeRefusal) return null;
 
   return {
     mode,
@@ -79,18 +81,18 @@ export function decodeClosedLoopTelemetry(
     routingTier,
     routeRefusal,
     refusalReason: refusalMessageFor(routeRefusal),
-    sensorPhaseRad: Number(values[4] ?? 0),
-    predictedEarPhaseRad: Number(values[5] ?? 0),
-    sensorQuality: Number(values[6] ?? 0),
-    phaseUncertaintyRad: Number(values[7] ?? 0),
-    kuramotoOrderR: Number(values[8] ?? 0),
-    totalLatencyMs: Number(values[9] ?? 0),
-    actuationLatencyMs: Number(values[10] ?? 0),
-    plasBurstCount: Math.trunc(Number(values[11] ?? 0)),
-    envelopeGain: Number(values[12] ?? 0),
-    effectiveRhythmHz: Number(values[13] ?? 0),
-    renderedFrames: Math.trunc(Number(values[14] ?? 0)),
-    ingestedPackets: Math.trunc(Number(values[15] ?? 0)),
+    sensorPhaseRad: values[4],
+    predictedEarPhaseRad: values[5],
+    sensorQuality: values[6],
+    phaseUncertaintyRad: values[7],
+    kuramotoOrderR: values[8],
+    totalLatencyMs: values[9],
+    actuationLatencyMs: values[10],
+    plasBurstCount: values[11],
+    envelopeGain: values[12],
+    effectiveRhythmHz: values[13],
+    renderedFrames: values[14],
+    ingestedPackets: values[15],
   };
 }
 
@@ -142,13 +144,14 @@ export function createClosedLoopTelemetryReader(
   };
 }
 
-/** Poll the shared reader when present and preserve the last port or shared snapshot. */
+/** Use only the selected telemetry transport. Faults and lifecycle events always use the port. */
 export function attachTelemetry(
   node: WorkletNodeLike,
   telemetryReader: ClosedLoopTelemetryReader | null,
   options: ClosedLoopWorkletSessionOptions,
 ) {
-  let latestTelemetry: ClosedLoopWorkletTelemetry | null = null;
+  let stopped = false;
+  let portSnapshot: ClosedLoopWorkletTelemetry | null = null;
   // With the shared seqlock, `onTelemetry` is fed by a main-thread poll; a snapshot whose
   // rendered-frame count has not moved is not delivered twice.
   let lastPolledFrames = -1;
@@ -158,11 +161,11 @@ export function attachTelemetry(
           const snapshot = telemetryReader.read();
           if (!snapshot || snapshot.renderedFrames === lastPolledFrames) return;
           lastPolledFrames = snapshot.renderedFrames;
-          latestTelemetry = snapshot;
           options.onTelemetry?.(snapshot);
         }, CLOSEDLOOP_TELEMETRY_POLL_MS)
       : null;
   node.port.onmessage = (event) => {
+    if (stopped) return;
     const payload = event.data as {
       type?: string;
       values?: number[];
@@ -171,9 +174,10 @@ export function attachTelemetry(
       droppedSlots?: number;
       totalDroppedSlots?: number;
     } | null;
-    if (payload?.type === "telemetry" && Array.isArray(payload.values)) {
-      latestTelemetry = decodeClosedLoopTelemetry(payload.values);
-      options.onTelemetry?.(latestTelemetry);
+    if (payload?.type === "telemetry") {
+      if (telemetryReader) return;
+      portSnapshot = Array.isArray(payload.values) ? decodeClosedLoopTelemetry(payload.values) : null;
+      if (portSnapshot) options.onTelemetry?.(portSnapshot);
     } else if (payload?.type === "trust_fault" && payload.reason === "ring_overflow") {
       options.onTrustFault?.({
         reason: "ring_overflow",
@@ -227,16 +231,15 @@ export function attachTelemetry(
   };
 
   return {
-    /** Prefer a consistent shared snapshot and otherwise return the last observed sample, if any. */
+    /** Never substitute an older admission for an unreadable report. */
     readTelemetry(): ClosedLoopWorkletTelemetry | null {
-      const fromSab = telemetryReader?.read() ?? null;
-      if (fromSab) {
-        latestTelemetry = fromSab;
-      }
-      return latestTelemetry;
+      if (stopped) return null;
+      return telemetryReader ? telemetryReader.read() : portSnapshot;
     },
-    /** Stop periodic shared reads without disconnecting the worklet message port. */
+    /** Invalidate both transports before the asynchronous audio fade starts. */
     stopPolling(): void {
+      stopped = true;
+      portSnapshot = null;
       if (telemetryPoll !== null) clearInterval(telemetryPoll);
     },
   };

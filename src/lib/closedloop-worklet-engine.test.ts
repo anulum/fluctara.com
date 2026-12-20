@@ -509,8 +509,9 @@ describe("closedloop-worklet-engine", () => {
       data: { type: "telemetry", values: [0, 0, 1, 0, 0, 0, 1, 0, 0.5, 8, 2.6, 1, 0.5, 0.85, 128, 1] },
     });
     expect(session2.readTelemetry()?.renderedFrames).toBe(128);
-    expect(receivedTelemetry).toEqual([256]);
-    expect(session.readTelemetry()?.renderedFrames).toBe(256);
+    // The shared session must ignore competing port data, even before the first shared write.
+    expect(receivedTelemetry).toEqual([]);
+    expect(session.readTelemetry()).toBeNull();
     harness.ports[0]!.onmessage?.({ data: { type: "stopped", frame: 128 } });
     expect(stopped).toEqual(["stopped"]);
 
@@ -899,6 +900,69 @@ describe("telemetry stays off the audio thread when the shared seqlock carries i
     values[14] = renderedFrames;
     Atomics.store(seq, 0, odd + 1);
   }
+
+  it.each([true, false])("invalidates bad samples and recovers across faults (shared=%s)", async (shared) => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeFakeWorkletCtor();
+      const seen: string[] = [];
+      const faults: number[] = [];
+      const session = await startClosedLoopWorkletSession({
+        wasmModule: realWasmModule,
+        context: makeFakeContext({ withRamps: false }),
+        WorkletNodeCtor: harness.Ctor,
+        disableSharedRing: !shared,
+        onTelemetry: (sample) => seen.push(sample.trustState),
+        onTrustFault: (fault) => faults.push(fault.totalDroppedSlots),
+      });
+      const port = harness.ports[0]!;
+      const buffer = harness.getLastOptions()?.telemetrySab as SharedArrayBuffer;
+      const send = (values: number[] | null) => {
+        if (shared && values) {
+          const seq = new Int32Array(buffer, 0, 2);
+          Atomics.add(seq, 0, 1);
+          new Float64Array(buffer, 8, 16).set(values);
+          Atomics.add(seq, 0, 1);
+          vi.advanceTimersByTime(CLOSEDLOOP_TELEMETRY_POLL_MS);
+        } else {
+          port.onmessage?.({ data: { type: "telemetry", values } });
+        }
+      };
+      const sample = [1, 0, 1, 0, 1, 1, 0.9, 0.1, 0.7, 10, 2.5, 0, 0.8, 6, 256, 2];
+      send(sample);
+      expect(session.readTelemetry()?.trustState).toBe("admit");
+      if (shared) {
+        Atomics.add(new Int32Array(buffer), 0, 1);
+        expect(session.readTelemetry()).toBeNull();
+        Atomics.add(new Int32Array(buffer), 0, 1);
+      } else {
+        send(null);
+        expect(session.readTelemetry()).toBeNull();
+        send(sample.slice(0, 4));
+        expect(session.readTelemetry()).toBeNull();
+      }
+      const next = sample.with(14, 512);
+      for (const bad of [next.with(3, 99), next.with(1, 0.1), next.with(9, NaN), next.with(6, Infinity)]) {
+        send(bad);
+        expect(session.readTelemetry()).toBeNull();
+      }
+      port.onmessage?.({ data: { type: "trust_fault", reason: "ring_overflow", droppedSlots: 1, totalDroppedSlots: 7 } });
+      expect(faults).toEqual([7]);
+      expect(seen).toEqual(["admit"]);
+      send(next.with(1, 2).with(3, 4));
+      expect(session.readTelemetry()?.routeRefusal).toBe("route_latency_unmeasured");
+      expect(seen).toEqual(["admit", "off"]);
+      const queued = port.onmessage;
+      await session.dispose();
+      expect(port.onmessage).toBeNull();
+      queued?.({ data: { type: "telemetry", values: sample } });
+      send(next.with(14, 768));
+      expect(session.readTelemetry()).toBeNull();
+      expect(seen).toEqual(["admit", "off"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("posts port telemetry only without a SharedArrayBuffer", async () => {
     const harness = makeFakeWorkletCtor();

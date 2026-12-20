@@ -1409,6 +1409,10 @@ describe("ClosedLoopPage", () => {
       expect(panel).toHaveTextContent("0.64");
       expect(panel).toHaveTextContent("87%");
       expect(panel).toHaveTextContent("1.25 ms (worklet)");
+      workletMockState.telemetry = null;
+      act(() => vi.advanceTimersByTime(40));
+      expect(panel).not.toHaveTextContent("1.25 ms (worklet)");
+      expect(panel).not.toHaveTextContent("87%");
     } finally {
       vi.useRealTimers();
     }

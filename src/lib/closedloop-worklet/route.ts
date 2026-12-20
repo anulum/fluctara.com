@@ -26,6 +26,8 @@ export function refusalMessageFor(code: WorkletRouteRefusal): string | null {
       return "Sensor timing jitter exceeds 30 degrees of phase uncertainty (Tier 2); sub-cycle cortical stimulation is held until phase lock improves.";
     case "route_latency_unmeasured":
       return "Audio output latency could not be measured on this browser or route (route_latency_unmeasured); verify a wired route under 40 ms via calibrated acoustic loopback before enabling Tier-1 cortical stimulation, or switch to 0.1 Hz RSA baroreflex pacing.";
+    case "sleep_gate_vetoed":
+      return "The sleep gate has paused audio cues until its conditions are met.";
     case "missing_oscillator_role":
       return "Loaded oscillator network does not declare the rhythm node role required for the selected closed-loop mode; stimulation is held until a compatible network or mode is selected.";
     default:

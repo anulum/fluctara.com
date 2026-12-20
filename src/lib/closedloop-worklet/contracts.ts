@@ -25,7 +25,8 @@ export type WorkletRouteRefusal =
   | "total_latency_exceeded_40ms"
   | "tier2_insufficient_for_sub_cycle"
   | "route_latency_unmeasured"
-  | "missing_oscillator_role";
+  | "missing_oscillator_role"
+  | "sleep_gate_vetoed";
 
 /** Caller-safe refusal notice emitted when a mode switch asks for an undeclared oscillator role. */
 export interface WorkletModeRefusal {
@@ -503,7 +504,7 @@ export interface ClosedLoopWorkletSession {
   loadCompiledProgram(programJson: string): void;
   /** Explicitly clear a latched ControlTrustGate OFF state. */
   resetTrust(): void;
-  /** Read the latest telemetry snapshot synchronously from the seqlock or last port report. */
+  /** Read a valid snapshot, or null for absent, invalid, torn or disposed telemetry. */
   readTelemetry(): ClosedLoopWorkletTelemetry | null;
   /** Smoothly ramp gain to zero over 12 ms, destroy the WASM handle, and close owned context. */
   dispose(): Promise<void>;

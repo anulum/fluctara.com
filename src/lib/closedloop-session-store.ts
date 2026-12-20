@@ -569,7 +569,7 @@ function pumpWorkletSensors(session: ClosedLoopWorkletSession): void {
     publishSafety({ hrBpm: hr, eegPeakUv: safetyPeakSample(step.ingest?.samples) });
   }
   const snap = session.readTelemetry();
-  if (snap) {
+  if (snap !== snapshot.workletTelemetry) {
     patch({ workletTelemetry: snap });
   }
 }

@@ -48,3 +48,31 @@ power loss cannot run cleanup; logs and browser traces remain test evidence.
 The [native documentation contract](native-documentation.md) requires
 JSDoc on newly added or materially changed exported TypeScript signatures while
 keeping architecture and production-path examples in their canonical sources.
+
+## Closed-loop worklet telemetry
+
+The processor sends exactly 16 finite numbers in a MessagePort array or writes
+16 Float64 values after the eight-byte shared header. The first Int32 is the
+sequence number. Zero means no report and an odd value means a write is in
+progress. The reader accepts a copy only between identical nonzero even reads,
+retrying a changed sequence once. A shared session ignores port telemetry but
+still receives fault and lifecycle events there.
+
+| Slot | Meaning |
+| --- | --- |
+| 0 | Mode 0 SWS PLAS, 1 theta-gamma PAC, 2 RSA |
+| 1 | Trust 0 admit, 1 hold, 2 off |
+| 2 | Routing 0 inactive, 1 sub-cycle, 2 macro |
+| 3 | Refusal 0 none, 1 A2DP, 2 latency limit, 3 insufficient tier, 4 unmeasured, 5 missing oscillator role, 6 sleep gate veto |
+| 4–5 | Sensor and predicted ear phases in radians |
+| 6–8 | Quality, nonnegative phase uncertainty in radians and order parameter R |
+| 9–10 | Nonnegative total and actuation delays in milliseconds |
+| 11–13 | Burst count, envelope gain and nonnegative rhythm frequency in Hz |
+| 14–15 | Rendered frame and ingested packet counts |
+
+Quality, R and gain range from zero to one. Counts are nonnegative safe
+integers. Unknown codes, fractional codes, malformed fields and torn reads
+return `null`. No telemetry callback fires for an invalid sample. The UI
+clears the previous reading on its next poll. A new valid report restores
+the display without resetting the processor trust gate or overriding a fault.
+Disposing the session stops polling and invalidates further reads.
