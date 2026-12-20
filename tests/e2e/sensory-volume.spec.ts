@@ -284,3 +284,37 @@ test("load only the requested anatomy, reject corruption and reuse verified data
   await expect(credit).toBeVisible({ timeout: 20000 });
   expect(requests).toEqual([female, "/api/v1/catalogue/anatomy/male"]);
 });
+
+test("section removes surface hits and restores the same sensor across specimens", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const cut = map.getByLabel("Cut depth from the front");
+  const ref = map.getByLabel("Reference anatomy");
+  const sensor = map.getByLabel("Inspect sensory site");
+  const canvas = scene.locator("canvas").last();
+  const centre = () =>
+    canvas.evaluate(
+      (node: HTMLCanvasElement) =>
+        node.getContext("2d")!.getImageData(node.width / 2, node.height / 2, 1, 1).data[3],
+    );
+  for (const id of ["female", "male", "bp3d"]) {
+    await ref.selectOption(id);
+    await expect(ref).toHaveValue(id, { timeout: 20000 });
+    await sensor.selectOption("chest-ecg");
+    await expect(map.getByLabel("Atlas region")).toHaveValue("selected");
+    await scene.scrollIntoViewIfNeeded();
+    await expect.poll(centre).toBeGreaterThan(0);
+    await cut.press("Home");
+    await expect(cut).toHaveAttribute("aria-valuetext", "Z -18 cm · Selected site outside cut");
+    await expect.poll(centre).toBe(0);
+    await canvas.press("ArrowRight");
+    await expect.poll(centre).toBe(0);
+    await expect(sensor).toHaveValue("chest-ecg");
+    await cut.press("End");
+    await expect(cut).toHaveAttribute("aria-valuetext", "Full view");
+    await scene.scrollIntoViewIfNeeded();
+    await expect.poll(centre).toBeGreaterThan(0);
+  }
+});

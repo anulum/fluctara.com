@@ -102,6 +102,19 @@ For a complete rebuild, add `isa_BP3D_4.0_obj_99.zip` and
 Run the command above with `--whole-body`. The builder verifies all four source
 digests. Keep the source archives outside the client bundle.
 
+## Surface landmarks and sections
+
+Whole-body references project each illustrative site onto the closest triangle
+of that specimen’s skin. The thorax subset has no skin and keeps its chest
+landmarks. These are approximate sites, independent of device calibration.
+
+**Section** moves along the model’s front-to-back axis even after rotation.
+The readout gives the Z coordinate in centimetres relative to the atlas origin.
+A cut removes surface markers and their hit targets together. Active route
+endpoints outside the section move into the top strip. Selection and device
+access stay unchanged. Press **End** on the slider to restore the full view.
+The illustrative volume uses its own unitless levels.
+
 ## Choosing a reference and inspecting depth
 
 In **3D volume**, use **Reference anatomy** to load a whole-body model directly.
