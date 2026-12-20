@@ -212,3 +212,52 @@ test("a late dismissal failure belongs only to the original analytics account", 
   await expect(page.locator("main").getByText("Failed to fetch", { exact: true })).toHaveCount(0);
   await expect(dismiss).toBeVisible();
 });
+test("session history drops an open recording on withdrawal and account change", async ({ page }, testInfo) => {
+  await open(page, 0, "en", "/privacy");
+  const card = page.getByRole("article").filter({
+    has: page.getByRole("heading", { name: "Optional biometric and sensor processing" }),
+  });
+  await card.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
+  const protocol = `synthetic-session-${testInfo.project.name}`;
+  const headers = { "X-CSRF-Token": sessions()[0].csrf };
+  const created = await page.request.post("/api/v1/sessions", { headers, data: { protocol_id: protocol } });
+  expect(created.status()).toBe(200);
+  const { id } = await created.json() as { id: string };
+  const path = `/api/v1/sessions/${encodeURIComponent(id)}/recording`;
+  const recorded = await page.request.post(path, {
+    headers,
+    data: { samples: [{ t_s: 0, evs_score: 60, heart_rate: 68 }, { t_s: 10, evs_score: 90, heart_rate: 72 }] },
+  });
+  expect(recorded.status()).toBe(200);
+
+  const history = await page.context().newPage();
+  try {
+    await history.route("**/*", (route) => new URL(route.request().url()).hostname === "127.0.0.1"
+      ? route.continue() : route.abort());
+    await history.goto("/sessions-history");
+    const row = history.getByRole("listitem").filter({ hasText: protocol });
+    const replay = row.getByRole("button", { name: "Replay" });
+    const trace = history.getByLabel("EVS score over the session");
+    const heartRate = history.getByText("Mean heart rate 70 bpm");
+    await replay.click();
+    await expect(trace).toBeVisible();
+    await expect(heartRate).toBeVisible();
+
+    await card.getByRole("button", { name: "Withdraw", exact: true }).click();
+    await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
+    await expect(trace).toHaveCount(0);
+    await expect(heartRate).toHaveCount(0);
+    await replay.click();
+    await expect(row.getByText("No telemetry was recorded for this session.")).toBeVisible();
+
+    // Fail the new account's list request to expose stale rows and destructive controls.
+    await history.route("**/api/v1/sessions?*", (route) => route.abort("failed"));
+    await switchAccount(history, 1);
+    await expect(history.locator("main").getByText("Failed to fetch", { exact: true })).toBeVisible();
+    await expect(row).toHaveCount(0);
+    await expect(history.getByRole("button", { name: /Delete session/ })).toHaveCount(0);
+  } finally {
+    await history.close();
+  }
+});
