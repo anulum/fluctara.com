@@ -493,6 +493,10 @@ test("registered regional anatomy shares one frame without invented sensor sites
   await upload(obj.replace("300 10", "300 900"));
   await expect(map.getByText(/Organ outside skin bounds/)).toBeVisible();
   await expect(map.locator(".atlas-depth")).toContainText("Heart");
+  await upload(obj.replace("FLUCTARA-Region", "FLUCTARA-Motion00"));
+  await expect(map.getByText(/Predicted phase 00/)).toBeVisible();
+  await expect(map.getByLabel("Inspect sensory site")).toBeDisabled();
+  await expect(map.getByRole("button", { name: "Place on skin" })).toHaveCount(0);
   await map.getByRole("button", { name: "Body atlas" }).click();
   await expect(map.getByLabel("Inspect sensory site")).toBeEnabled();
 });
