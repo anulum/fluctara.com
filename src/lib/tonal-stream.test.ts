@@ -42,6 +42,18 @@ describe("continuous tonal source", () => {
     expect(addModule).not.toHaveBeenCalled();
   });
 
+  it("rejects invalid oscillator phases before loading the worklet", async () => {
+    // Module loading would reject with "AudioWorklet is required" on this context.
+    const context = {} as BaseAudioContext;
+    const body = { type: "binaural" as const, carrierHz: 200, beatHz: 10, amplitude: 0.5 };
+    for (const component of ["leftRad", "rightRad", "pulseRad"]) {
+      for (const value of [NaN, Infinity, -Infinity, -0.01, Math.PI * 2]) {
+        const phase = { leftRad: 0, rightRad: 0, pulseRad: 0, [component]: value };
+        await expect(createTonalStreamSource(context, body, phase)).rejects.toThrow(/initial phase/);
+      }
+    }
+  });
+
   it("preloads once and passes independent stereo phase custody", async () => {
     vi.stubGlobal("AudioWorkletNode", FakeWorkletNode);
     const addModule = vi.fn().mockResolvedValue(undefined);
@@ -51,12 +63,14 @@ describe("continuous tonal source", () => {
     } as unknown as AudioContext;
     const phase = { leftRad: 0.2, rightRad: 1.1, pulseRad: 2.2 };
     await prepareTonalStream(context);
+    const supplied = { ...phase };
     const source = await createTonalStreamSource(
       context,
       { type: "binaural", carrierHz: 200, beatHz: 10, amplitude: 0.6 },
-      phase,
+      supplied,
     );
 
+    supplied.leftRad = Infinity;
     expect(addModule).toHaveBeenCalledTimes(1);
     const destination = {} as AudioNode;
     source.connect(destination);

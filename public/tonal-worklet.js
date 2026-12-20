@@ -83,7 +83,13 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.config = options.processorOptions?.config ?? {};
-    this.initialPhase = options.processorOptions?.initialPhase ?? {};
+    const { leftRad = 0, rightRad = 0, pulseRad = 0 } = options.processorOptions?.initialPhase ?? {};
+    for (const angle of [leftRad, rightRad, pulseRad]) {
+      if (!Number.isFinite(angle) || angle < 0 || angle >= TAU) {
+        throw new RangeError("Invalid tonal initial phase: expected radians in [0, 2π)");
+      }
+    }
+    this.initialPhase = { leftRad, rightRad, pulseRad };
     this.startFrame = Math.max(
       0,
       Math.trunc(Number(options.processorOptions?.startFrame) || 0),
@@ -173,9 +179,9 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
 
   /** Restore the initial phase at the authored sample-clock anchor. */
   reset() {
-    this.leftPhase = Number(this.initialPhase.leftRad) || 0;
-    this.rightPhase = Number(this.initialPhase.rightRad) || 0;
-    this.pulsePhase = Number(this.initialPhase.pulseRad) || 0;
+    this.leftPhase = this.initialPhase.leftRad;
+    this.rightPhase = this.initialPhase.rightRad;
+    this.pulsePhase = this.initialPhase.pulseRad;
     this.leftHz = makeRamp(this.leftHz.target);
     this.rightHz = makeRamp(this.rightHz.target);
     this.pulseHz = makeRamp(this.pulseHz.target);

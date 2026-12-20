@@ -59,8 +59,16 @@ function processorConfig(body: TonalSceneBody): TonalProcessorConfig {
 export async function createTonalStreamSource(
   context: BaseAudioContext,
   body: TonalSceneBody,
-  initialPhase: OscillatorPhase,
+  phase: OscillatorPhase,
 ): Promise<StoppableAudioSource> {
+  // Keep the phase validated here unchanged through asynchronous loading and delayed start.
+  const { leftRad, rightRad, pulseRad } = phase;
+  for (const angle of [leftRad, rightRad, pulseRad]) {
+    if (!Number.isFinite(angle) || angle < 0 || angle >= Math.PI * 2) {
+      throw new RangeError("Invalid tonal initial phase: expected radians in [0, 2π)");
+    }
+  }
+  const initialPhase = { leftRad, rightRad, pulseRad };
   await loadModule(context);
   let destination: AudioNode | null = null;
   let node: AudioWorkletNode | null = null;

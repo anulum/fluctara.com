@@ -68,6 +68,15 @@ enabled. On Linux without a display, prefix them with
 listening allowances. Install the required browsers with
 `pnpm exec playwright install --with-deps chromium chrome`.
 
+## Starting a tonal source
+
+The player copies the left, right and pulse phases before loading the
+processor. Each angle must be finite and in radians from zero inclusive
+to one full turn exclusive. These are the same bounds used by the native
+oscillator. The processor also validates its own input before generating
+audio. An omitted phase component in a direct worklet request starts at
+zero. Reset and rearm use the validated angles.
+
 ## Measured native cost
 
 Run `pnpm bench:signal-routing /absolute/new/owned/directory` to measure

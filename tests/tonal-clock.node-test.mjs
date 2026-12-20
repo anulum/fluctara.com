@@ -37,6 +37,27 @@ const config = { kind: "stereo-sine", leftHz: 220, rightHz: 230, pulseHz: 10,
   amplitude: 0.25, dutyCycle: 0.5, edgeSamples: 220 };
 const phase = { leftRad: 0.4, rightRad: 1.1, pulseRad: 0.3 };
 
+for (const component of ["leftRad", "rightRad", "pulseRad"]) {
+  test(`refuses invalid ${component} before starting either output channel`, () => {
+    for (const value of [NaN, Infinity, -Infinity, -0.01, 2 * Math.PI, "0", null]) {
+      assert.throws(() => processor(48000, { config, initialPhase: { ...phase, [component]: value } }),
+        /initial phase/, String(value));
+    }
+  });
+}
+
+test("omitted phases default to zero and a valid phase survives rearming", () => {
+  const zero = processor(48000, { config });
+  assert.equal(zero.render(0, 1).output[0][0], 0);
+  const initialPhase = { leftRad: 2 * Math.PI - 0.01, rightRad: 0, pulseRad: 0 };
+  const voice = processor(48000, { config, initialPhase });
+  const first = voice.render(0).output;
+  assert.ok(first.every(channel => channel.every(Number.isFinite)));
+  assert.equal(first[0][0], Math.fround(Math.sin(initialPhase.leftRad) * config.amplitude));
+  voice.send({ type: "arm", startFrame: 128 });
+  assert.deepEqual(voice.render(128).output, first);
+});
+
 test("realtime tonal changes ramp frequency and gain without resetting the authored phase", () => {
   const rate = 48_000;
   const rampFrames = 576;
