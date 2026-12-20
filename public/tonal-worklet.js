@@ -37,6 +37,13 @@ function audibleTone(hz, ceiling) {
  */
 
 /**
+ * @typedef {object} TonalInitialPhase Oscillator phases checked once, in radians within [0, 2π).
+ * @property {number} leftRad Starting phase of the left carrier.
+ * @property {number} rightRad Starting phase of the right carrier.
+ * @property {number} pulseRad Starting phase of the pulse envelope.
+ */
+
+/**
  * Deterministic per-sample linear parameter smoother mirroring Rust LinearParameterRamp.
  * @returns {TonalParameterRamp} Ramp initialised at rest.
  */
@@ -89,6 +96,7 @@ class FluctaraTonalStream extends AudioWorkletProcessor {
         throw new RangeError("Invalid tonal initial phase: expected radians in [0, 2π)");
       }
     }
+    /** @type {TonalInitialPhase} Validated phases that every start restores. */
     this.initialPhase = { leftRad, rightRad, pulseRad };
     this.startFrame = Math.max(
       0,

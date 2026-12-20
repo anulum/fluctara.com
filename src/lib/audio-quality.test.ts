@@ -8,8 +8,11 @@
 import { describe, expect, it } from "vitest";
 import { cycleAlignmentError, inspectWavBlob } from "./audio-quality";
 
-function pcm16Stereo(left: number[], right: number[], sampleRate: number): Blob {
-  const dataSize = left.length * 4;
+/** Encode equal-length integer channels as an interleaved 16-bit PCM WAVE file. */
+function pcm16(channels: number[][], sampleRate: number): Blob {
+  const blockAlign = channels.length * 2;
+  const frames = channels[0].length;
+  const dataSize = frames * blockAlign;
   const buffer = new ArrayBuffer(44 + dataSize);
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
@@ -22,18 +25,21 @@ function pcm16Stereo(left: number[], right: number[], sampleRate: number): Blob 
   put(12, "fmt ");
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
-  view.setUint16(22, 2, true);
+  view.setUint16(22, channels.length, true);
   view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 4, true);
-  view.setUint16(32, 4, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
   view.setUint16(34, 16, true);
   put(36, "data");
   view.setUint32(40, dataSize, true);
-  for (let frame = 0; frame < left.length; frame++) {
-    view.setInt16(44 + frame * 4, left[frame], true);
-    view.setInt16(46 + frame * 4, right[frame], true);
+  for (let frame = 0; frame < frames; frame++) {
+    channels.forEach((samples, channel) => view.setInt16(44 + frame * blockAlign + channel * 2, samples[frame], true));
   }
   return new Blob([buffer], { type: "audio/wav" });
+}
+
+function pcm16Stereo(left: number[], right: number[], sampleRate: number): Blob {
+  return pcm16([left, right], sampleRate);
 }
 
 describe("inspectWavBlob", () => {
@@ -47,6 +53,14 @@ describe("inspectWavBlob", () => {
     expect(report.seams[0].channels[0].slopeJump).toBeCloseTo(-0.2, 4);
     expect(report.truePeakDbtp).toBeNull();
     expect(report.authority).toContain("not an audibility");
+  });
+
+  it("numbers the channels of a non-stereo file that names no order", async () => {
+    const report = await inspectWavBlob(pcm16([[16384, 16384], [0, 0], [-16384, -16384]], 8_000));
+    expect(report.channelCount).toBe(3);
+    expect(report.channelOrder).toEqual(["channel_0", "channel_1", "channel_2"]);
+    expect(report.channels.map((channel) => channel.label)).toEqual(report.channelOrder);
+    expect(report.channels.map((channel) => channel.dcOffset)).toEqual([0.5, 0, -0.5]);
   });
 
   it("fails closed on ambiguous channel order", async () => {
