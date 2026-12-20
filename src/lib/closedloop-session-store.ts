@@ -787,7 +787,8 @@ export async function startClosedLoopSession(): Promise<void> {
           rememberFlightEntry(decision.flightEntry);
         },
         onRouteAssessmentChange: (updated) => {
-          if (worklet === session) patch({ routeAssessment: updated });
+          // A device listing may resolve before the session promise returns.
+          if (worklet && worklet === session) patch({ routeAssessment: updated });
         },
       });
       if (!wantRunning || myRun !== runGeneration) {

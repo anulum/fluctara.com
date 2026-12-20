@@ -647,7 +647,12 @@ describe("ClosedLoopPage", () => {
       workletMockState.telemetry = null;
       act(() => vi.advanceTimersByTime(40));
       expect(screen.getByRole("alert").textContent).toMatch(/Bluetooth A2DP/);
-      workletMockState.telemetry = initialTel;
+      // A delayed frame from the previous route must not obscure the active refusal.
+      workletMockState.telemetry = {
+        ...initialTel,
+        routeRefusal: "route_latency_unmeasured",
+        refusalReason: "Previous output latency unmeasured",
+      };
       act(() => vi.advanceTimersByTime(40));
 
       expect(workletMockState.ingestSamples).toHaveBeenCalledWith(

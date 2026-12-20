@@ -7,11 +7,8 @@
 // Fluctara — Audio graph lifetime, sensor ingestion and live route changes
 
 import { createDiscreteMultichannelHost, type ManagedDiscreteMultichannelHost } from "../audio-graph";
-import {
-  bindContextOutputSink,
-  isConcreteAudioSinkId,
-  listAudioOutputSinks,
-} from "../loopback-calibration";
+import { isConcreteAudioSinkId } from "../loopback-sinks";
+import { prepareOutputRoute } from "./output-route";
 import type { ClosedLoopSafetyObservation } from "../safety-actuator";
 import type { SignalFrameV1 } from "../sensor-bus";
 import { readAudioContextClock, type AudioClockSnapshot } from "../visual-dose";
@@ -28,7 +25,6 @@ import type {
 } from "./contracts";
 import { loadClosedLoopWasmModule, ensureWorkletModuleRegistered } from "./loader";
 import { qualityCode, createSensorSampleRingBuffer, inferWorkletSlotForMeasure } from "./ring";
-import { isPositiveFinite, assessAudioRouteLatency, applyLatencyOverride } from "./route";
 import { createClosedLoopTelemetryReader, attachTelemetry } from "./telemetry";
 
 /** Registered AudioWorkletProcessor identifier inside public/closedloop-worklet.js. */
@@ -75,6 +71,14 @@ export async function startClosedLoopWorkletSession(
     throw new Error("AudioWorklet is not supported on this AudioContext");
   }
 
+  // Remember even a default-to-default switch, whose readback stays empty.
+  const initialSink = context.sinkId;
+  let changedDuringLoad = false;
+  const noteSwitch = () => { changedDuringLoad = true; };
+  const defaultDevices = !isConcreteAudioSinkId(initialSink) && typeof navigator !== "undefined"
+    ? navigator.mediaDevices : undefined;
+  context.addEventListener?.("sinkchange", noteSwitch);
+  defaultDevices?.addEventListener?.("devicechange", noteSwitch);
   let wasmModule: WebAssembly.Module;
   try {
     wasmModule = options.wasmModule ?? (await loadClosedLoopWasmModule(options.fetcher));
@@ -82,54 +86,15 @@ export async function startClosedLoopWorkletSession(
   } catch (err) {
     if (ownsContext && context.state !== "closed") await context.close();
     throw err;
+  } finally {
+    context.removeEventListener?.("sinkchange", noteSwitch);
+    defaultDevices?.removeEventListener?.("devicechange", noteSwitch);
   }
 
-  let sinkRevision = 0;
-  let bindingPending = false;
-  let activeSinkId: string | null = null;
-  if (isConcreteAudioSinkId(options.sinkId)) {
-    const binding = await bindContextOutputSink(context, options.sinkId);
-    if (binding.bound && binding.sinkId) {
-      activeSinkId = binding.sinkId;
-    }
-  } else if (isConcreteAudioSinkId(context.sinkId)) {
-    activeSinkId = context.sinkId.trim();
-  }
-
-  let sinkLabel = options.sinkLabel ?? null;
-  let transportKind = options.transportKind ?? null;
-  let latencyOverrideMs = options.outputLatencyOverrideMs ?? null;
-  const initialLoopbackMs = options.calibratedLoopbackMs ?? undefined;
-  let calibratedLoopbackMs: number | null =
-    (!isConcreteAudioSinkId(options.sinkId) || activeSinkId !== null) && isPositiveFinite(initialLoopbackMs)
-    ? initialLoopbackMs
-    : null;
-  let loopbackCalibration = options.loopbackCalibration ?? null;
-
-  const computeAssessment = (): AudioRouteAssessment => {
-    const effectiveSinkId =
-      typeof context.sinkId === "string"
-        ? (isConcreteAudioSinkId(context.sinkId) && context.sinkId.trim() === activeSinkId
-            ? activeSinkId
-            : null)
-        : activeSinkId;
-    if (effectiveSinkId !== activeSinkId) calibratedLoopbackMs = null;
-    const probed = assessAudioRouteLatency({
-      baseLatencyS: context.baseLatency,
-      outputLatencyS: context.outputLatency,
-      sampleRateHz: context.sampleRate,
-      maxChannelCount: context.destination.maxChannelCount,
-      sinkId: effectiveSinkId,
-      sinkLabel,
-      transportKind,
-      sensorLatencyMs: 4,
-      calibratedLoopbackMs,
-      loopbackCalibration,
-    });
-    return applyLatencyOverride(probed, latencyOverrideMs, calibratedLoopbackMs);
-  };
-
-  let currentAssessment = computeAssessment();
+  const outputRoute = await prepareOutputRoute(
+    context, options, changedDuringLoad || initialSink !== context.sinkId,
+  );
+  const currentAssessment = outputRoute.assessment();
   const ring = options.disableSharedRing ? null : createSensorSampleRingBuffer();
   const telemetryReader = options.disableSharedRing ? null : createClosedLoopTelemetryReader();
 
@@ -185,9 +150,40 @@ export async function startClosedLoopWorkletSession(
     master.connect(analyser as unknown as WorkletAudioNodeLike);
   }
 
-  if (context.state === "suspended") {
-    await context.resume();
+  /** Detach the silent graph on startup failure or after the shutdown ramp. */
+  function disconnectGraph(): void {
+    node.disconnect();
+    splitter.disconnect();
+    leftTrim.disconnect();
+    rightTrim.disconnect();
+    merger.disconnect();
+    master.disconnect();
+    analyser?.disconnect();
   }
+
+  // The browser can switch outputs during resume, including between two default devices.
+  // Update the processor while muted. The caller reads the initial assessment on return.
+  let running = false;
+  outputRoute.listen((assessment) => {
+    node.port.postMessage({
+      type: "route",
+      outputLatencyMs: assessment.outputLatencyMs,
+      isBluetoothA2dp: assessment.isBluetoothA2dp,
+      latencyMeasured: assessment.latencyMeasured,
+    });
+    if (running) options.onRouteAssessmentChange?.(assessment);
+  });
+
+  try {
+    if (context.state === "suspended") await context.resume();
+    outputRoute.checkReadback();
+  } catch (err) {
+    outputRoute.dispose();
+    disconnectGraph();
+    if (ownsContext && context.state !== "closed") await context.close();
+    throw err;
+  }
+  running = true;
   const now = context.currentTime;
   if (master.gain.setValueAtTime && master.gain.linearRampToValueAtTime) {
     master.gain.setValueAtTime(0, now);
@@ -278,58 +274,6 @@ export async function startClosedLoopWorkletSession(
     });
   }
 
-  const pushRouteReassessment = (): AudioRouteAssessment => {
-    currentAssessment = computeAssessment();
-    if (!disposed) {
-      node.port.postMessage({
-        type: "route",
-        outputLatencyMs: currentAssessment.outputLatencyMs,
-        isBluetoothA2dp: currentAssessment.isBluetoothA2dp,
-        latencyMeasured: currentAssessment.latencyMeasured,
-      });
-      options.onRouteAssessmentChange?.(currentAssessment);
-    }
-    return currentAssessment;
-  };
-
-  const handleSinkChange = () => {
-    if (disposed) return;
-    sinkRevision++;
-    bindingPending = false;
-    const nextSink = isConcreteAudioSinkId(context.sinkId) ? context.sinkId.trim() : null;
-    if (!nextSink || nextSink !== activeSinkId) calibratedLoopbackMs = null;
-    activeSinkId = nextSink;
-    pushRouteReassessment();
-  };
-
-  const handleDeviceChange = () => {
-    if (disposed) return;
-    const observedSink = activeSinkId;
-    const revision = sinkRevision;
-    const revoke = () => {
-      if (disposed || revision !== sinkRevision) return;
-      sinkRevision++;
-      activeSinkId = null;
-      calibratedLoopbackMs = null;
-      pushRouteReassessment();
-    };
-    if (!observedSink) {
-      // A default device can change without exposing a new ID.
-      if (calibratedLoopbackMs !== null) revoke();
-      return;
-    }
-    void listAudioOutputSinks()
-      .then((sinks) => {
-        if (!sinks.some((s) => s.concrete && s.deviceId === observedSink)) revoke();
-      })
-      .catch(revoke);
-  };
-
-  context.addEventListener?.("sinkchange", handleSinkChange);
-  const mediaDevicesEvents =
-    typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
-  mediaDevicesEvents?.addEventListener?.("devicechange", handleDeviceChange);
-
   const pushIngestSamples = (input: {
     slotIdx: number;
     samples: readonly number[] | Float64Array;
@@ -370,54 +314,13 @@ export async function startClosedLoopWorkletSession(
       return readAudioContextClock(context as unknown as BaseAudioContext, true);
     },
     routeAssessment(): AudioRouteAssessment {
-      return currentAssessment;
+      return outputRoute.assessment();
     },
     setMode(mode: ClosedLoopWorkletMode): void {
       if (disposed) return;
       node.port.postMessage({ type: "mode", mode });
     },
-    updateRouteProfile(update): AudioRouteAssessment {
-      const requested = update.sinkId === undefined
-        ? activeSinkId
-        : isConcreteAudioSinkId(update.sinkId) ? update.sinkId.trim() : null;
-      const changingSink = update.sinkId !== undefined && (requested !== activeSinkId || bindingPending);
-      if (changingSink) {
-        sinkRevision++;
-        bindingPending = requested !== null;
-        activeSinkId = null;
-        calibratedLoopbackMs = null;
-      }
-      if (requested && changingSink) {
-        const revision = sinkRevision;
-        void bindContextOutputSink(context, requested).then((res) => {
-          if (disposed || revision !== sinkRevision) return;
-          bindingPending = false;
-          if (!res.bound || res.sinkId !== requested || context.sinkId !== requested) return;
-          activeSinkId = requested;
-          calibratedLoopbackMs = null;
-          pushRouteReassessment();
-        });
-      }
-      if (update.sinkLabel !== undefined && update.sinkLabel !== sinkLabel) {
-        sinkLabel = update.sinkLabel;
-        calibratedLoopbackMs = null;
-      }
-      if (update.transportKind !== undefined && update.transportKind !== transportKind) {
-        transportKind = update.transportKind;
-        calibratedLoopbackMs = null;
-      }
-      if (update.outputLatencyOverrideMs !== undefined) {
-        latencyOverrideMs = update.outputLatencyOverrideMs;
-      }
-      if (!bindingPending && !changingSink && update.calibratedLoopbackMs !== undefined) {
-        const nextLoopbackMs = update.calibratedLoopbackMs ?? undefined;
-        calibratedLoopbackMs = isPositiveFinite(nextLoopbackMs) ? nextLoopbackMs : null;
-      }
-      if (update.loopbackCalibration !== undefined) {
-        loopbackCalibration = update.loopbackCalibration ?? null;
-      }
-      return pushRouteReassessment();
-    },
+    updateRouteProfile: outputRoute.update,
     ingestSamples: pushIngestSamples,
     evaluateSafety(observation: ClosedLoopSafetyObservation): void {
       if (disposed) return;
@@ -508,8 +411,7 @@ export async function startClosedLoopWorkletSession(
     async dispose(): Promise<void> {
       if (disposed) return;
       disposed = true;
-      context.removeEventListener?.("sinkchange", handleSinkChange);
-      mediaDevicesEvents?.removeEventListener?.("devicechange", handleDeviceChange);
+      outputRoute.dispose();
       telemetry.stopPolling();
       const stopAt = context.currentTime;
       if (master.gain.setValueAtTime && master.gain.linearRampToValueAtTime) {
@@ -523,13 +425,7 @@ export async function startClosedLoopWorkletSession(
       node.port.onmessage = null;
       multichannelHost?.dispose();
       releaseDiscreteTaps();
-      node.disconnect();
-      splitter.disconnect();
-      leftTrim.disconnect();
-      rightTrim.disconnect();
-      merger.disconnect();
-      master.disconnect();
-      analyser?.disconnect();
+      disconnectGraph();
       if (ownsContext && context.state !== "closed") {
         await context.close();
       }

@@ -167,8 +167,8 @@ export default function ClosedLoopPage() {
   const isWorkletMode = engineChoice !== "server_macro";
   const tier1Selected = engineChoice === "sws_plas" || engineChoice === "theta_gamma_pac";
   const refusalNotice =
-    workletTelemetry?.refusalReason ??
-    (tier1Selected ? (routeAssessment?.refusalReason ?? null) : null);
+    (tier1Selected ? routeAssessment?.refusalReason : null) ??
+    workletTelemetry?.refusalReason ?? null;
   const concreteOutputSinks = outputSinks.filter((s) => s.concrete);
   const presetLatencyMs = closedLoopRoutePresetLatencyMs(routePreset);
   const configuredRouteLabel =

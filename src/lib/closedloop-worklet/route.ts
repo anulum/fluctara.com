@@ -116,12 +116,14 @@ function measureOutputLatency(input: AudioRouteProbeInput) {
  * so Safari/Firefox routes never collapse their phase-prediction horizon to one 2.67 ms quantum.
  *
  * @param input Observed `AudioContext` latencies, channel count, and route metadata.
+ * @param requireLoopback Ignore browser-only measurements while the new transport is unknown.
  * @returns Route latency assessment with caller-safe refusal messaging.
  */
-export function assessAudioRouteLatency(input: AudioRouteProbeInput): AudioRouteAssessment {
+export function assessAudioRouteLatency(input: AudioRouteProbeInput, requireLoopback = false): AudioRouteAssessment {
   const { outputLatencyMs, latencyMeasured: outputMeasured, calibratedLoopback, slowLoopback } =
     measureOutputLatency(input);
   const latencyMeasured = outputMeasured &&
+    (!requireLoopback || calibratedLoopback || slowLoopback) &&
     (input.sensorLatencyMs === undefined || isNonNegativeFinite(input.sensorLatencyMs));
   const sensorMs = nonNegativeFinite(input.sensorLatencyMs);
   const totalLatencyMs = outputLatencyMs + sensorMs;

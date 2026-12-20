@@ -328,7 +328,7 @@ missing, stale or altered module is refused, not run.
 
 `/closedloop` offers both server-adapted macro entrainment rules over `/ws/closedloop` and a
 local WebAssembly `AudioWorklet` engine (`public/closedloop-worklet.js`,
-`public/fluctara_wasm_bg.wasm`, `src/lib/closedloop-worklet-engine.ts`) executing inside
+`public/fluctara_worklet_wasm_bg.wasm`, `src/lib/closedloop-worklet-engine.ts`) executing inside
 `AudioWorkletGlobalScope` with lock-free `SharedArrayBuffer` SPSC ring transport (falling back to
 `MessagePort` when cross-origin isolation is absent). Production pages are cross-origin isolated
 (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`), so the
@@ -339,7 +339,10 @@ slow-oscillation up-state pink-noise bursts (`SWS PLAS`), EEG theta-gamma phase-
 (`PAC`), and `0.1 Hz` cardiorespiratory baroreflex pacing (`RSA`). Uncalibrated Bluetooth `A2DP`
 sinks and combined sensor-to-ear latencies above `40 ms` are automatically refused for sub-cycle
 Tier-1 modes (`SWS PLAS` and `PAC`), and latched `ControlTrustGate` `off` states require an
-explicit operator reset. All outputs are mathematical DSP and control signals, not clinical
+explicit operator reset. Switching outputs, including during startup, discards the
+previous numeric delay and transport hints. Confirm the new route or use a valid
+calibration for that device before resuming Tier-1 playback.
+All outputs are mathematical DSP and control signals, not clinical
 measurements.
 
 ## Workspace reference client
