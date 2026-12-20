@@ -624,3 +624,33 @@ test("review a local surface report without replacing the selected device site",
   await review.close();
   await expect(selector).toHaveValue("chest-ecg");
 });
+
+test("compare visible phase boundaries offline", async ({ page }) => {
+  await page.goto("/human-holonomic-atlas/motion.html");
+  await page.getByRole("link", { name: "Compare phase masks" }).click();
+  const boundary = { faces: 24, scored: 21, touches_edge: true };
+  const model = (n: number) => ({
+    forward: { mean_mm: n, p95_mm: n },
+    reverse: { mean_mm: n, p95_mm: n },
+    mean_mm: n,
+    hd95_mm: n,
+    held_out_mean_mm: n + 1,
+  });
+  const models = { unchanged: model(3), rigid: model(2), rigid_plus_local: model(1) };
+  const report = {
+    schema: "fluctara.motion.validation.v1", label: 2, margin_mm: 10, reference: "10",
+    held_out: [1, 3], source: boundary, phases: { "30": { target: boundary, models } },
+  };
+  const read = () => page.getByLabel("Comparison JSON").setInputFiles({
+    name: "private.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(report)),
+  });
+  await read();
+  await expect(page.locator("#edge")).toContainText("image edge");
+  await expect(page.locator("#result")).toContainText("1.000 mm lower");
+  await page.locator("#metric").selectOption("held_out_mean_mm");
+  await expect(page.locator("#rows td")).toHaveText(["4.000", "3.000", "2.000"]);
+  models.rigid.mean_mm = 8;
+  await read();
+  await expect(page.locator("#message")).toContainText("Invalid comparison");
+  await expect(page.locator("#review")).toBeHidden();
+});
