@@ -29,6 +29,8 @@ export interface TogetherSessionState {
   readonly error: string | null;
   /** True when the server refused a biometric sharing/EVS action for missing `PUR-BIOMETRIC` choice. */
   readonly biometricChoiceNeeded: boolean;
+  /** Room awaiting a private roster after withdrawal, before accepting queued EVS frames. */
+  readonly pendingPrivateRoom?: string | null;
   /** Monotonic counter used to assign stable keys to chat entries. */
   readonly nextChatSeq: number;
 }
@@ -63,6 +65,42 @@ function applyTiming(
 
 function senderDisplayName(room: ActiveRoomSnapshot, userId: string): string {
   return room.participants.find((member) => member.userId === userId)?.displayName ?? userId;
+}
+
+/** Drop the caller's score and derived room bands while preserving independent self-reports. */
+export function withdrawRoomEvs(state: TogetherSessionState, account: string): TogetherSessionState {
+  const room = state.room;
+  if (!room) return state;
+  return {
+    ...state,
+    pendingPrivateRoom: room.roomId,
+    biometricChoiceNeeded: true,
+    room: {
+      ...room,
+      myEvsShare: "none",
+      groupAvg: null,
+      groupSync: null,
+      participants: room.participants.map((member) =>
+        member.userId === account ? { ...member, share: "none", evsScore: null } : member,
+      ),
+    },
+  };
+}
+
+/** Apply a server confirmation only to the room that originated the sharing request. */
+export function confirmRoomEvsShare(
+  state: TogetherSessionState,
+  roomId: string,
+  share: ActiveRoomSnapshot["myEvsShare"],
+): TogetherSessionState {
+  if (state.room?.roomId !== roomId) return state;
+  return {
+    ...state,
+    room: { ...state.room, myEvsShare: share },
+    pendingPrivateRoom: null,
+    biometricChoiceNeeded: false,
+    error: null,
+  };
 }
 
 /**
@@ -113,6 +151,15 @@ export function reduceTogetherFrame(
   const room = state.room;
   if (!room) return state;
 
+  if (state.pendingPrivateRoom === room.roomId) {
+    if (frame.type === "share_set" || frame.type === "evs_update" ||
+        frame.type === "group_update" || frame.type === "group_sync") return state;
+    if (frame.type === "room_status" && (
+      frame.myShare !== "none" ||
+      frame.participants.some((member) => member.share !== undefined && member.evsScore != null)
+    )) return state;
+  }
+
   if (frame.type === "room_created") {
     if (frame.roomId !== room.roomId) return state;
     return {
@@ -144,6 +191,7 @@ export function reduceTogetherFrame(
     if (frame.roomId !== room.roomId) return state;
     return {
       ...state,
+      pendingPrivateRoom: null,
       room: {
         ...applyTiming(room, frame.status, frame.timing),
         protocolId: frame.protocolId ?? room.protocolId,
@@ -199,7 +247,7 @@ export function reduceTogetherFrame(
       room: {
         ...room,
         endedReason: frame.reason,
-        groupAvg: frame.groupAvg,
+        groupAvg: state.pendingPrivateRoom === room.roomId ? null : frame.groupAvg,
         timeline: {
           ...room.timeline,
           status: "ended",
@@ -211,15 +259,7 @@ export function reduceTogetherFrame(
   }
 
   if (frame.type === "share_set") {
-    return {
-      ...state,
-      room: {
-        ...room,
-        myEvsShare: frame.share,
-      },
-      biometricChoiceNeeded: false,
-      error: null,
-    };
+    return confirmRoomEvsShare(state, room.roomId, frame.share);
   }
 
   if (frame.type === "evs_update") {
@@ -232,7 +272,6 @@ export function reduceTogetherFrame(
           member.userId === frame.userId ? { ...member, evsScore: frame.evsScore } : member,
         ),
       },
-      biometricChoiceNeeded: false,
       error: null,
     };
   }

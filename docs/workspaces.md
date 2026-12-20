@@ -25,6 +25,15 @@ Run `pnpm run test:e2e:findings-real` for desktop and mobile browser checks
 against the disposable evidence service. The claim cases cover a draft and
 a saved statement with an open history and correction during a failed reload.
 
+## Together rooms
+
+In `/session/together`, withdrawing biometric consent in Privacy settings
+returns your EVS sharing choice to **Private (nobody)**. Open tabs listening
+for that withdrawal clear your score and the previous room bands, then ask
+the service for updated room data. The room stays open. Your self-report
+sharing choice is independent. Granting consent again leaves your EVS score
+private until you explicitly select a wider scope.
+
 ## Sleep and dream journal
 
 /sleep, under Practice and Discover, brings together all thirteen native

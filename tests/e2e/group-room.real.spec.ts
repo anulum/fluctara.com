@@ -154,3 +154,41 @@ test("two actual room members see host controls, notes and reconnect to the same
     await memberContext.close();
   }
 });
+
+test("biometric withdrawal in another tab resets room sharing without leaving the room", async ({ page }) => {
+  const sessions = JSON.parse(
+    await readFile("output/playwright/group-room-real-state.json", "utf8"),
+  ) as Session[];
+  await enterLobby(page, sessions[2], "Choice host");
+  const privacy = await page.context().newPage();
+  try {
+    await privacy.goto("/privacy");
+    const card = privacy.locator("article").filter({
+      has: privacy.getByRole("heading", { name: "Optional biometric and sensor processing" }),
+    });
+    await card.getByRole("button", { name: "Allow", exact: true }).click();
+    await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Create room", exact: true }).click();
+    const code = page.getByTestId("host-join-code");
+    await expect(code).toHaveText(/^[A-Z0-9]{6}$/);
+    const original = await code.innerText();
+    const room = page.locator('input[name="together-evs-share"][value="room"]');
+    const feelings = page.locator('input[name="together-self-report-share"][value="host"]');
+    await feelings.click();
+    await expect(feelings).toBeChecked();
+    await room.click();
+    await expect(room).toBeChecked();
+    await card.getByRole("button", { name: "Withdraw", exact: true }).click();
+    await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
+    await expect(page.locator('input[name="together-evs-share"][value="none"]')).toBeChecked();
+    await expect(code).toHaveText(original);
+    await expect(feelings).toBeChecked();
+    await card.getByRole("button", { name: "Allow", exact: true }).click();
+    await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
+    await expect(room).not.toBeChecked();
+    await room.click();
+    await expect(room).toBeChecked();
+  } finally {
+    await privacy.close();
+  }
+});
