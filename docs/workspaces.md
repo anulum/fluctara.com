@@ -179,6 +179,12 @@ those. Saving needs the personalisation choice, and the page links to Privacy
 and data when it is missing. The response parser refuses unknown fields,
 provenance values and inconsistent anchor flags.
 
+Changing accounts or withdrawing biometric or personalisation consent in
+another tab resets open calibration checks and reloads the passport. If the
+read fails, the page shows an error and discards the previous values.
+Withdrawing biometric consent removes the alpha frequency and measured
+breathing resonance while keeping separate results such as headphone checks.
+
 The page also links the passport to one of the account's instrument-measured
 display profiles (`GET /api/v1/capabilities/visual-calibrations`). Expired
 profiles cannot be linked; the link records the profile's measurement time and

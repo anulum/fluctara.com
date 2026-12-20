@@ -116,14 +116,14 @@ async function allowBiometrics(page: Page): Promise<void> {
   await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
 }
 
-/** Withdraw the biometric choice on the privacy page of a second tab of the same session. */
-async function withdrawInSecondTab(page: Page): Promise<void> {
+/** Withdraw the selected choice on the privacy page of a second tab of the same session. */
+async function withdrawInSecondTab(page: Page, purpose = BIOMETRIC_CARD): Promise<void> {
   const tab = await page.context().newPage();
   await guardLoopbackOnly(tab);
   try {
     await tab.goto("/privacy");
     const card = tab.locator("article").filter({
-      has: tab.getByRole("heading", { name: BIOMETRIC_CARD }),
+      has: tab.getByRole("heading", { name: purpose, exact: true }),
     });
     await card.getByRole("button", { name: "Withdraw", exact: true }).click();
     await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
@@ -458,7 +458,13 @@ async function openCalibratedStudio(page: Page) {
     headers: { "X-CSRF-Token": csrf?.value ?? "" },
     data: {
       expected_revision: 0, idempotency_key: "studio.iaf",
-      components: { iaf: { iaf_hz: 9.6, provenance: "user_entered", measured_at: new Date().toISOString() } },
+      components: {
+        iaf: { iaf_hz: 9.6, provenance: "user_entered", measured_at: new Date().toISOString() },
+        headphones: {
+          provenance: "behavioral_check", measured_at: new Date().toISOString(),
+          left_channel_heard: true, right_channel_heard: true, phase_check_passed: true, mono_downmix_detected: false,
+        },
+      },
     },
   });
   expect(saved.status()).toBe(200);
@@ -540,6 +546,10 @@ test.describe("Studio calibration privacy", () => {
       await playPlan(tuned.tab);
       await tuned.tab.getByRole("link", { name: "Open the calibration passport" }).click();
       await expect(tuned.tab).toHaveURL(/\/calibration\/?$/);
+      const measured = tuned.tab.locator("dd").filter({ hasText: "9.60 Hz" });
+      const retained = tuned.tab.locator("dd").filter({ hasText: "✓ ✓ ✓" });
+      await expect(measured).toBeVisible();
+      await expect(retained).toBeVisible();
       await expect(tuned.bar).toBeVisible();
       await original.tab.getByRole("radio", { name: "Instrumentation" }).click();
       await expect(original.tab.getByText("9.60 Hz", { exact: true })).toBeVisible();
@@ -580,6 +590,14 @@ test.describe("Studio calibration privacy", () => {
       await expect(original.tuning).toHaveCount(0);
       await expect(original.tab.getByText("Uncalibrated", { exact: true })).toBeVisible();
       await expect(original.bar).toBeVisible();
+      await expect(measured).toHaveCount(0);
+      await expect(tuned.tab.getByText(/Revision 2/)).toBeVisible();
+      await expect(retained).toBeVisible();
+      // A failed refresh must not leave a previous revision available for a later save.
+      await tuned.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
+      await withdrawInSecondTab(page, "Optional personalisation");
+      await expect(retained).toHaveCount(0);
+      await expect(tuned.tab.getByText(/Could not complete this step/)).toBeVisible();
       await original.bar.getByRole("button", { name: "Stop", exact: true }).click();
     } finally {
       release.resolve();
