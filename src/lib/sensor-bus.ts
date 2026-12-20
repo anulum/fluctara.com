@@ -332,25 +332,28 @@ export async function connectBleHeartRateSensor(options: {
   bluetooth: NavigatorBluetoothLike;
   onFrame: (frame: SignalFrameV1, parsed: ParsedBleHeartRate) => void;
   streamId?: string;
+  /** Cancel a pending chooser or connection before handing the session to its owner. */
+  signal?: AbortSignal;
   epochId?: string;
 }): Promise<BrowserSensorSession> {
   const streamId = options.streamId ?? "ble.hr";
   const epochId = options.epochId ?? `ble-ep-${Date.now()}`;
+  const { signal } = options;
+  signal?.throwIfAborted();
   const device = await options.bluetooth.requestDevice({
     filters: [{ services: [BLE_HEART_RATE_SERVICE_UUID] }],
   });
-  if (!device.gatt) {
+  signal?.throwIfAborted();
+  const gatt = device.gatt;
+  if (!gatt) {
     throw new Error("Selected Bluetooth device does not expose a GATT server");
   }
-  const server = await device.gatt.connect();
-  const service = await server.getPrimaryService(BLE_HEART_RATE_SERVICE_UUID);
-  const characteristic = await service.getCharacteristic(BLE_HEART_RATE_MEASUREMENT_UUID);
-
+  let characteristic: BleCharacteristicLike | undefined;
   let seq = 0;
   const sourceId = device.id || "ble-hr-device";
   const listener = (ev: Event) => {
     const target = ev.target as { value?: DataView | null } | null;
-    const view = target?.value ?? characteristic.value;
+    const view = target?.value ?? characteristic?.value;
     if (!view) return;
     seq += 1;
     const parsed = parseBleHeartRateMeasurement(view);
@@ -363,22 +366,46 @@ export async function connectBleHeartRateSensor(options: {
     options.onFrame(frame, parsed);
   };
 
-  characteristic.addEventListener("characteristicvaluechanged", listener);
-  await characteristic.startNotifications();
+  // A late notification promise may settle after a new session reused this GATT server.
+  const server = await gatt.connect();
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    characteristic?.removeEventListener("characteristicvaluechanged", listener);
+    if (gatt.connected !== false) gatt.disconnect();
+  };
+  signal?.addEventListener("abort", release, { once: true });
+  try {
+    signal?.throwIfAborted();
+    const service = await server.getPrimaryService(BLE_HEART_RATE_SERVICE_UUID);
+    signal?.throwIfAborted();
+    characteristic = await service.getCharacteristic(BLE_HEART_RATE_MEASUREMENT_UUID);
+    signal?.throwIfAborted();
+    characteristic.addEventListener("characteristicvaluechanged", listener);
+    await characteristic.startNotifications();
+    signal?.throwIfAborted();
+  } catch (error) {
+    release();
+    throw error;
+  } finally {
+    signal?.removeEventListener("abort", release);
+  }
+  const active = characteristic;
 
   return {
     pluginId: "ble.heart_rate_0x180d",
     streamId,
     label: device.name || sourceId,
     async disconnect(): Promise<void> {
-      characteristic.removeEventListener("characteristicvaluechanged", listener);
+      active.removeEventListener("characteristicvaluechanged", listener);
       try {
-        await characteristic.stopNotifications();
+        await active.stopNotifications();
       } catch {
         // Peripheral may already have disconnected at the radio layer.
       }
-      if (device.gatt?.connected !== false) {
-        device.gatt?.disconnect();
+      if (gatt.connected !== false) {
+        gatt.disconnect();
       }
     },
   };
@@ -454,14 +481,20 @@ export async function connectSerialNdjsonSensor(options: {
   onError?: (err: Error) => void;
   baudRate?: number;
   streamId?: string;
+  /** Cancel a pending chooser or connection before handing the session to its owner. */
+  signal?: AbortSignal;
   epochId?: string;
 }): Promise<BrowserSensorSession> {
   const streamId = options.streamId ?? "serial.biosignal";
   const epochId = options.epochId ?? `serial-ep-${Date.now()}`;
+  const { signal } = options;
+  signal?.throwIfAborted();
   const port = await options.serial.requestPort();
+  signal?.throwIfAborted();
   await port.open({ baudRate: options.baudRate ?? 115_200 });
-  if (!port.readable) {
+  if (signal?.aborted || !port.readable) {
     await port.close();
+    signal?.throwIfAborted();
     throw new Error("Serial port did not expose a readable stream");
   }
   const reader = port.readable.getReader();

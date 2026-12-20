@@ -52,6 +52,12 @@ export async function installSyntheticHeartRateStrap(context: BrowserContext): P
         }, 400);
       }
       state.notifying = true;
+      // A strap may already notify while the browser still awaits the pairing result.
+      if (document.documentElement.hasAttribute("data-c3-hold-pairing")) {
+        await new Promise<void>((resolve) => {
+          window.addEventListener("c3-release-pairing", () => resolve(), { once: true });
+        });
+      }
       return characteristic;
     };
     characteristic.stopNotifications = async () => {

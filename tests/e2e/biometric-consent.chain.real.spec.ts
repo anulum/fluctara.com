@@ -289,7 +289,23 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
     expect(latestBiometricDecision(rightsDb, subjectId)?.granted).toBe(1);
     await startLiveRun(page, "0.1 Hz RSA");
     const beforeWithdrawal = flightPosts.length;
-    await withdrawInSecondTab(page);
+    const pairing = await page.context().newPage();
+    await guardLoopbackOnly(pairing);
+    try {
+      await pairing.goto("/closedloop");
+      await pairing.evaluate(() => document.documentElement.setAttribute("data-c3-hold-pairing", ""));
+      await pairing.getByRole("button", { name: "Connect BLE heart rate" }).click();
+      await expect.poll(async () => (await readSyntheticStrap(pairing)).notifications).toBeGreaterThan(1);
+      const display = pairing.getByText("Sim. HR bpm", { exact: true }).locator("..");
+      await expect.soft(display).toContainText("—");
+      await withdrawInSecondTab(page);
+      await expectRunEndedForWithdrawal(pairing);
+      await pairing.evaluate(() => window.dispatchEvent(new Event("c3-release-pairing")));
+      await expect(display).toContainText("—");
+      await expect(pairing.getByRole("button", { name: "Connect BLE heart rate" })).toBeVisible();
+    } finally {
+      await pairing.close();
+    }
     await expectRunEndedForWithdrawal(page);
     await page.waitForTimeout(3_000);
     expect(flightPosts.length).toBe(beforeWithdrawal);

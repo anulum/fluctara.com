@@ -431,6 +431,80 @@ describe("closedloop-session-store", () => {
     expect(lateSerialDisconnect2).toHaveBeenCalledTimes(1);
   });
 
+  // C3 exercises an actual page receiving notifications during Bluetooth setup.
+  // The existing transport fixtures also allow simultaneous serial errors and
+  // replacement while the previous browser session is still disconnecting.
+  it("rejects unowned frames and errors before either chooser has completed", async () => {
+    const mount = registerClosedLoopPageMount();
+    const { result } = renderHook(() => useClosedLoopStore());
+    const ble = Promise.withResolvers<BrowserSensorSession>();
+    const serial = Promise.withResolvers<BrowserSensorSession>();
+    const sample = makeFrame([{ id: "rr", measure: "cardiac.rr_interval", unit: "ms" }]);
+    sensorMocks.bleImpl = (opts) => {
+      const stream = opts as { onFrame: (frame: SignalFrameV1, data: { heartRateBpm: number; rrIntervalsMs: number[] }) => void };
+      stream.onFrame(sample, { heartRateBpm: 75, rrIntervalsMs: [800] });
+      return ble.promise;
+    };
+    sensorMocks.serialImpl = (opts) => {
+      const stream = opts as { onFrame: (frame: SignalFrameV1) => void; onError: (error: Error) => void };
+      stream.onFrame(sample);
+      stream.onError(new Error("unowned"));
+      return serial.promise;
+    };
+    selectClosedLoopParadigm("rsa_baroreflex");
+    await act(async () => { await startClosedLoopSession(); });
+    const before = workletSpies.ingestSignalFrame.mock.calls.length;
+    await act(async () => {
+      const pending = [pairClosedLoopBleSensor(mount), pairClosedLoopSerialSensor(mount)];
+      ble.resolve({ pluginId: "ble-hr", streamId: "ble.hr", label: "HR", disconnect: async () => {} });
+      serial.resolve({ pluginId: "serial-ndjson", streamId: "serial.biosignal", label: "USB", disconnect: async () => {} });
+      await Promise.all(pending);
+    });
+    expect(result.current.lastRr).toBeNull();
+    expect(result.current.error).toBeNull();
+    expect(workletSpies.ingestSignalFrame).toHaveBeenCalledTimes(before);
+  });
+
+  it.each(["sign-out", "failed disconnect", "failure after sign-out"])(
+    "disposes replacements while old transports drain on %s", async (scenario) => {
+      const mount = registerClosedLoopPageMount();
+      const { result } = renderHook(() => useClosedLoopStore());
+      const release = Promise.withResolvers<void>();
+      const previousBle = vi.fn(() => release.promise);
+      const previousSerial = vi.fn(() => release.promise);
+      const lateBle = vi.fn().mockResolvedValue(undefined);
+      const lateSerial = vi.fn().mockResolvedValue(undefined);
+      if (scenario === "failure after sign-out") lateBle.mockRejectedValue(new Error("gone"));
+      const strap = { pluginId: "ble-hr", streamId: "ble.hr", label: "HR" };
+      const port = { pluginId: "serial-ndjson", streamId: "serial.biosignal", label: "USB" };
+      sensorMocks.bleImpl = async () => ({ ...strap, disconnect: previousBle });
+      sensorMocks.serialImpl = async () => ({ ...port, disconnect: previousSerial });
+      await act(async () => {
+        await pairClosedLoopBleSensor(mount);
+        await pairClosedLoopSerialSensor(mount);
+      });
+      sensorMocks.bleImpl = async () => ({ ...strap, disconnect: lateBle });
+      sensorMocks.serialImpl = async () => ({ ...port, disconnect: lateSerial });
+      await act(async () => {
+        const replacements = [pairClosedLoopBleSensor(mount), pairClosedLoopSerialSensor(mount)];
+        await Promise.resolve();
+        expect(previousBle).toHaveBeenCalledOnce();
+        expect(previousSerial).toHaveBeenCalledOnce();
+        if (scenario !== "failed disconnect") endEveryAudioSession();
+        if (scenario === "sign-out") release.resolve();
+        else release.reject(new Error("lost radio"));
+        await Promise.all(replacements);
+      });
+      expect(result.current.error).toBe(scenario === "failed disconnect" ? "lost radio" : null);
+      expect(result.current.bleSession).toBeNull();
+      expect(result.current.serialSession).toBeNull();
+      expect(lateBle).toHaveBeenCalledOnce();
+      expect(lateSerial).toHaveBeenCalledOnce();
+      expect(previousBle).toHaveBeenCalledOnce();
+      expect(previousSerial).toHaveBeenCalledOnce();
+    },
+  );
+
   it("keeps server_macro start idempotent before socket.onopen, exposes starting, ignores malformed frames, and disposes cleanly", async () => {
     const sockets: Array<{
       onopen: (() => void) | null;
@@ -984,6 +1058,8 @@ describe("closedloop-session-store", () => {
     });
     expect(result.current.error).toBeNull();
     act(() => unregisterClosedLoopPageMount(gone));
+    await pairClosedLoopBleSensor(gone);
+    await pairClosedLoopSerialSensor(gone);
     await act(async () => {
       refuse(new Error("chooser cancelled"));
       await pairing;

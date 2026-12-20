@@ -389,7 +389,14 @@ local WebAssembly `AudioWorklet` engine (`public/closedloop-worklet.js`,
 (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`), so the
 page starts on the local engine (`0.1 Hz RSA`, no `/ws/closedloop` socket) and names the reason
 when it has to fall back to the server macro. The session lives in a module store
-(`src/lib/closedloop-session-store.ts`) and keeps playing while you visit `/cymatics`. Supported real-time paradigms cover
+(`src/lib/closedloop-session-store.ts`) and keeps playing while you visit `/cymatics`.
+Each Bluetooth or serial connection must finish pairing and replace its previous
+session before samples can affect the display, safety checks, worklet or server.
+Leaving the page cancels pending pairings opened there. Stopping the loop, signing
+out or withdrawing consent also cancels pending replacements. If a browser chooser
+stays open, its late selection is discarded.
+
+Supported real-time paradigms cover
 slow-oscillation up-state pink-noise bursts (`SWS PLAS`), EEG theta-gamma phase-amplitude coupling
 (`PAC`), and `0.1 Hz` cardiorespiratory baroreflex pacing (`RSA`). Uncalibrated Bluetooth `A2DP`
 sinks and combined sensor-to-ear latencies above `40 ms` are automatically refused for sub-cycle
