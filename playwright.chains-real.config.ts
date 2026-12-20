@@ -71,7 +71,7 @@ export default defineConfig({
       },
     },
     {
-      // Reuse C1's disposable operator account. This chain only reads the catalogue.
+      // Use the C1 test accounts to check catalogue parity and cross-tab isolation.
       name: "c5-sensory-catalogue",
       testMatch: "**/sensory-catalogue.chain.real.spec.ts",
       use: { ...devices["Desktop Chrome"], channel: "chromium" },

@@ -126,3 +126,71 @@ test("open every published location from its real catalogue card without connect
   }
   expect(writes).toEqual([]);
 });
+
+test("a sign-in in another tab retires the expanded anatomy and catalogue inspection", async ({ page }) => {
+  const { operator, bystander, app_origin } = JSON.parse(
+    readFileSync("output/playwright/chains-c1-state.json", "utf8"),
+  );
+  const context = page.context();
+  await context.addCookies([
+    { name: "fl_access", value: operator.token, url: app_origin },
+    { name: "fl_csrf", value: operator.csrf, url: app_origin },
+  ]);
+  const writes: string[] = [];
+  context.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/v1/devices/") && !["GET", "OPTIONS"].includes(request.method())) {
+      writes.push(path);
+    }
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const accountRead = () => page.waitForResponse(
+    response => new URL(response.url()).pathname === "/api/v1/auth/me" &&
+      response.request().method() === "GET" && response.ok(),
+  );
+  const firstRead = accountRead();
+  await page.goto("/devices/");
+  expect((await (await firstRead).json()).id).toBe(operator.user.id);
+  const map = page.getByRole("region", { name: "Sensory body map" });
+  const synthetic = page.getByRole("button", { name: /^Synthetic Heart Rate/ }).first();
+  const rate = page.getByLabel("Heart rate", { exact: true });
+  await synthetic.click();
+  const defaultRate = await rate.inputValue();
+  const editedRate = defaultRate === "83" ? "87" : "83";
+  await rate.fill(editedRate);
+  const device = publicDirectory().guide.device_directory.find(d => d.device_type === "muse_2")!;
+  const sites = page.getByRole("group", { name: "Map sites for " + device.display_name, exact: true });
+  await sites.getByRole("button").first().click();
+  const preview = map.getByRole("group", { name: "Explore " + device.display_name, exact: true });
+  await expect(preview).toBeFocused();
+  await expect(rate).toHaveValue(editedRate);
+  await map.getByRole("button", { name: "3D volume" }).click();
+  await map.getByLabel("Reference anatomy").selectOption("female");
+  await map.getByRole("button", { name: "Expand 3D" }).click();
+  const dialog = page.getByRole("dialog", { name: "Expanded anatomy" });
+  await expect(dialog.getByText("Female · Human Reference Atlas")).toBeVisible();
+  const previousScene = await dialog.locator("canvas").first().elementHandle();
+  const login = await context.newPage();
+  try {
+    await login.goto("/login/");
+    await login.getByPlaceholder("Email", { exact: true }).fill(bystander.user.email);
+    await login.getByPlaceholder("Password (min 8 characters)", { exact: true }).fill(bystander.password);
+    const secondRead = accountRead();
+    await login.getByRole("button", { name: "Sign in", exact: true }).click();
+    expect((await (await secondRead).json()).id).toBe(bystander.user.id);
+    await expect(sites).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
+    await expect(rate).toHaveCount(0);
+    await synthetic.click();
+    await expect(rate).toHaveValue(defaultRate);
+    await expect(page.locator(".volume-scene")).toHaveCount(0);
+    expect(await previousScene.evaluate(canvas => canvas.isConnected)).toBe(false);
+    await map.getByRole("button", { name: "3D volume" }).click();
+    await expect(map.getByLabel("Reference anatomy")).toHaveValue("");
+    await expect(map.getByLabel("Volume framing")).toHaveValue("full");
+    expect(writes).toEqual([]);
+  } finally {
+    await login.close();
+  }
+});
