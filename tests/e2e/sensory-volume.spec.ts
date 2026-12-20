@@ -229,6 +229,7 @@ test("isolate a probed structure, compare and drag away without changing devices
   const sites = map.getByLabel("Inspect sensory site");
   const before = await sites.inputValue();
   await map.getByRole("button", { name: "Inspect depth" }).click();
+  await expect(scene).toBeInViewport({ ratio: 0.5 });
   const isolate = map.getByLabel("Isolate probed layer");
   await isolate.selectOption("skin");
   await map.getByRole("button", { name: "Compare male" }).click();
@@ -316,5 +317,40 @@ test("section removes surface hits and restores the same sensor across specimens
     await expect(cut).toHaveAttribute("aria-valuetext", "Full view");
     await scene.scrollIntoViewIfNeeded();
     await expect.poll(centre).toBeGreaterThan(0);
+  }
+});
+
+test("turn a selected sensor behind the skin without losing zoom, section or route", async ({
+  page,
+}) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  const sensor = map.getByLabel("Inspect sensory site");
+  const cut = map.getByLabel("Cut depth from the front");
+  const turn = map.getByRole("button", { name: "Turn 180°" });
+  const behind = map.getByText("Selected site behind skin", { exact: false });
+  const route = map.locator('[aria-label="Feedback loop overlay"] button').nth(1);
+  await route.click();
+  for (const id of ["female", "male", "bp3d"]) {
+    await ref.selectOption(id);
+    await expect(ref).toHaveValue(id, { timeout: 20000 });
+    await sensor.selectOption("chest-ecg");
+    await map.locator(".thorax-layers summary").click();
+    const zoom = map.getByLabel("Atlas zoom");
+    await zoom.press("End");
+    await cut.press("ArrowLeft");
+    await turn.click();
+    await scene.scrollIntoViewIfNeeded();
+    await expect(behind).toBeVisible();
+    await expect(cut).toHaveValue("23");
+    await expect(zoom).toHaveValue("200");
+    await expect(sensor).toHaveValue("chest-ecg");
+    await expect(route).toHaveAttribute("aria-pressed", "true");
+    await turn.click();
+    await scene.scrollIntoViewIfNeeded();
+    await expect(behind).toBeHidden();
+    await expect(map.getByLabel("Atlas region")).toHaveValue("selected");
+    await map.locator(".thorax-layers summary").click();
   }
 });

@@ -108,6 +108,11 @@ Whole-body references project each illustrative site onto the closest triangle
 of that specimen’s skin. The thorax subset has no skin and keeps its chest
 landmarks. These are approximate sites, independent of device calibration.
 
+**Turn 180°** shows the opposite side without resetting the selected site,
+section or zoom. Once rotation stops, a dashed ring indicates that another
+part of the visible skin lies between the camera and the sensor. The selected
+site also has a text indication. Hiding the skin disables this indication.
+
 **Section** moves along the model’s front-to-back axis even after rotation.
 The readout gives the Z coordinate in centimetres relative to the atlas origin.
 A cut removes surface markers and their hit targets together. Active route
