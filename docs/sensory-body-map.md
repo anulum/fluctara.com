@@ -236,9 +236,19 @@ the app export.
 
 ## Local surface scans
 
-In 3D, choose **Open body scan**. Use a full-body triangulated OBJ in
-millimetres with Y up, positive Z forward and positive X toward anatomical
-left. Stand with arms down. Use positive one-based face indices. Limits are
+In 3D, set **Orientation for next scan** to the up and front axes used by
+the OBJ exporter, then choose **Open body scan**. The default is Y up,
+positive Z forward and positive X toward anatomical left. Changing this
+setting applies to the next import. Reopen the same file with the same
+orientation to restore a calibration.
+
+Use a full-body triangulated surface with arms down. The importer infers
+metres, centimetres or millimetres from a supported height of 90–250 cm.
+Check the displayed height and facing direction before placing sensors.
+A missing vertical band triggers an incomplete surface warning. Passing
+this check cannot rule out holes or an inverted model. Unused points and
+zero-area faces do not affect the dimensions. Positive one-based and
+negative relative OBJ indices are supported. Limits are
 24 MiB, 250,000 vertices and 500,000 triangles. Materials and textures are
 ignored. The browser keeps the original scale, centres the bounding box and
 estimates starting landmarks from its dimensions. Check the sites manually

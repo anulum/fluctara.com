@@ -10,8 +10,8 @@ import { loadPack } from './sensory-assets.js';
 import { readScan, profileControls } from './sensory-scan.js';
 
 /** Decode a local OBJ into the skin mesh used by the Devices viewer. */
-export function scanSurface(file) {
-	return readScan(file, anchors, normals);
+export function scanSurface(file, pose) {
+	return readScan(file, anchors, normals, pose);
 }
 const vertex = `#version 300 es
 layout(location=0) in vec3 position;
@@ -766,7 +766,9 @@ export function mountAtlas(
 		credit.textContent =
 			'Private OBJ surface · ' +
 			Math.round(scan.h * 10) +
-			' mm tall · Estimated landmarks, check each position. No internal anatomy. Scan stays in this tab.';
+			' mm tall · OBJ units ' +
+			scan.unit +
+			' · Estimated landmarks, check each position. No internal anatomy. Scan stays in this tab.';
 	else if (hra)
 		credit.append(
 			link(

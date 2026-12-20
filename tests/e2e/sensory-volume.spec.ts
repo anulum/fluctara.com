@@ -5,6 +5,8 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — GPU rendering and recovery in the device manager
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
 async function openDevices(page: Page) {
@@ -406,11 +408,34 @@ test("local OBJ placement survives reopening via a matching calibration file", a
   const file = map.getByLabel("Calibration file");
   const upload = (data: string) =>
     scan.setInputFiles({ name: "surface.obj", mimeType: "text/plain", buffer: Buffer.from(data) });
-  const obj =
-    "v -330 415 140\nv 330 415 140\nv 330 -1305 140\nv -330 -1305 140\nv 0 0 -140\nf 1 2 3\nf 1 3 4\nf 3 4 5\n";
+  // Re-encode the distributed skin in metres, Z up and -Y anterior.
+  const pack = readFileSync("tests/fixtures/sensory/body.bin");
+  const end = pack.indexOf(10);
+  const { layers } = JSON.parse(pack.subarray(0, end).toString());
+  const skin = layers.at(-1);
+  expect(skin.title).toBe("Skin");
+  const data = gunzipSync(pack.subarray(end + 1));
+  const faces = data.length - 2 * skin.indices;
+  const rows: string[] = [];
+  for (let i = faces - 6 * skin.vertices; i < faces; i += 6) {
+    rows.push(
+      `v ${data.readInt16LE(i) / 16000} ${-data.readInt16LE(i + 4) / 16000} ${-data.readInt16LE(i + 2) / 16000}`,
+    );
+  }
+  for (let i = faces; i < data.length; i += 6) {
+    rows.push(
+      `f ${data.readUInt16LE(i) - skin.vertices} ${data.readUInt16LE(i + 2) - skin.vertices} ${data.readUInt16LE(i + 4) - skin.vertices}`,
+    );
+  }
+  const obj = rows.join("\n") + "\nv 900 900 900\n";
+  const pose = map.getByLabel("Orientation for next scan");
+  await upload(obj);
+  await expect(map.getByText(/Check scale and orientation/)).toBeVisible();
+  await pose.selectOption("z");
   await upload(obj);
   const ref = map.getByLabel("Reference anatomy");
-  await expect(ref).toHaveValue("scan");
+  await expect(ref).toHaveValue("scan", { timeout: 20000 });
+  await expect(map.getByText(/1719 mm tall · OBJ units m/)).toBeVisible();
   const inspect = map.getByRole("button", { name: "Inspect depth" });
   await map.getByLabel("Inspect sensory site").selectOption("chest-ecg");
   await inspect.click();
@@ -424,11 +449,13 @@ test("local OBJ placement survives reopening via a matching calibration file", a
   await upload("v nan 0 0");
   await expect(map.getByText(/Cannot open scan/)).toBeVisible();
   await expect(info).toContainText("mm offset");
-  await upload(obj + "# other scan\n");
+  await pose.selectOption("zy");
+  await upload(obj);
   await expect(info).toBeHidden();
   await inspect.click();
   await file.setInputFiles(path);
   await expect(info).toContainText("No changes");
+  await pose.selectOption("z");
   await upload(obj);
   await expect(info).toBeHidden();
   await inspect.click();
