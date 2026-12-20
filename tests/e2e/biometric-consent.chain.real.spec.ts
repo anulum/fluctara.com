@@ -469,15 +469,36 @@ async function openCalibratedStudio(page: Page) {
   return offer;
 }
 
+/** Open a real plan in another tab sharing the signed-in browser context. */
+async function calibratedPlan(page: Page) {
+  const tab = await page.context().newPage();
+  await guardLoopbackOnly(tab);
+  await tab.goto("/plans");
+  const tuning = tab.getByRole("checkbox", { name: /alpha frequency.*9\.60 Hz/ });
+  await expect(tuning).toBeVisible();
+  return { tab, tuning, bar: tab.getByRole("region", { name: "Now playing" }) };
+}
+
+/** Require a real listening start receipt before checking playback across navigation. */
+async function playPlan(tab: Page) {
+  const started = tab.waitForResponse((response) =>
+    /\/listening\/admissions\/[^/]+\/started$/.test(response.url()));
+  await tab.getByRole("button", { name: "Start session" }).click();
+  expect((await started).ok()).toBe(true);
+}
+
 test.describe("Studio calibration privacy", () => {
   test.beforeEach(async ({ page }) => {
     await guardLoopbackOnly(page);
   });
 
-  test("a failed Studio passport read cannot expose the previous account's alpha frequency", async ({ page }) => {
+  test("failed passport reads hide the previous account’s frequency in Studio and Plans", async ({ page }) => {
     const { bystander, subject } = readState();
     await signIn(page, bystander);
     const offer = await openCalibratedStudio(page);
+    const plan = await calibratedPlan(page);
+    await plan.tuning.check();
+    await plan.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
     await page.route("**/api/v1/calibration/passport", (route) => route.abort());
     const other = await page.context().newPage();
     await guardLoopbackOnly(other);
@@ -487,18 +508,27 @@ test.describe("Studio calibration privacy", () => {
       await expect(page.getByText(/passport cannot be read/)).toBeVisible();
       await expect(offer).toHaveCount(0);
       await expect(page.getByLabel("Beat (Hz)")).toHaveValue("10");
+      await expect(plan.tab.getByText(/passport cannot be read/)).toBeVisible();
+      await expect(plan.tuning).toHaveCount(0);
+      await plan.tab.getByRole("radio", { name: "Instrumentation" }).click();
+      await expect(plan.tab.getByText("Uncalibrated", { exact: true })).toBeVisible();
     } finally {
+      await plan.tab.close();
       await other.close();
     }
   });
 
-  test("Studio forgets both the offered and applied alpha frequency on withdrawal", async ({ page }) => {
+  test("withdrawal retires applied Studio and Plans tuning but leaves manual and untuned audio alone", async ({ page }) => {
     await signIn(page, readState().subject);
     await allowBiometrics(page);
     const offer = await openCalibratedStudio(page);
     // Reselecting the active view must not detach a draft from its biometric origin.
     await page.getByRole("button", { name: "Quick render", exact: true }).click();
     await expect(page.getByLabel("Beat (Hz)")).toHaveValue("9.6");
+    const tuned = await calibratedPlan(page);
+    const original = await calibratedPlan(page);
+    const pending = await calibratedPlan(page);
+    const release = Promise.withResolvers<void>();
     const manual = await page.context().newPage();
     await guardLoopbackOnly(manual);
     try {
@@ -506,12 +536,56 @@ test.describe("Studio calibration privacy", () => {
       await expect(manual.getByRole("button", { name: /Use my alpha frequency/ })).toBeVisible();
       const beat = manual.getByLabel("Beat (Hz)");
       await beat.fill("8.7");
+      await tuned.tuning.check();
+      await playPlan(tuned.tab);
+      await tuned.tab.getByRole("link", { name: "Open the calibration passport" }).click();
+      await expect(tuned.tab).toHaveURL(/\/calibration\/?$/);
+      await expect(tuned.bar).toBeVisible();
+      await original.tab.getByRole("radio", { name: "Instrumentation" }).click();
+      await expect(original.tab.getByText("9.60 Hz", { exact: true })).toBeVisible();
+      await playPlan(original.tab);
+      await expect(original.bar).toBeVisible();
+
+      // The server reserves the last start. Only delivery of its actual reply is delayed.
+      const reserved = Promise.withResolvers<number>();
+      await pending.tab.route("**/api/v1/membership/listening/admissions", async (route) => {
+        try {
+          const response = await route.fetch({ maxRedirects: 0 });
+          reserved.resolve(response.status());
+          await release.promise;
+          await route.fulfill({ response });
+        } catch (error) {
+          reserved.reject(error);
+          throw error;
+        }
+      });
+      await pending.tuning.check();
+      await pending.tab.getByRole("button", { name: "Start session" }).click();
+      expect(await reserved.promise).toBe(200);
+      await expect(pending.bar).toBeVisible();
       await withdrawInSecondTab(page);
       await expect(offer).toHaveCount(0);
       await expect(page.getByLabel("Beat (Hz)")).toHaveValue("10");
       await expect(manual.getByRole("button", { name: /Use my alpha frequency/ })).toHaveCount(0);
       await expect(beat).toHaveValue("8.7");
+      await expect.soft(tuned.bar).toHaveCount(0);
+      await expect(pending.bar).toHaveCount(0);
+      const transition = pending.tab.waitForResponse(/\/listening\/admissions\/[^/]+\/(cancel|started)$/);
+      release.resolve();
+      const cancelled = await transition;
+      expect(cancelled.url()).toMatch(/\/cancel$/);
+      expect(cancelled.ok()).toBe(true);
+      expect(await cancelled.json()).toEqual({ cancelled: true });
+      await expect(pending.bar).toHaveCount(0);
+      await expect(original.tuning).toHaveCount(0);
+      await expect(original.tab.getByText("Uncalibrated", { exact: true })).toBeVisible();
+      await expect(original.bar).toBeVisible();
+      await original.bar.getByRole("button", { name: "Stop", exact: true }).click();
     } finally {
+      release.resolve();
+      await pending.tab.close();
+      await tuned.tab.close();
+      await original.tab.close();
       await manual.close();
     }
   });

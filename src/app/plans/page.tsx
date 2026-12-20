@@ -8,7 +8,7 @@
 // scene-boundary crossfades, tracking the live scene/elapsed/next status.
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -26,7 +26,7 @@ import { ListeningAllowance } from "@/components/ListeningAllowance";
 import { TactileStemPanel } from "@/components/TactileStemPanel";
 import { AmbientControls } from "@/components/ambient/AmbientControls";
 import { CalibrationStatus } from "@/components/calibration/CalibrationStatus";
-import { alphaSceneCount, iafAnchor, withIafAlpha } from "@/lib/calibration-iaf";
+import { alphaSceneCount, iafAnchor, withIafAlpha, type IafAnchor } from "@/lib/calibration-iaf";
 import { calibrationMessages } from "@/lib/calibration-messages";
 import type { CalibrationPassport } from "@/lib/calibration-passport-contracts";
 import { ListeningClient } from "@/lib/listening-client";
@@ -66,15 +66,33 @@ function sceneTag(scene: Scene): string {
   }
 }
 
+/** Reset the passport and schedule together when the signed-in account changes. */
 export default function PlansPage() {
   const { user, hydrated } = useAuth();
-  const lens = usePresentationLens();
-  const listening = useMemo(() => new ListeningClient(user?.id), [user?.id]);
   const router = useRouter();
+  useEffect(() => {
+    if (hydrated && !user) router.replace("/login");
+  }, [hydrated, user, router]);
+
+  if (!hydrated || !user) {
+    return (
+      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
+    );
+  }
+
+  return <AccountPlans key={user.id} accountId={user.id} />;
+}
+
+/** Display the signed-in listener's choices and the calibration for the current consent. */
+function AccountPlans({ accountId }: { accountId: string }) {
+  const lens = usePresentationLens();
+  const listening = useMemo(() => new ListeningClient(accountId), [accountId]);
   // The session lives outside the page, so it keeps playing while the listener browses.
   const {
+    accountId: adoptedAccount,
     planId,
     tuneAlpha,
+    calibrationRevision,
     volume,
     balance,
     ambient,
@@ -87,13 +105,18 @@ export default function PlansPage() {
     ambientStatus,
     ambientAdmission,
     error,
-  } = usePlanSession(user?.id ?? null);
-  const [passport, setPassport] = useState<CalibrationPassport | null>(null);
+  } = usePlanSession(accountId);
+  const [reading, setReading] = useState<{ revision: number; anchor: IafAnchor } | null>(null);
+  const onPassport = useCallback((passport: CalibrationPassport | null) => {
+    const anchor = iafAnchor(passport);
+    setReading(anchor ? { revision: calibrationRevision, anchor } : null);
+  }, [calibrationRevision]);
+  if (reading && reading.revision !== calibrationRevision) setReading(null);
   const [scheduleWeek, setScheduleWeek] = useState<AudioScheduleWeek | null>(null);
   const scheduleEpochRef = useRef(0);
 
   useEffect(() => {
-    if (!user || typeof api.scheduleWeek !== "function") return;
+    if (typeof api.scheduleWeek !== "function") return;
     const epoch = ++scheduleEpochRef.current;
     Promise.resolve(api.scheduleWeek(undefined, { includeBrac: true }))
       .then((loaded) => {
@@ -105,31 +128,21 @@ export default function PlansPage() {
     return () => {
       scheduleEpochRef.current += 1;
     };
-  }, [user]);
+  }, []);
 
   const plan = useMemo(() => getBuiltInPlan(planId), [planId]);
   const { items: claimDisclosures, state: claimsState } = useReviewedClaimDisclosures(
-    Boolean(user),
-    user?.id ?? null,
+    true,
+    accountId,
     plan ? { sourceIds: [plan.id, ...plan.scenes.map((scene) => scene.id)] } : undefined,
   );
   const totalMs = plan ? totalPlanDurationMs(plan) : 0;
-  const anchor = useMemo(() => iafAnchor(passport), [passport]);
+  const anchor = reading?.anchor ?? null;
   const alphaScenes = useMemo(() => (plan ? alphaSceneCount(plan) : 0), [plan]);
   const tuneToAnchor = useMemo(
     () => (anchor !== null && alphaScenes > 0 && tuneAlpha ? anchor.hz : null),
     [anchor, alphaScenes, tuneAlpha],
   );
-
-  useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
-  }, [hydrated, user, router]);
-
-  if (!hydrated || !user) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-muted">Loading…</div>
-    );
-  }
 
   if (!plan) {
     return (
@@ -144,7 +157,7 @@ export default function PlansPage() {
 
   const effectivePlan = tuneToAnchor === null ? plan : withIafAlpha(plan, tuneToAnchor);
   const start = () => {
-    void startPlanSession(listening, effectivePlan);
+    void startPlanSession(listening, effectivePlan, tuneToAnchor === null ? undefined : calibrationRevision);
   };
   const current = position ? effectivePlan.scenes[position.sceneIndex] : null;
   const upcoming = position ? nextScene(effectivePlan, position) : null;
@@ -205,8 +218,10 @@ export default function PlansPage() {
             </div>
           </dl>
         )}
-        <ListeningAllowance key={user.id} client={listening} localStarts />
-        <CalibrationStatus key={`calibration-${user.id}`} onPassport={setPassport} />
+        <ListeningAllowance key={accountId} client={listening} localStarts />
+        {adoptedAccount !== null && (
+          <CalibrationStatus key={calibrationRevision} onPassport={onPassport} />
+        )}
         <p className="mt-1 text-sm text-muted">
           Pre-baked arrangements of scenes — warmup, peak band, taper — stitched
           together with constant-power crossfades so the frequency never jumps.
@@ -317,8 +332,8 @@ export default function PlansPage() {
           </label>
 
           <AmbientControls
-            key={`ambient:${user.id}`}
-            accountId={user.id}
+            key={`ambient:${accountId}`}
+            accountId={accountId}
             running={running}
             paused={paused}
             seeking={seeking}
@@ -409,13 +424,13 @@ export default function PlansPage() {
         </section>
 
         <TactileStemPanel
-          key={`tactile:${user.id}`}
+          key={`tactile:${accountId}`}
           sessionPlaying={running && !paused}
           rhythm={tactileRhythm}
           audioGraph={multichannelHost}
         />
 
-        <FunctionalCarrierPanel key={`functional:${user.id}`} accountId={user.id} />
+        <FunctionalCarrierPanel key={`functional:${accountId}`} accountId={accountId} />
 
         {scheduleWeek?.ultradian_days && scheduleWeek.ultradian_days.length > 0 && (
           <UltradianTimetable

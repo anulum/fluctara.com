@@ -230,6 +230,12 @@ as the binaural beat or isochronic pulse, filled in only when you press the
 button. Changing accounts clears the studio and loads the new account’s
 passport. If that read fails, the studio offers no previous frequency.
 
+Changing accounts also clears the calibration shown on `/plans`. If the new
+passport cannot be read, the tuning option stays hidden. Withdrawing biometric
+or personalisation consent clears the tuning choice and reloads the passport.
+A plan that used the personal frequency stops, even during startup or after
+you navigate away. A plan playing its original frequencies keeps playing.
+
 When Studio receives a biometric or personalisation withdrawal from another
 tab, it refreshes the passport and discards the quick render if you used the
 alpha button in that draft. This cancels pending rendering and releases the
