@@ -9,72 +9,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { createContext, runInContext } from "node:vm";
 import test from "node:test";
-
-const workletPath = fileURLToPath(new URL("../public/closedloop-worklet.js", import.meta.url));
-const wasmPath = fileURLToPath(new URL("../public/fluctara_worklet_wasm_bg.wasm", import.meta.url));
-const workletSource = readFileSync(workletPath, "utf8");
-const wasmBytes = readFileSync(wasmPath);
-const wasmModule = new WebAssembly.Module(wasmBytes);
-
-const RING_SAB_BYTES = 32 + 64 * 72 * 8;
-const TELEMETRY_SAB_BYTES = 8 + 16 * 8;
-
-/**
- * Instantiate the shipped worklet inside an isolated AudioWorkletGlobalScope VM
- * without TextDecoder, TextEncoder, fetch, or URL globals.
- */
-function createWorkletHost(rate, processorOptions, includeSharedArrayBuffer = true) {
-  let ProcessorCtor;
-  const posted = [];
-  const globals = {
-    WebAssembly,
-    Float32Array,
-    Float64Array,
-    Int32Array,
-    Uint8Array,
-    Atomics,
-    Math,
-    Number,
-    Boolean,
-    Array,
-    TypeError,
-    RangeError,
-    sampleRate: rate,
-    currentFrame: 0,
-    AudioWorkletProcessor: class {
-      port = {
-        onmessage: null,
-        postMessage: (msg) => posted.push(structuredClone(msg)),
-      };
-    },
-    registerProcessor(name, ctor) {
-      assert.equal(name, "fluctara-closedloop-worklet-v1");
-      ProcessorCtor = ctor;
-    },
-  };
-  if (includeSharedArrayBuffer) {
-    globals.SharedArrayBuffer = SharedArrayBuffer;
-  }
-  const ctx = createContext(globals);
-  runInContext(workletSource, ctx, { filename: workletPath });
-  const instance = new ProcessorCtor(processorOptions ? { processorOptions } : undefined);
-  return {
-    ctx,
-    instance,
-    posted,
-    send(msg) {
-      instance.port.onmessage({ data: msg });
-    },
-    render(frame, length = 128, channelCount = 2) {
-      ctx.currentFrame = frame;
-      const out = Array.from({ length: channelCount }, () => new Float32Array(length));
-      const keepAlive = instance.process([], [out]);
-      return { out, keepAlive };
-    },
-  };
-}
+import {
+  createWorkletHost, wasmBytes, wasmModule, RING_SAB_BYTES, TELEMETRY_SAB_BYTES,
+} from "./closedloop-processor-host.mjs";
 
 test("refuses missing WebAssembly.Module and out-of-range sample rates", () => {
   assert.ok(wasmBytes.byteLength <= 120_000, `worklet WASM ${wasmBytes.byteLength} B exceeds 120 KB budget`);

@@ -51,7 +51,13 @@ keeping architecture and production-path examples in their canonical sources.
 
 ## Closed-loop worklet telemetry
 
-The processor sends exactly 16 finite numbers in a MessagePort array or writes
+At startup and on output changes, measured latency requires a finite, positive
+number accepted by the engine (at most 5000 ms) and an explicit true flag.
+Rejected evidence replaces the previous profile with an unmeasured route.
+If that also fails or the setter traps, the processor clears the shared
+sequence or sends a null port snapshot, reports a safety fault and stops.
+
+For each valid report the processor sends exactly 16 finite numbers in a MessagePort array or writes
 16 Float64 values after the eight-byte shared header. The first Int32 is the
 sequence number. Zero means no report and an odd value means a write is in
 progress. The reader accepts a copy only between identical nonzero even reads,

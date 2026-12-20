@@ -233,13 +233,6 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
       throw new RangeError("closedloop-worklet could not allocate WASM engine");
     }
 
-    this.wasm.closedloop_worklet_set_route_profile(
-      this.handle,
-      Math.max(0, Number(settings.outputLatencyMs) || 0),
-      Boolean(settings.isBluetoothA2dp),
-      Boolean(settings.latencyMeasured),
-    );
-
     /** Last observed WASM ArrayBuffer backing cached TypedArray views. */
     this.memBuffer = null;
     /** Cached Float64Array view over the WASM sample-ingestion staging slice. */
@@ -293,6 +286,39 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     /** True until an explicit stop message destroys the WASM engine handle. */
     this.active = true;
     this.port.onmessage = (event) => this.receive(event.data);
+    this.applyRoute(settings);
+  }
+
+  /**
+   * Replace rejected latency evidence with an unmeasured route. The engine
+   * retains its previous profile when a setter fails, so ignoring failure
+   * could keep a newly connected output eligible for stimulation.
+   * @param {object} profile Initial settings or a route update.
+   */
+  applyRoute(profile) {
+    const delay = profile.outputLatencyMs;
+    const bluetooth = Boolean(profile.isBluetoothA2dp);
+    try {
+      if (
+        Number.isFinite(delay) &&
+        delay > 0 &&
+        this.wasm.closedloop_worklet_set_route_profile(
+          this.handle,
+          delay,
+          bluetooth,
+          profile.latencyMeasured === true,
+        ) === 1
+      ) return;
+      if (this.wasm.closedloop_worklet_set_route_profile(this.handle, 0, bluetooth, false) === 1) {
+        return;
+      }
+    } catch {
+      // A trapped engine cannot guarantee that the previous route was cleared.
+    }
+    if (this.telemetrySeq) Atomics.store(this.telemetrySeq, 0, 0);
+    else this.port.postMessage({ type: "telemetry", values: null });
+    this.holdHardSilence("route");
+    this.stopProcessor();
   }
 
   /** Rebind typed-array views whenever WASM linear memory initializes or grows. */
@@ -777,12 +803,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
         break;
       }
       case "route":
-        this.wasm.closedloop_worklet_set_route_profile(
-          this.handle,
-          Math.max(0, Number(message.outputLatencyMs) || 0),
-          Boolean(message.isBluetoothA2dp),
-          Boolean(message.latencyMeasured),
-        );
+        this.applyRoute(message);
         break;
       case "plas":
         this.wasm.closedloop_worklet_set_plas_thresholds(
