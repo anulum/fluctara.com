@@ -745,7 +745,7 @@ test("compare visible phase boundaries offline", async ({ page }) => {
 
 test("review a landmark cohort", async ({ page }) => {
   await page.goto("/human-holonomic-atlas/validation.html");
-  await page.getByRole("link", { name: "Compare CT pairs" }).click();
+  await page.getByRole("link", { name: "Compare scan pairs" }).click();
   const rigid = { mean: 2, rms: 3, p95: 4, max: 5 };
   const report = {
     schema: "fluctara.motion.cohort.v1",
@@ -756,11 +756,11 @@ test("review a landmark cohort", async ({ page }) => {
       { points: 42, status: "bound", rigid, local: null },
     ],
   };
-  const read = () =>
+  const read = (data: unknown = report) =>
     page.locator("#file").setInputFiles({
       name: "report.json",
       mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(report)),
+      buffer: Buffer.from(JSON.stringify(data)),
     });
   await read();
   await expect(page.locator("#source")).toContainText("1 of 2 pairs · 20");
@@ -769,6 +769,20 @@ test("review a landmark cohort", async ({ page }) => {
   await expect(page.locator("#result")).toContainText("tied in 1");
   await page.locator("#clear").click();
   await expect(page.locator("#rows tr")).toHaveCount(0);
+  const declared = {
+    ...report,
+    schema: "fluctara.motion.cohort.v2",
+    reference_modality: "optical",
+    target_modality: "mri",
+  };
+  await read(declared);
+  await expect(page.locator("#protocol")).toContainText("Optical → MRI");
+  await expect(page.locator("#source")).toContainText("1 of 2 pairs · 20");
+  await read({ ...declared, subject: 1 });
+  await expect(page.locator("#message")).toContainText("Invalid cohort");
+  await expect(page.locator("#protocol")).toBeEmpty();
+  await read();
+  await expect(page.locator("#protocol")).toContainText("grouping unknown");
   rigid.max = 1;
   await read();
   await expect(page.locator("#message")).toContainText("Invalid cohort");
