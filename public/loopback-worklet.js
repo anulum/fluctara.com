@@ -36,8 +36,8 @@ class FluctaraLoopbackCaptureWorklet extends AudioWorkletProcessor {
     this.off = 0;
     /** Absolute audio frame at the start of this capture. */
     this.startIdx = null;
-    /** Most recent frame boundary used to check continuity. */
-    this.lastFrame = null;
+    /** Exclusive end of the previous render block since probe onset. */
+    this.expectedFrame = null;
     /** Count of render discontinuities observed during capture. */
     this.frameGaps = 0;
     /** Whether processing has stopped for this capture. */
@@ -50,7 +50,7 @@ class FluctaraLoopbackCaptureWorklet extends AudioWorkletProcessor {
   }
 
   /**
-   * Capture one 128-sample dual-channel render quantum on the real-time audio thread.
+   * Capture one dual-channel render quantum on the real-time audio thread.
    * @param {Float32Array[][]} inputs Channel 0 = microphone, channel 1 = probe reference tap.
    * @returns {boolean} True while capturing; false once complete, failed, or stopped.
    */
@@ -60,11 +60,8 @@ class FluctaraLoopbackCaptureWorklet extends AudioWorkletProcessor {
     const mic = input && input[0];
     const ref = input && input[1];
     const frames = (ref && ref.length) || (mic && mic.length) || 128;
-    if (this.startIdx !== null) {
-      if (this.lastFrame !== null && currentFrame !== this.lastFrame + frames) {
-        this.frameGaps += 1;
-      }
-      this.lastFrame = currentFrame;
+    if (this.expectedFrame !== null && currentFrame !== this.expectedFrame) {
+      this.frameGaps += 1;
     }
 
     const take = Math.min(this.mic.length - this.off, frames);
@@ -94,13 +91,13 @@ class FluctaraLoopbackCaptureWorklet extends AudioWorkletProcessor {
               return false;
             }
             this.startIdx = computed;
-            this.lastFrame = currentFrame;
             break;
           }
         }
       }
     }
 
+    if (this.startIdx !== null) this.expectedFrame = currentFrame + frames;
     this.off += take;
 
     if (this.startIdx !== null && this.off >= this.startIdx + this.totalCaptureSamples) {

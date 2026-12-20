@@ -263,7 +263,8 @@ test("shipped and original processors produce identical PCM, messages and stop b
   // Verify original-vs-shipped dual-channel capture parity for loopback-worklet.js.
   for (const rate of [44100, 48000]) {
     const opts = { maxSamples: 2048, firstActiveIdx: 128, onsetThreshold: 0.025, totalCaptureSamples: 512 };
-    const runCapture = (source) => {
+    /** Vary render sizes and introduce a clock discontinuity before the selected block. */
+    const runCapture = (source, sizes = [], jump = 0, jumpAt = 3) => {
       let Constructor;
       let registration;
       const reports = [];
@@ -276,23 +277,39 @@ test("shipped and original processors produce identical PCM, messages and stop b
       const inst = new Constructor({ processorOptions: opts });
       const running = [];
       for (let q = 0; q < 8; q++) {
-        const mic = new Float32Array(128);
-        const ref = new Float32Array(128);
+        const frames = sizes[q] ?? 128;
+        if (q === jumpAt) ctx.currentFrame += jump;
+        const mic = new Float32Array(frames);
+        const ref = new Float32Array(frames);
         if (q === 2) { ref[0] = 0.1; mic[16] = 0.08; }
         running.push(inst.process([[mic, ref]], [[]]));
-        ctx.currentFrame += 128;
+        ctx.currentFrame += frames;
       }
       inst.port.onmessage({ data: { type: "stop" } });
       running.push(inst.process([[new Float32Array(128), new Float32Array(128)]], [[]]));
       return { registration, reports, running };
     };
-    const orig = runCapture(originals.get("loopback-worklet.js"));
-    const shipped = runCapture(readFileSync(join(root, "loopback-worklet.js"), "utf8"));
-    assert.deepEqual(orig, shipped);
-    assert.equal(orig.registration, "fluctara-loopback-capture-v1");
-    assert.equal(orig.reports[0]?.type, "complete");
-    assert.equal(orig.reports[0]?.frameGaps, 0);
-    assert.equal(orig.reports[0]?.startIdx, 128);
+    const original = originals.get("loopback-worklet.js");
+    const compact = readFileSync(join(root, "loopback-worklet.js"), "utf8");
+    for (const [sizes, jump, jumpAt, expected] of [
+      [[], 0, 3, 0],
+      [[], 128, 3, 1],
+      [[128, 128, 128, 256], 0, 3, 0],
+      [[128, 128, 128, 256], 128, 3, 1],
+      [[128, 128, 256, 128], 0, 3, 0],
+      [[128, 128, 256, 128], -128, 3, 1],
+      [[128, 128, 64, 96, 128, 128], 64, 2, 0],
+      [[128, 128, 64, 96, 128, 128], 32, 4, 1],
+    ]) {
+      const orig = runCapture(original, sizes, jump, jumpAt);
+      const shipped = runCapture(compact, sizes, jump, jumpAt);
+      assert.deepEqual(orig, shipped);
+      assert.equal(orig.registration, "fluctara-loopback-capture-v1");
+      assert.equal(orig.reports[0]?.type, "complete");
+      assert.equal(orig.reports[0]?.frameGaps, expected, JSON.stringify({ rate, sizes, jump, jumpAt }));
+      assert.equal(orig.reports[0]?.startIdx, 128);
+      assert.equal(orig.reports[0].mic[272], Math.fround(0.08));
+      assert.equal(orig.reports[0].ref[256], Math.fround(0.1));
+    }
   }
-
 });

@@ -94,3 +94,11 @@ return `null`. No telemetry callback fires for an invalid sample. The UI
 clears the previous reading on its next poll. A new valid report restores
 the display without resetting the processor trust gate or overriding a fault.
 Disposing the session stops polling and invalidates further reads.
+
+## Loopback capture timing
+
+From the block containing probe onset, the capture worklet expects the next
+block to start at the previous start plus the previous block length. A size
+change alone is valid. Missing or overlapping frames increase `frameGaps`
+and invalidate the calibration. The reference and microphone alignment
+checks still apply when this counter is zero.
