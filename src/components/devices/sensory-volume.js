@@ -448,6 +448,7 @@ export function mountVolume(root, select, fallback) {
 	reference.title = 'Choose a whole-body reference. Thorax atlas uses BodyParts3D.';
 	const cache = new Map();
 	const pair = new Map();
+	const placements = new Map();
 	const compare = control(toolbar, 'button', 'Compare reference');
 	compare.hidden = true;
 	function releasePair() {
@@ -590,7 +591,12 @@ export function mountVolume(root, select, fallback) {
 		].join('/');
 		if (key !== signature) {
 			const budget = atlas ? (settle ? 290000 : 980000) : settle ? 26000 : 285000;
-			const ratio = Math.min(devicePixelRatio, Math.sqrt(budget / (width * height)));
+			// Supersample fine branches while stationary within the existing pixel budget.
+			const density =
+				atlas?.preset.value === 'peripheral' && !settle
+					? Math.max(2, devicePixelRatio)
+					: devicePixelRatio;
+			const ratio = Math.min(density, Math.sqrt(budget / (width * height)));
 			const w = Math.round(width * ratio),
 				h = Math.round(height * ratio);
 			if (canvas.width !== w || canvas.height !== h) {
@@ -667,6 +673,7 @@ export function mountVolume(root, select, fallback) {
 	}
 
 	function interact() {
+		atlas?.cancelPick();
 		clearTimeout(settle);
 		settle = setTimeout(() => {
 			settle = 0;
@@ -688,6 +695,7 @@ export function mountVolume(root, select, fallback) {
 		refresh();
 	}
 	function invalidate() {
+		atlas?.cancelPick();
 		signature = '';
 		refresh();
 	}
@@ -733,6 +741,8 @@ export function mountVolume(root, select, fallback) {
 				refresh,
 				pair,
 				previous,
+				placements,
+				siteList,
 			);
 			reference.hidden = !whole;
 			reference.value = whole ? variant : '';

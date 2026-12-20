@@ -15,7 +15,9 @@ async function openDevices(page: Page) {
   );
   await page.route("**/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname;
-    const pack = path.match(/^\/api\/v1\/catalogue\/anatomy\/(female|male|head|body|thorax)$/);
+    const pack = path.match(
+      /^\/api\/v1\/catalogue\/anatomy\/(female|male|head|peripheral|body|thorax)$/,
+    );
     if (pack)
       return route.fulfill({
         path: "tests/fixtures/sensory/" + pack[1] + ".bin",
@@ -112,7 +114,11 @@ test("focus every device on the reference body and switch regions during feedbac
   const structures = map.getByLabel("Body structures");
   const region = map.getByLabel("Atlas region");
   await expect(structures).toBeVisible({ timeout: 30000 });
-  await expect(map.locator('.thorax-layers input[type="checkbox"]')).toHaveCount(19);
+  await expect(map.locator('.thorax-layers input[type="checkbox"]')).toHaveCount(27);
+  await structures.selectOption("peripheral");
+  await expect(region).toHaveValue("arm");
+  await expect(map.locator(".thorax-layers input:checked")).toHaveCount(8);
+  await expect(map.locator(".thorax-layers")).toContainText("Left ulnar nerve");
   await structures.selectOption("neural");
   await expect(region).toHaveValue("head");
   await map.getByLabel("Cut depth from the front").press("Home");
@@ -353,4 +359,34 @@ test("turn a selected sensor behind the skin without losing zoom, section or rou
     await expect(map.getByLabel("Atlas region")).toHaveValue("selected");
     await map.locator(".thorax-layers summary").click();
   }
+});
+
+test("calibrate a skin site independently on each specimen", async ({ page }) => {
+  test.slow();
+  const { map, scene } = await openDevices(page);
+  const ref = map.getByLabel("Reference anatomy");
+  await ref.selectOption("female");
+  await expect(ref).toHaveValue("female", { timeout: 30000 });
+  await map.getByLabel("Inspect sensory site").selectOption("chest-ecg");
+  await map.getByRole("button", { name: "Inspect depth" }).click();
+  const canvas = scene.locator("canvas").last();
+  await canvas.press("Shift+ArrowRight");
+  const place = map.getByRole("button", { name: "Place on skin" });
+  const reset = map.getByRole("button", { name: "Reset site" });
+  const info = map.locator(".atlas-calibration span");
+  await expect(place).toBeEnabled();
+  await place.click();
+  await expect(info).toContainText("mm offset");
+  const offset = (await info.innerText()).split("mm offset")[0];
+  await map.getByRole("button", { name: "Compare male" }).click();
+  await expect(ref).toHaveValue("male", { timeout: 20000 });
+  await expect(reset).toBeDisabled();
+  await map.getByRole("button", { name: "Compare female" }).click();
+  await expect(ref).toHaveValue("female");
+  await expect(info).toContainText(offset + "mm offset");
+  await reset.click();
+  await expect(reset).toBeDisabled();
+  await map.getByLabel("Cut depth from the front").press("Home");
+  await canvas.scrollIntoViewIfNeeded();
+  await expect(place).toBeDisabled();
 });

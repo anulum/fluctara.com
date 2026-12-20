@@ -8,6 +8,7 @@
 import { API_BASE } from '../../lib/config';
 
 const hashes = {
+	peripheral: 'x9rU7uhwx5+geUIdrPrMiXD83pBimfx1bTchME28bQg=',
 	male: '2mQMWRddzptBNb3c4xGVAdzruoKw4xOInk6DcWLA2Qk=',
 	female: 'baDrIiK4Y4y7eHpRYPM/qITNqhMOijrGphrOfqQSvXE=',
 	body: '+BP6eOM0BkXipWC2eWbnwmv3WO+yOxCz5qxTy5rsj88=',

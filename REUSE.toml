@@ -113,6 +113,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
 path = [
+    "tests/fixtures/sensory/peripheral.bin",
     "tests/fixtures/sensory/head.bin",
     "tests/fixtures/sensory/body.bin",
     "tests/fixtures/sensory/thorax.bin",

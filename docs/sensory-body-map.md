@@ -102,11 +102,33 @@ For a complete rebuild, add `isa_BP3D_4.0_obj_99.zip` and
 Run the command above with `--whole-body`. The builder verifies all four source
 digests. Keep the source archives outside the client bundle.
 
+### Peripheral nerves
+
+Choose **BodyParts3D → Body structures → Peripheral nerves · left**.
+Eight layers show 40 selected [BodyParts3D 4.3](https://lifesciencedb.jp/bp3d/?lng=en)
+objects, including the brachial plexus, median, ulnar and radial nerves and
+selected digital branches. Open **Anatomical layers** to add bones or skin.
+Use **Inspect depth** to isolate a structure under the crosshair. These meshes
+share the BodyParts3D coordinate frame. Coverage is partial and unilateral.
+The HRA specimens have independent geometry. The build script
+`scripts/build_sensory_peripheral.py` in FLUCTARA lists the source object
+IDs and checks the export before simplification.
+
 ## Surface landmarks and sections
 
 Whole-body references project each illustrative site onto the closest triangle
 of that specimen’s skin. The thorax subset has no skin and keeps its chest
 landmarks. These are approximate sites, independent of device calibration.
+
+For individual placement, select a sensory site on a whole-body model, enable
+skin and restore full cut depth. Open **Inspect depth**, then move the
+crosshair by touch or arrow keys. **Place on skin** applies the preview to
+the nearest visible skin intersection. The displayed offset is straight-line
+distance from the original marker in reference millimetres. A 50 mm limit
+guards against accidental jumps. **Reset site** restores that marker.
+Positions stay in memory per site and specimen until leaving 3D. They affect
+the visual markers and feedback paths only. They do not register an individual
+scan, measure nerve positions or change device settings.
 
 **Turn 180°** shows the opposite side without resetting the selected site,
 section or zoom. Once rotation stops, a dashed ring indicates that another
