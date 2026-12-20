@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Public sensory directory and live catalogue agreement
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { landmark } from "../../src/components/devices/sensory-density";
@@ -165,10 +165,42 @@ test("a sign-in in another tab retires the expanded anatomy and catalogue inspec
   await expect(preview).toBeFocused();
   await expect(rate).toHaveValue(editedRate);
   await map.getByRole("button", { name: "3D volume" }).click();
+  // The CI backend pinned before the atlas release must explicitly refuse
+  // the missing pack. A checkout shipping the atlas must deliver its real mesh.
+  const backend = process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA";
+  const shipsAtlas = existsSync(resolve(backend, "src/fluctara/sensory_atlas.py")) ||
+    existsSync(resolve(backend, "docs/site/js/sensory-female-data.js"));
+  const pack = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/v1/catalogue/anatomy/female" &&
+    response.request().method() === "GET");
   await map.getByLabel("Reference anatomy").selectOption("female");
-  await map.getByRole("button", { name: "Expand 3D" }).click();
+  expect((await pack).status()).toBe(shipsAtlas ? 200 : 404);
+  const expand = map.getByRole("button", { name: "Expand 3D" });
   const dialog = page.getByRole("dialog", { name: "Expanded anatomy" });
-  await expect(dialog.getByText("Female · Human Reference Atlas")).toBeVisible();
+  if (shipsAtlas) {
+    await expect(map.getByLabel("Reference anatomy")).toHaveValue("female");
+  } else {
+    await expect(map.getByText("Reference anatomy unavailable. The illustrative volume is active.")).toBeVisible();
+    await expect(map.getByLabel("Reference anatomy")).toHaveValue("");
+  }
+  await expand.click();
+  await expect(dialog.getByText(shipsAtlas ? "Female · Human Reference Atlas" : "Illustrative volume")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close view" }).click();
+
+  // A synthetic surface with twelve vertical bands exercises local file
+  // retirement on every backend, without a participant or a scan upload.
+  const rows: string[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const j = i * 2 + 1;
+    rows.push(`v -200 ${i * 140} -110`, `v 200 ${i * 140} 110`);
+    if (i) rows.push(`f ${j - 2} ${j - 1} ${j}`, `f ${j} ${j - 1} ${j + 1}`);
+  }
+  await map.getByLabel("Body scan OBJ").setInputFiles({
+    name: "session-surface.obj", mimeType: "text/plain", buffer: Buffer.from(rows.join("\n")),
+  });
+  await expect(map.getByLabel("Reference anatomy")).toHaveValue("scan");
+  await expand.click();
+  await expect(dialog.getByText("My scan")).toBeVisible();
   const previousScene = await dialog.locator("canvas").first().elementHandle();
   const login = await context.newPage();
   try {

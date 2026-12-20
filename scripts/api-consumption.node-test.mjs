@@ -279,6 +279,10 @@ test("object properties, JSX attributes and deep alias chains fall back safely",
 });
 
 test("sources are scoped to application files and merged per operation", () => {
+  assert.equal(isSourceFile("src/a.js"), true);
+  assert.equal(isSourceFile("src/a.jsx"), true);
+  assert.equal(isSourceFile("src/a.test.js"), false);
+  assert.equal(isSourceFile("src/a.spec.jsx"), false);
   assert.equal(isSourceFile("src/a.ts"), true);
   assert.equal(isSourceFile("src/a.tsx"), true);
   assert.equal(isSourceFile("src/a.test.ts"), false);
@@ -453,6 +457,7 @@ test("the application binds actual client verbs without counting session compari
   ]) assert.ok(sent.has("POST /api/v1/auth/" + path), path);
   assert.ok(operations.every(({ sources }) => !sources.includes("src/lib/session-transition.ts")));
   const expected = {
+    "components/devices/sensory-assets.js": ["GET /api/v1/catalogue/anatomy/{}"],
     "lib/ssgf/stream.ts": ["WS /ws/ssgf"],
     "lib/audio-resources.ts": [
       "GET /api/v1/audio/usage", "GET /api/v1/audio/operations",
@@ -482,4 +487,29 @@ test("the application binds actual client verbs without counting session compari
     const actual = operations.filter(({ sources }) => sources.includes("src/" + source));
     assert.deepEqual(actual.map(({ method, path }) => method + " " + path).sort(), required.sort(), source);
   }
+});
+
+test("JavaScript fetches count, DOM cache keys stay local and unknown put calls still widen", () => {
+  const { lines } = operations({
+    "src/loader.js": `
+      async function load(name) {
+        const cache = await caches.open("reference");
+        const key = "/api/v1/asset/" + name;
+        await cache.match(key);
+        await cache.put(key, new Response());
+        await cache.match("/api/v1/local-only");
+        await cache.add("/api/v1/network");
+        fetch(key + "?version=1");
+      }
+    `,
+    "src/client.ts": `
+      declare const sink: { put(path: string): void };
+      sink.put("/api/v1/remote");
+      "/".match("/api/v1/pattern");
+    `,
+    "src/loader.test.js": 'fetch("/api/v1/test-only")',
+  });
+  assert.deepEqual(lines.sort(), [
+    "ANY /api/v1/network{}", "ANY /api/v1/pattern{}", "ANY /api/v1/remote{}", "GET /api/v1/asset/{}",
+  ]);
 });

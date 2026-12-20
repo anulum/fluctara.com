@@ -92,7 +92,7 @@ export const TRANSPORTS = {
 
 /** Return whether a path belongs to the extraction scope: application source, not tests. */
 export function isSourceFile(path) {
-  return /\.(ts|tsx)$/.test(path) && !/\.(test|spec)\.(ts|tsx)$/.test(path) && !path.endsWith(".d.ts");
+  return /\.[jt]sx?$/.test(path) && !/\.(test|spec)\.[jt]sx?$/.test(path) && !path.endsWith(".d.ts");
 }
 
 /** Build a TypeScript program over the non-test sources under `src/`. */
@@ -100,7 +100,11 @@ export function createProgram(root = projectRoot) {
   const configPath = join(root, "tsconfig.json");
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  // The application tsconfig lists typed roots only. Include JavaScript entry
+  // points in src too, including modules loaded lazily by the anatomy viewer.
+  const parsed = ts.parseJsonConfigFileContent(
+    { ...config.config, include: ["src/**/*"] }, ts.sys, root, { allowJs: true },
+  );
   const srcRoot = join(root, "src") + sep;
   const rootNames = parsed.fileNames.filter((file) => resolve(file).startsWith(srcRoot) && isSourceFile(file));
   return ts.createProgram({ rootNames, options: { ...parsed.options, noEmit: true, incremental: false } });
@@ -229,7 +233,13 @@ function transportKey(expression, checker, root) {
   if (!declaration) return null;
   const file = declaration.getSourceFile().fileName;
   const name = symbol.getName();
-  if (file.includes("/node_modules/typescript/lib/")) return `lib#${name}`;
+  if (file.includes("/node_modules/typescript/lib/")) {
+    // Cache.match and Cache.put use the URL only as a local key. Cache.add
+    // performs a fetch and other objects may have unrelated put methods.
+    if (ts.isInterfaceDeclaration(declaration.parent) && declaration.parent.name.text === "Cache" &&
+        (name === "match" || name === "put")) return "lib#cacheKey";
+    return `lib#${name}`;
+  }
   return `${relative(root, file).split(sep).join("/")}#${name}`;
 }
 
@@ -287,6 +297,7 @@ function usageMethods(node, context, depth = 0) {
   if (ts.isBinaryExpression(parent) && EQUALITY.has(parent.operatorToken.kind)) return [];
   if ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.arguments?.[0] === top) {
     const key = transportKey(parent.expression, checker, root);
+    if (key === "lib#cacheKey") return [];
     const rule = key ? transports[key] : undefined;
     return rule ? extend(ruleMethods(rule, parent, checker)) : ESCAPED;
   }

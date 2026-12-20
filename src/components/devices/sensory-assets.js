@@ -29,7 +29,9 @@ async function checked(response, name) {
 /** A single replaceable public entry per pack. Private API traffic never enters this cache. */
 export async function loadPack(name) {
 	const url = API_BASE + '/api/v1/catalogue/anatomy/' + name;
-	let cache, data;
+	/** @type {Cache | undefined} */
+	let cache;
+	let data;
 	try {
 		cache = await caches.open('fluctara-anatomy-v1');
 		data = await checked(await cache.match(url), name);
