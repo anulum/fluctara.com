@@ -460,6 +460,7 @@ async function openCalibratedStudio(page: Page) {
       expected_revision: 0, idempotency_key: "studio.iaf",
       components: {
         iaf: { iaf_hz: 9.6, provenance: "user_entered", measured_at: new Date().toISOString() },
+        breath_resonance: { frequency_hz: 0.09, provenance: "user_entered", measured_at: new Date().toISOString() },
         headphones: {
           provenance: "behavioral_check", measured_at: new Date().toISOString(),
           left_channel_heard: true, right_channel_heard: true, phase_check_passed: true, mono_downmix_detected: false,
@@ -493,6 +494,21 @@ async function playPlan(tab: Page) {
   expect((await started).ok()).toBe(true);
 }
 
+/** Start a passport-paced exercise in the same session as the other workspaces. */
+async function pacedBreathing(page: Page) {
+  const tab = await page.context().newPage();
+  await guardLoopbackOnly(tab);
+  await tab.goto("/breathe");
+  const personal = tab.getByRole("button", { name: "Your resonance breathing" });
+  await personal.click();
+  await expect(tab.getByText(/5.4 breaths per minute from your calibration passport/)).toBeVisible();
+  const start = tab.getByRole("button", { name: "Start", exact: true });
+  const stop = tab.getByRole("button", { name: "Stop", exact: true });
+  await start.click();
+  await expect(stop).toBeVisible();
+  return { tab, personal, start, stop };
+}
+
 test.describe("Studio calibration privacy", () => {
   test.beforeEach(async ({ page }) => {
     await guardLoopbackOnly(page);
@@ -502,6 +518,8 @@ test.describe("Studio calibration privacy", () => {
     const { bystander, subject } = readState();
     await signIn(page, bystander);
     const offer = await openCalibratedStudio(page);
+    const breath = await pacedBreathing(page);
+    await breath.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
     const plan = await calibratedPlan(page);
     await plan.tuning.check();
     await plan.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
@@ -518,7 +536,11 @@ test.describe("Studio calibration privacy", () => {
       await expect(plan.tuning).toHaveCount(0);
       await plan.tab.getByRole("radio", { name: "Instrumentation" }).click();
       await expect(plan.tab.getByText("Uncalibrated", { exact: true })).toBeVisible();
+      await expect(breath.tab.getByText("Chain C3 Subject", { exact: true })).toBeAttached();
+      await expect(breath.personal).toHaveCount(0);
+      await expect(breath.start).toBeVisible();
     } finally {
+      await breath.tab.close();
       await plan.tab.close();
       await other.close();
     }
@@ -531,6 +553,7 @@ test.describe("Studio calibration privacy", () => {
     // Reselecting the active view must not detach a draft from its biometric origin.
     await page.getByRole("button", { name: "Quick render", exact: true }).click();
     await expect(page.getByLabel("Beat (Hz)")).toHaveValue("9.6");
+    const breath = await pacedBreathing(page);
     const tuned = await calibratedPlan(page);
     const original = await calibratedPlan(page);
     const pending = await calibratedPlan(page);
@@ -593,14 +616,23 @@ test.describe("Studio calibration privacy", () => {
       await expect(measured).toHaveCount(0);
       await expect(tuned.tab.getByText(/Revision 2/)).toBeVisible();
       await expect(retained).toBeVisible();
+      // The manually entered rate survives on the server. Reusing it still needs a new selection.
+      await expect(breath.personal).toHaveAttribute("aria-pressed", "false");
+      await expect(breath.start).toBeVisible();
+      await breath.start.click();
+      await expect(breath.stop).toBeVisible();
+      await breath.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
       // A failed refresh must not leave a previous revision available for a later save.
       await tuned.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
       await withdrawInSecondTab(page, "Optional personalisation");
       await expect(retained).toHaveCount(0);
+      await expect(breath.personal).toHaveCount(0);
+      await expect(breath.stop).toBeVisible();
       await expect(tuned.tab.getByText(/Could not complete this step/)).toBeVisible();
       await original.bar.getByRole("button", { name: "Stop", exact: true }).click();
     } finally {
       release.resolve();
+      await breath.tab.close();
       await pending.tab.close();
       await tuned.tab.close();
       await original.tab.close();

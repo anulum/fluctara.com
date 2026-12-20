@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the breathing pacer screen
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +13,7 @@ import type { BreathPattern } from "@/lib/api";
 import BreathePage from "./page";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
+import { announceWithdrawal } from "@/lib/privacy-choice";
 import { phasesOf } from "@/lib/breath-phases";
 import { buildAcousticBreathSignalFrame, localAcousticBreathBus } from "@/lib/sensors/acoustic-breath";
 
@@ -82,6 +83,20 @@ const PATTERNS = {
   },
 };
 
+const lockedTel = {
+  frame: 48000,
+  timestampSec: 2.0,
+  envelopeRms: 0.08,
+  breathRateBpm: 7.5,
+  phaseRad: 0.8,
+  snrDb: 12.4,
+  quality: 0.92,
+  valid: true,
+  reason: "locked" as const,
+  trustClass: "tier2_macro_control" as const,
+};
+const lockedFrame = buildAcousticBreathSignalFrame(lockedTel, { sequence: 1, epochId: "ep-test" });
+
 beforeEach(() => {
   router.replace.mockReset();
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
@@ -148,6 +163,62 @@ describe("BreathePage", () => {
     await user.click(resonance);
     expect(screen.getByText(/6 breaths\/min · in 5s · out 5s/)).toBeInTheDocument();
     expect(screen.getByText("6.0 breaths per minute from your calibration passport (measured by a complete resonance test, 2026-11-19).")).toBeInTheDocument();
+  });
+
+  // C3 uses a real manually entered rate. These existing fixtures additionally exercise
+  // measured HRV, an unavailable catalogue and delivery of an obsolete read after withdrawal.
+  it("stops a measured run even when no catalogue pattern can replace it", async () => {
+    apiMock.breathPatterns.mockResolvedValueOnce({ patterns: {} });
+    const { components } = parsePassport(fullPassport());
+    const breath = { ...components.breath_resonance, frequency_hz: 0.09 };
+    passportApi.read.mockResolvedValueOnce(parsePassport(fullPassport({ components: { ...components, breath_resonance: breath } })));
+    render(<BreathePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Your resonance breathing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    act(() => localAcousticBreathBus.publish({ telemetry: lockedTel, frame: lockedFrame }));
+    expect(screen.getByTestId("breathe-sensor-bus-consumer")).toHaveTextContent("target 5.4 bpm");
+    announceWithdrawal("PUR-BIOMETRIC");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+    expect(screen.queryByText(/measured by a complete resonance test/)).toBeNull();
+    expect(screen.getByTestId("breathe-sensor-bus-consumer")).toHaveTextContent("target 6.0 bpm");
+    expect(screen.queryByRole("button", { name: "Your resonance breathing" })).toBeNull();
+  });
+
+  it("ignores a delayed passport after a failed refresh and keeps ordinary pacing", async () => {
+    const delayed = Promise.withResolvers<ReturnType<typeof parsePassport>>();
+    passportApi.read.mockReturnValueOnce(delayed.promise).mockRejectedValueOnce(new Error("offline"));
+    render(<BreathePage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+    announceWithdrawal("PUR-PERSONALISE");
+    await waitFor(() => expect(passportApi.read).toHaveBeenCalledTimes(2));
+    await act(async () => delayed.resolve(parsePassport(fullPassport())));
+    expect(screen.queryByRole("button", { name: "Your resonance breathing" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+  });
+
+  // C3 covers the real sign-in transition. Use the existing account fixture and a virtual
+  // clock here to observe device pulses across several phases without a physical vibrator.
+  it("cancels cues on account change and never pulses for the retired run", async () => {
+    const vibrate = vi.fn(() => true);
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
+    vi.useFakeTimers({ now: 0 });
+    try {
+      const view = render(<BreathePage />);
+      await act(async () => {});
+      fireEvent.click(screen.getByRole("checkbox", { name: /Vibrate at each breath/ }));
+      fireEvent.click(screen.getByRole("button", { name: "Start" }));
+      expect(vibrate).toHaveBeenLastCalledWith([60]);
+      authState.user = { id: "2", email: "b@c.d", display_name: "Second" };
+      await act(async () => view.rerender(<BreathePage />));
+      expect(vibrate).toHaveBeenLastCalledWith(0);
+      vibrate.mockClear();
+      act(() => { vi.advanceTimersByTime(20000); });
+      expect(vibrate).not.toHaveBeenCalled();
+      expect(screen.getByText("Ready")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+      Reflect.deleteProperty(navigator, "vibrate");
+    }
   });
 
   it("selects nothing when the server lists no pattern and the passport has no rate", async () => {
@@ -333,20 +404,6 @@ describe("BreathePage", () => {
     const { unmount } = render(<BreathePage />);
     await screen.findByRole("button", { name: "Heart Coherence" });
     expect(screen.queryByTestId("breathe-sensor-bus-consumer")).not.toBeInTheDocument();
-
-    const lockedTel = {
-      frame: 48000,
-      timestampSec: 2.0,
-      envelopeRms: 0.08,
-      breathRateBpm: 7.5,
-      phaseRad: 0.8,
-      snrDb: 12.4,
-      quality: 0.92,
-      valid: true,
-      reason: "locked" as const,
-      trustClass: "tier2_macro_control" as const,
-    };
-    const lockedFrame = buildAcousticBreathSignalFrame(lockedTel, { sequence: 1, epochId: "ep-test" });
 
     act(() => {
       localAcousticBreathBus.publish({ telemetry: lockedTel, frame: lockedFrame });

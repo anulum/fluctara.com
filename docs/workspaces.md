@@ -196,9 +196,12 @@ tinnitus renders on `/protocol-audio` show the stored tinnitus match or
 resonance breathing rate (with its provenance and date, and only inside the
 field's bounds) next to a "Use this value" button, and `/breathe` lists a
 "Your resonance breathing" pattern (equal inhale and exhale at the stored rate)
-without selecting it. Neither changes a value on its own, and an unreadable
-passport leaves both pages as they were. The app does not yet run the EEG
-measurement behind the alpha-frequency anchor.
+without selecting it. Changing accounts stops the pacer and clears local
+capture. Withdrawing biometric or personalisation consent stops a passport
+pattern and reloads the available rate. A surviving manually entered rate
+requires a fresh selection. A failed read leaves only catalogue patterns,
+and an exercise already using a catalogue pattern continues uninterrupted.
+The app does not yet run the EEG measurement behind the alpha-frequency anchor.
 
 The resonance breathing test on `/calibration` produces the other anchor. It
 connects a Bluetooth heart-rate strap through Web Bluetooth (the shared sensor
