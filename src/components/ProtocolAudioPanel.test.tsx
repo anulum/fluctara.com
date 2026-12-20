@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for one protocol's render panel
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const info = vi.hoisted(() => ({ fetchProtocolInfo: vi.fn() }));
@@ -47,6 +47,7 @@ vi.mock("@/components/AudioPlayer", () => ({
 }));
 
 import { renderedAudio } from "@/lib/audio-resources";
+import { announceWithdrawal } from "@/lib/privacy-choice";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { ProtocolAudioPanel } from "./ProtocolAudioPanel";
@@ -113,6 +114,53 @@ function asymmetricPassport(mono: boolean) {
 
 const GRANTED = [{ purpose_id: "PUR-PERSONALISE", granted: true, state: "granted" }];
 
+// C3 covers real cross-tab edits. Existing generation and passport fixtures here
+// let a result arrive after cancellation and expose the exact player boundary.
+describe("ProtocolAudioPanel withdrawal", () => {
+  it("retires the personal result even if the listener has since edited the draft", async () => {
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    generation.generate.mockResolvedValueOnce(wav("personal"));
+    render(<ProtocolAudioPanel kind="tinnitus" owner="owner-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Use this value" }));
+    await act(async () => fireEvent.click(renderButton()));
+    fireEvent.change(number(/Tinnitus frequency/), { target: { value: "4500" } });
+    announceWithdrawal("PUR-PERSONALISE");
+    await waitFor(() => expect(screen.queryByTestId("rendered-audio")).toBeNull());
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:protocol-1");
+    expect(number(/Tinnitus frequency/).value).toBe("4500");
+  });
+
+  it("ignores late personal audio and restores the previous manual setting", async () => {
+    passport.read.mockResolvedValueOnce(parsePassport(fullPassport()));
+    const pending = Promise.withResolvers<ReturnType<typeof wav>>();
+    generation.generate.mockReturnValueOnce(pending.promise);
+    render(<ProtocolAudioPanel kind="tinnitus" owner="owner-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Use this value" }));
+    fireEvent.click(renderButton());
+    announceWithdrawal("PUR-BIOMETRIC");
+    await waitFor(() => expect(generation.generate.mock.calls[0][2].aborted).toBe(true));
+    await act(async () => pending.resolve(wav("obsolete")));
+    expect(number(/Tinnitus frequency/).value).toBe("4000");
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(renderButton()).toBeEnabled();
+  });
+
+  it("discards a late passport without querying its hearing consent or interrupting manual audio", async () => {
+    const delayed = Promise.withResolvers<ReturnType<typeof parsePassport>>();
+    passport.read.mockReturnValueOnce(delayed.promise).mockRejectedValueOnce(new Error("offline"));
+    generation.generate.mockResolvedValueOnce(wav("manual"));
+    render(<ProtocolAudioPanel kind="tinnitus" owner="owner-1" />);
+    await act(async () => fireEvent.click(renderButton()));
+    const prior = screen.getByTestId("rendered-audio");
+    announceWithdrawal("PUR-PERSONALISE");
+    await waitFor(() => expect(passport.read).toHaveBeenCalledTimes(2));
+    await act(async () => delayed.resolve(parsePassport(fullPassport())));
+    expect(privacy.privacyConsents).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Your calibration passport/)).toBeNull();
+    expect(screen.getByTestId("rendered-audio")).toBe(prior);
+  });
+});
+
 describe("ProtocolAudioPanel hearing balance and headphone check", () => {
   it("offers ear balancing with the personalisation choice and passes it to playback only when ticked", async () => {
     passport.read.mockResolvedValueOnce(asymmetricPassport(false));
@@ -127,6 +175,15 @@ describe("ProtocolAudioPanel hearing balance and headphone check", () => {
       left: [], right: [{ frequencyHz: 2000, gainDb: -10 }],
     });
     expect(screen.queryByRole("alert")).toBeNull();
+    // The native Vagal playback test checks the level cap. Here the existing
+    // fixture makes the same ear correction available again after a refresh.
+    const prior = screen.getByTestId("rendered-audio");
+    passport.read.mockResolvedValueOnce(asymmetricPassport(false));
+    privacy.privacyConsents.mockResolvedValueOnce(GRANTED);
+    announceWithdrawal("PUR-BIOMETRIC");
+    await waitFor(() => expect(prior).not.toBeInTheDocument());
+    expect(await screen.findByRole("checkbox", { name: /Balance my ears/ })).not.toBeChecked();
+    expect(screen.getByTestId("rendered-audio").dataset.compensation).toBe("null");
   });
 
   it("says when the choice is missing, warns about a mono downmix, and offers no balancing for balanced ears", async () => {

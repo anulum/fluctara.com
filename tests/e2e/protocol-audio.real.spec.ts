@@ -106,7 +106,40 @@ test("the shipped vagal worklet plays each ear's tone in a real browser audio co
 test("vagal rhythms render binaurally on the chosen carrier from the signed-in player", async ({ page }) => {
   test.setTimeout(180_000);
   await openAudioStudio(page, "protocols");
+  const choices = await page.context().newPage();
+  await choices.goto("https://app.fluctara.com/privacy");
+  const personalisation = choices.locator("article").filter({
+    has: choices.getByRole("heading", { name: "Optional personalisation", exact: true }),
+  });
+  await personalisation.getByRole("button", { name: "Allow", exact: true }).click();
+  await expect(personalisation.getByText("Allowed", { exact: true })).toBeVisible();
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "fl_csrf");
+  const status = await page.evaluate(async (token) => {
+    const saved = await fetch("/api/v1/calibration/passport", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": token },
+      body: JSON.stringify({
+        expected_revision: 0, idempotency_key: "vagal.hearing",
+        components: { hearing: {
+          output_device_label: "test headphones", provenance: "behavioral_psychophysics",
+          measured_at: new Date().toISOString(),
+          thresholds: ["left", "right"].map((ear) => ({ ear, frequency_hz: 1000, threshold_dbfs: -60 })),
+        } },
+      }),
+    });
+    return saved.status;
+  }, csrf?.value ?? "");
+  expect(status).toBe(200);
+  const passport = page.waitForResponse("**/api/v1/calibration/passport", { timeout: 15000 });
+  const consent = page.waitForResponse("**/api/v1/privacy/consent", { timeout: 15000 });
+  const carrierHeaders: string[] = [];
+  page.on("response", (response) => {
+    if (response.headers()["x-fluctara-carrier-hz"]) carrierHeaders.push(response.headers()["x-fluctara-carrier-hz"]);
+  });
   await page.goto("/vagus");
+  const [record, decisions] = await Promise.all([passport, consent]);
+  expect((await record.json()).passport.components.hearing.output_device_label).toBe("test headphones");
+  expect(await decisions.json()).toContainEqual(expect.objectContaining({ purpose_id: "PUR-PERSONALISE", granted: true, state: "granted" }));
   await expect(page.getByRole("heading", { name: "Vagal rhythms" })).toBeVisible();
 
   const carrier = page.getByLabel("Carrier frequency in hertz", { exact: true });
@@ -127,6 +160,24 @@ test("vagal rhythms render binaurally on the chosen carrier from the signed-in p
   const ear = (samples: Float64Array, hz: number) => powerAt(samples, wav.rate, hz, 25, 35);
   expect(ear(wav.left, 440)).toBeGreaterThan(100 * ear(wav.left, 441));
   expect(ear(wav.right, 441)).toBeGreaterThan(100 * ear(wav.right, 440));
+
+  expect(carrierHeaders).toContain("440");
+  // Removing a cap from a playing element could raise its volume. Stop it first.
+  await expect(page.getByLabel("I am listening on test headphones")).toBeVisible();
+  await page.getByLabel("I am listening on test headphones").check();
+  await page.getByRole("radio", { name: "20 dB" }).check();
+  await expect(page.getByText(/Plays 20 dB above your threshold/)).toBeVisible();
+  const player = page.getByText("vagus_low_frequency_440hz_binaural_60s.wav").locator("..");
+  await player.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(player.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  const audio = await player.locator("audio").elementHandle();
+  expect(await audio.evaluate((element) => (element as HTMLAudioElement).paused)).toBe(false);
+  await personalisation.getByRole("button", { name: "Withdraw", exact: true }).click();
+  await expect(personalisation.getByText("Not allowed", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Plays 20 dB above your threshold/)).toHaveCount(0);
+  await expect(player.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  expect(await audio.evaluate((element) => (element as HTMLAudioElement).paused)).toBe(true);
+  await choices.close();
 });
 
 test("protocol audio shows server details, refuses an impossible notch and renders the pacer", async ({ page }) => {

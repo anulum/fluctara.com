@@ -558,9 +558,18 @@ test.describe("Studio calibration privacy", () => {
     const original = await calibratedPlan(page);
     const pending = await calibratedPlan(page);
     const release = Promise.withResolvers<void>();
+    const protocol = await page.context().newPage();
+    await guardLoopbackOnly(protocol);
     const manual = await page.context().newPage();
     await guardLoopbackOnly(manual);
     try {
+      await protocol.goto("/protocol-audio");
+      const hrv = protocol.getByRole("region", { name: "HRV breathing pacer" });
+      const rate = hrv.getByLabel(/Breathing rate/);
+      const apply = hrv.getByRole("button", { name: "Use this value" });
+      await rate.fill("5");
+      await apply.click();
+      await expect(rate).toHaveValue("5.4");
       await manual.goto("/studio");
       await expect(manual.getByRole("button", { name: /Use my alpha frequency/ })).toBeVisible();
       const beat = manual.getByLabel("Beat (Hz)");
@@ -616,6 +625,10 @@ test.describe("Studio calibration privacy", () => {
       await expect(measured).toHaveCount(0);
       await expect(tuned.tab.getByText(/Revision 2/)).toBeVisible();
       await expect(retained).toBeVisible();
+      await expect(rate).toHaveValue("5");
+      await expect(apply).toBeEnabled();
+      await rate.fill("7");
+      await protocol.route("**/api/v1/calibration/passport", (route) => route.abort());
       // The manually entered rate survives on the server. Reusing it still needs a new selection.
       await expect(breath.personal).toHaveAttribute("aria-pressed", "false");
       await expect(breath.start).toBeVisible();
@@ -626,6 +639,8 @@ test.describe("Studio calibration privacy", () => {
       await tuned.tab.route("**/api/v1/calibration/passport", (route) => route.abort());
       await withdrawInSecondTab(page, "Optional personalisation");
       await expect(retained).toHaveCount(0);
+      await expect(apply).toHaveCount(0);
+      await expect(rate).toHaveValue("7");
       await expect(breath.personal).toHaveCount(0);
       await expect(breath.stop).toBeVisible();
       await expect(tuned.tab.getByText(/Could not complete this step/)).toBeVisible();
@@ -636,6 +651,7 @@ test.describe("Studio calibration privacy", () => {
       await pending.tab.close();
       await tuned.tab.close();
       await original.tab.close();
+      await protocol.close();
       await manual.close();
     }
   });

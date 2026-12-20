@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the vagal rhythm player
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_VAGAL_VOICE, VAGAL_MODE_INFO, type VagalVoice } from "@/lib/vagal-rhythm";
 
@@ -46,6 +46,7 @@ vi.mock("@/components/AudioPlayer", () => ({
 
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { renderedAudio } from "@/lib/audio-resources";
+import { announceWithdrawal } from "@/lib/privacy-choice";
 import { parsePassport } from "@/lib/calibration-passport-contracts";
 import { VAGUS_GENERATOR_PATH, VagalPlayer } from "./VagalPlayer";
 
@@ -303,6 +304,13 @@ describe("VagalPlayer rendering", () => {
     fireEvent.click(screen.getByRole("radio", { name: "20 dB" }));
     // −60 dBFS + 20 dB = −40 dBFS against −6 dBFS: 34 dB of cut.
     expect(Number(screen.getByTestId("rendered-audio").dataset.levelCeiling)).toBeCloseTo(10 ** (-34 / 20), 12);
+    // The C3 browser test covers the shared withdrawal path. This fixture supplies
+    // a tonal render and exposes the actual ceiling passed to the player.
+    const prior = screen.getByTestId("rendered-audio");
+    announceWithdrawal("PUR-PERSONALISE");
+    await waitFor(() => expect(prior).not.toBeInTheDocument());
+    expect(screen.getByTestId("rendered-audio").dataset.levelCeiling).toBe("1");
+    expect(screen.queryByRole("radio", { name: "20 dB" })).toBeNull();
   });
 
   it("reports render failures and stays quiet when the user stops waiting", async () => {

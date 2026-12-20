@@ -133,8 +133,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext, onPlayback
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [rendered, setRendered] = useState<{ url: string; blob: RenderedAudio; name: string } | null>(null);
-  const [ceiling, setCeiling] = useState(1);
-  const { passport, personalise } = usePassportPersonalisation();
+  const { passport, personalise, revision, playerKey, ceiling, setCeiling } = usePassportPersonalisation();
   const generation = useMemo(() => new AudioGeneration(owner), [owner]);
   const contextRef = useRef<AudioContext | null>(null);
   const playbackRef = useRef<VagalPlayback | null>(null);
@@ -452,13 +451,13 @@ export function VagalPlayer({ owner, contextFactory = defaultContext, onPlayback
         <div className="space-y-2 rounded-xl border border-border bg-surface p-4">
           <p className="font-mono text-xs text-muted">{rendered.name}</p>
           <LevelTargetControl
-            key={rendered.url}
+            key={`${revision}:${rendered.url}`}
             carrier={rendered.blob.carrier}
             hearing={passport?.components.hearing ?? null}
             personalise={personalise}
             onCeiling={setCeiling}
           />
-          <AudioPlayer src={rendered.url} levelCeiling={ceiling} mediaTitle="Rendered vagal rhythm" />
+          <AudioPlayer key={playerKey} src={rendered.url} levelCeiling={ceiling} mediaTitle="Rendered vagal rhythm" />
           <button
             type="button"
             onClick={() => downloadBlob(rendered.blob, rendered.name)}

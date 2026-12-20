@@ -219,7 +219,10 @@ says whether that happened. Stopping cancels the run and disconnects the strap,
 and an answer arriving after a stop is ignored.
 
 Protocol renders on `/protocol-audio` also read the passport's hearing
-thresholds and headphone check. When a tone was measured in both ears and the
+thresholds and headphone check. The hearing result may include a device
+identifier (`output_sink_id`) or a null value. The app preserves it when
+saving another component and accepts older results that omit it. The
+listener still confirms the device before choosing a level. When a tone was measured in both ears and the
 ears differ by at least 6 dB, the panel offers "Balance my ears": a peaking cut
 of the better ear by the difference (at most 12 dB, one octave wide) in the
 shared player's per-ear chain, so the two ears hear a binaural layer at the
@@ -227,6 +230,15 @@ same sensation level. It never boosts, it is off until ticked, and it is offered
 only while the personalisation choice is granted (otherwise the panel says so).
 A headphone check that found a mono downmix raises a warning on binaural
 renders.
+
+Withdrawing biometric or personalisation consent refreshes the passport on
+`/protocol-audio` and `/vagus`. The protocol form restores the last manual
+value, stops waiting for a render that used the passport and releases the
+local preview of such a render. Already accepted server jobs and downloaded
+files have separate lifetimes. A render playing with ear balancing or a
+reduced level ceiling stops before the player drops that attenuation. A
+fresh device confirmation is required for level targeting. Unadjusted manual
+playback and the live vagal voice continue.
 
 `/plans` and `/studio` show a compact summary of the passport (measured anchors,
 hearing thresholds, headphone check, resonance rate, display link) with a link to

@@ -46,20 +46,31 @@ function message(failure: unknown, fallback: string): string {
 /** Form, queued render and result of one gamma, HRV or tinnitus protocol. */
 export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
   const spec = PROTOCOL_AUDIO_SPECS[kind];
-  const [values, setValues] = useState<ProtocolValues>(() => defaultProtocolValues(kind));
+  const [manual, setManual] = useState<ProtocolValues>(() => defaultProtocolValues(kind));
   const [minutes, setMinutes] = useState(10);
   const [info, setInfo] = useState<ProtocolInfo | null>(null);
   const [infoFailed, setInfoFailed] = useState(false);
-  const { passport, personalise } = usePassportPersonalisation();
-  const [balanceEars, setBalanceEars] = useState(false);
-  const [ceiling, setCeiling] = useState(1);
+  const [applied, setApplied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [rendered, setRendered] = useState<{ url: string; blob: RenderedAudio; name: string } | null>(null);
   const generation = useMemo(() => new AudioGeneration(owner), [owner]);
   const renderAbort = useRef<AbortController | null>(null);
-  const urlRef = useRef<string | null>(null);
+  const urlRef = useRef<{ url: string; personal: boolean } | null>(null);
+  const personalWait = useRef<AbortController | null>(null);
+  const personalGeneration = useRef<AudioGeneration | null>(null);
+  const { passport, personalise, revision, playerKey, ceiling, setCeiling, balanceEars, setBalanceEars } =
+    usePassportPersonalisation(() => {
+      setApplied(false);
+      personalWait.current?.abort();
+      personalGeneration.current = null;
+      if (urlRef.current?.personal) {
+        URL.revokeObjectURL(urlRef.current.url);
+        urlRef.current = null;
+        setRendered(null);
+      }
+    });
 
   useEffect(() => {
     let current = true;
@@ -73,7 +84,8 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
   }, [kind]);
 
   const suggestion = protocolSuggestion(kind, passport);
-  // Without a passport (or when it cannot be read) the form keeps its defaults.
+  // Keep manual edits separate so a withdrawal can restore the exact pre-application value.
+  const values = applied && suggestion ? { ...manual, [suggestion.key]: suggestion.value } : manual;
   const possibleCompensation = passport ? interauralCompensation(passport.components.hearing) : null;
   const compensation = personalise ? possibleCompensation : null;
   const monoDownmix = passport?.components.headphones?.mono_downmix_detected === true;
@@ -82,12 +94,15 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
     () => () => {
       renderAbort.current?.abort();
       generation.cancel();
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current.url);
     },
     [generation],
   );
 
-  const setValue = (key: string, value: number | string | boolean) => setValues((current) => ({ ...current, [key]: value }));
+  const setValue = (key: string, value: number | string | boolean) => {
+    if (key === suggestion?.key) setApplied(false);
+    setManual((current) => ({ ...current, [key]: value }));
+  };
 
   const render = async () => {
     setError(null);
@@ -102,17 +117,26 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
     const name = protocolFileName(kind, values, seconds);
     const controller = new AbortController();
     renderAbort.current = controller;
+    // A withdrawn request must not leave its raw parameters in the manual retry cache.
+    let client = generation;
+    if (applied) {
+      personalWait.current = controller;
+      personalGeneration.current ??= new AudioGeneration(owner);
+      client = personalGeneration.current;
+    }
     setRendering(true);
     try {
-      const blob = await generation.generate(spec.path, body, controller.signal, (update) => setProgress(renderProgressMessage(update)));
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      const blob = await client.generate(spec.path, body, controller.signal, (update) => setProgress(renderProgressMessage(update)));
+      if (controller.signal.aborted) return;
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current.url);
       const url = URL.createObjectURL(blob);
-      urlRef.current = url;
+      urlRef.current = { url, personal: applied };
       setCeiling(1);
       setRendered({ url, blob, name });
     } catch (failure) {
       if (!controller.signal.aborted) setError(message(failure, "The render failed."));
     } finally {
+      personalWait.current = null;
       renderAbort.current = null;
       setRendering(false);
       setProgress(null);
@@ -158,7 +182,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
             type="button"
             disabled={values[suggestion.key] === suggestion.value}
             className="min-h-11 rounded-lg border border-border px-3 disabled:opacity-50"
-            onClick={() => setValue(suggestion.key, suggestion.value)}
+            onClick={() => setApplied(true)}
           >
             Use this value
           </button>
@@ -294,13 +318,14 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
         <div className="mt-4 space-y-2">
           <p className="font-mono text-xs text-muted">{rendered.name}</p>
           <LevelTargetControl
-            key={rendered.url}
+            key={`${revision}:${rendered.url}`}
             carrier={rendered.blob.carrier}
             hearing={passport?.components.hearing ?? null}
             personalise={personalise}
             onCeiling={setCeiling}
           />
           <AudioPlayer
+            key={playerKey}
             src={rendered.url}
             earCompensation={balanceEars ? compensation : null}
             levelCeiling={ceiling}

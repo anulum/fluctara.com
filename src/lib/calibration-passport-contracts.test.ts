@@ -25,6 +25,19 @@ describe("parsePassport", () => {
     expect(loopbackAlignmentUncertaintyMs(NaN)).toBe(2000);
   });
 
+  it("preserves the optional hearing output identifier without admitting unrelated fields", () => {
+    const hearing = component("hearing");
+    expect(parsePassport(withComponent("hearing", hearing)).components.hearing).not.toHaveProperty("output_sink_id");
+    for (const sink of [null, "usb", "x".repeat(128)]) {
+      const stored = { ...hearing, output_sink_id: sink };
+      expect(parsePassport(withComponent("hearing", stored)).components.hearing).toEqual(stored);
+    }
+    for (const sink of [42, "", "x".repeat(129)]) {
+      expect(() => parsePassport(withComponent("hearing", { ...hearing, output_sink_id: sink }))).toThrow("output_sink_id");
+    }
+    expect(() => parsePassport(withComponent("hearing", { ...hearing, output_sink_id: null, extra: 1 }))).toThrow("Unexpected hearing fields");
+  });
+
   it("accepts a complete passport and keeps every value", () => {
     const parsed = parsePassport(fullPassport());
     expect(parsed.revision).toBe(3);
