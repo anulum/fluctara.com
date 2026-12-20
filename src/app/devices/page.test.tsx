@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the device-manager screen
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeviceConnection } from "@/lib/api";
@@ -634,4 +634,20 @@ describe("DevicesPage", () => {
     expect(failedScalp).toHaveAttribute("data-status", "catalog_unconfirmed");
     expect(screen.queryByText(/Adapter implemented · not yet hardware-qualified/)).not.toBeInTheDocument();
   });
+});
+
+it("visits multiple Muse sites and returns focus without choosing a new connection", async () => {
+  const user = userEvent.setup();
+  render(<DevicesPage />);
+  const card = await screen.findByRole("group", { name: "Map sites for Muse 2" });
+  const origin = within(card).getByRole("button", { name: "Head Motion IMU" });
+  await user.click(origin);
+  const explorer = await screen.findByRole("group", { name: "Explore Muse 2" });
+  await waitFor(() => expect(explorer).toHaveFocus());
+  expect(within(explorer).getByRole("button", { name: "Head Motion IMU" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(within(explorer).getByRole("button", { name: "Scalp EEG" }));
+  expect(screen.getAllByRole("button", { name: /This site/ })).toHaveLength(2);
+  await user.click(within(explorer).getByRole("button", { name: "Back to device" }));
+  expect(origin).toHaveFocus();
+  expect(screen.getByRole("button", { name: /^Muse 2/ })).toHaveAttribute("aria-pressed", "false");
 });

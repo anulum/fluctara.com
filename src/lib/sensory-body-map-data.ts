@@ -70,9 +70,11 @@ export interface SensorySiteSpec {
   readonly modalities: readonly string[];
   /** Backend catalogue `device_type` identifiers mapped to this site. */
   readonly catalogueDeviceTypes: readonly string[];
+  /** Connection types with an established stream mapping, independent of catalogue placement. */
+  readonly connectionDeviceTypes: readonly string[];
   /** Browser sensor-bus stream prefixes or plugin identifiers mapped to this site. */
   readonly browserStreamPrefixes: readonly string[];
-  /** Planned devices listed honestly alongside implemented adapters. */
+  /** Device examples and planned integrations. Consult the live catalogue for status. */
   readonly plannedDevices: readonly string[];
   /** True when the site reflects active shared audio output playback. */
   readonly audioOutput: boolean;
@@ -159,7 +161,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary:
       "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, Neurosity Crown, and LSL streams.",
     modalities: ["EEG", "Slow-wave phase", "Band power"],
-    catalogueDeviceTypes: [
+    catalogueDeviceTypes: ["synthetic_eeg", "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
+    connectionDeviceTypes: [
       "synthetic_eeg",
       "openbci_cyton",
       "openbci_cyton_daisy",
@@ -184,6 +187,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Prefrontal optical haemodynamics (HbO₂ / HbR) for future optical neurofeedback.",
     modalities: ["fNIRS"],
     catalogueDeviceTypes: ["mendi_fnirs"],
+    connectionDeviceTypes: ["mendi_fnirs"],
     browserStreamPrefixes: [],
     plannedDevices: ["Mendi", "NIRx (LSL)", "Artinis (LSL)"],
     audioOutput: false,
@@ -199,6 +203,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Optical forehead photoplethysmography from Muse 2 and Muse S headsets.",
     modalities: ["PPG", "Pulse waveform"],
     catalogueDeviceTypes: ["muse_2", "muse_s"],
+    connectionDeviceTypes: ["muse_2", "muse_s"],
     browserStreamPrefixes: ["ble.muse"],
     plannedDevices: [],
     audioOutput: false,
@@ -214,6 +219,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Head accelerometer and gyroscope telemetry for posture and movement artefact vetting.",
     modalities: ["IMU", "Motion"],
     catalogueDeviceTypes: ["muse_2", "muse_s"],
+    connectionDeviceTypes: ["muse_2", "muse_s"],
     browserStreamPrefixes: ["ble.muse"],
     plannedDevices: [],
     audioOutput: false,
@@ -229,6 +235,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Gaze coordinates, blink rate, and pupil diameter tracking.",
     modalities: ["Gaze", "Pupillometry", "EOG"],
     catalogueDeviceTypes: [],
+    connectionDeviceTypes: [],
     browserStreamPrefixes: [],
     plannedDevices: ["Pupil Labs", "Tobii", "Gazepoint"],
     audioOutput: false,
@@ -244,6 +251,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "On-screen cymatics and isoluminant visual field stimuli with photosensitivity guards.",
     modalities: ["Visual field", "Cymatics"],
     catalogueDeviceTypes: [],
+    connectionDeviceTypes: [],
     browserStreamPrefixes: [],
     plannedDevices: [],
     audioOutput: false,
@@ -260,6 +268,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
       "Dichotic headphone carriers, binaural beats, functional soundscapes, and slow-wave pink-noise cues.",
     modalities: ["Dichotic audio", "Binaural beats", "Acoustic cues"],
     catalogueDeviceTypes: [],
+    connectionDeviceTypes: [],
     browserStreamPrefixes: [],
     plannedDevices: [],
     audioOutput: true,
@@ -275,6 +284,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "On-device acoustic inhalation and exhalation phase tracking through the local microphone.",
     modalities: ["Acoustic respiration"],
     catalogueDeviceTypes: [],
+    connectionDeviceTypes: [],
     browserStreamPrefixes: [],
     plannedDevices: [],
     audioOutput: false,
@@ -290,6 +300,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Expressive somatic and facial neuromuscular dynamics reserved for explicit opt-in capture.",
     modalities: ["Somatic expression", "sEMG"],
     catalogueDeviceTypes: [],
+    connectionDeviceTypes: [],
     browserStreamPrefixes: [],
     plannedDevices: ["Open-protocol sEMG / IMU"],
     audioOutput: false,
@@ -304,7 +315,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 148, y: 164 } },
     summary: "Single-lead chest ECG and beat-to-beat R–R intervals for HRV and 0.1 Hz RSA pacing.",
     modalities: ["ECG", "R–R intervals", "HRV"],
-    catalogueDeviceTypes: ["polar_h10", "synthetic_hr"],
+    catalogueDeviceTypes: ["synthetic_hr", "polar_h10", "movesense_hr2", "movesense_flash", "lief"],
+    connectionDeviceTypes: ["polar_h10", "synthetic_hr"],
     browserStreamPrefixes: ["ble.polar_pmd", "ble.hr"],
     plannedDevices: [],
     audioOutput: false,
@@ -319,7 +331,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 126, y: 154 } },
     summary: "Standard Bluetooth SIG 0x180D heart-rate straps and Polar Verity Sense optical PPI.",
     modalities: ["Heart rate", "R–R intervals", "Optical PPI"],
-    catalogueDeviceTypes: ["ble_hr_generic", "polar_h10", "synthetic_hr"],
+    catalogueDeviceTypes: ["generic_ble_hr", "polar_verity", "heartmath"],
+    connectionDeviceTypes: ["ble_hr_generic", "polar_h10", "synthetic_hr"],
     browserStreamPrefixes: ["ble.hr", "ble.polar_verity.ppi"],
     plannedDevices: [],
     audioOutput: false,
@@ -334,7 +347,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 160, y: 146 } },
     summary: "Triaxial chest acceleration from Polar H10 PMD for posture and motion screening.",
     modalities: ["Accelerometer", "Posture"],
-    catalogueDeviceTypes: ["polar_h10"],
+    catalogueDeviceTypes: ["polar_h10", "movesense_hr2", "movesense_flash"],
+    connectionDeviceTypes: ["polar_h10"],
     browserStreamPrefixes: ["ble.polar_pmd"],
     plannedDevices: ["Movesense HR2 / Flash"],
     audioOutput: false,
@@ -349,7 +363,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 140, y: 204 } },
     summary: "Continuous respiratory effort and phase streamed over WebSerial NDJSON.",
     modalities: ["Respiration", "Breath phase"],
-    catalogueDeviceTypes: [],
+    catalogueDeviceTypes: ["spire"],
+    connectionDeviceTypes: [],
     browserStreamPrefixes: ["serial.biosignal"],
     plannedDevices: ["Dual-RIP respiration belts"],
     audioOutput: false,
@@ -366,6 +381,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
       "Discrete multichannel vibroacoustic transducer output routed across admitted body sites.",
     modalities: ["Vibroacoustic haptics", "Multichannel stem"],
     catalogueDeviceTypes: [],
+    connectionDeviceTypes: [],
     browserStreamPrefixes: [],
     plannedDevices: [],
     audioOutput: false,
@@ -380,7 +396,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 74, y: 186 }, posterior: { x: 206, y: 186 } },
     summary: "Interstitial glucose telemetry via future vendor-authorised bridges.",
     modalities: ["Glucose"],
-    catalogueDeviceTypes: ["dexcom_cgm", "freestyle_libre"],
+    catalogueDeviceTypes: ["dexcom", "freestyle_libre"],
+    connectionDeviceTypes: ["dexcom_cgm", "freestyle_libre"],
     browserStreamPrefixes: [],
     plannedDevices: ["Dexcom", "FreeStyle Libre"],
     audioOutput: false,
@@ -396,7 +413,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary:
       "Electrodermal activity, skin temperature, and optical PPG via EmotiBit or Polar Verity Sense PMD.",
     modalities: ["EDA", "Skin temperature", "PPG"],
-    catalogueDeviceTypes: ["emotibit"],
+    catalogueDeviceTypes: ["generic_ble_plx", "generic_ble_thermometer", "emotibit", "shimmer3_gsr_plus"],
+    connectionDeviceTypes: ["emotibit"],
     browserStreamPrefixes: ["ble.polar_verity"],
     plannedDevices: ["Shimmer3 GSR+"],
     audioOutput: false,
@@ -411,7 +429,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 220, y: 248 } },
     summary: "Overnight sleep, recovery, and HRV summaries from consumer rings and watches.",
     modalities: ["Sleep stages", "HRV", "Activity"],
-    catalogueDeviceTypes: ["oura_ring", "whoop_band", "apple_watch", "garmin_watch"],
+    catalogueDeviceTypes: ["oura_ring", "whoop_band", "fitbit", "garmin", "samsung_health", "huawei_health", "apple_watch", "withings", "eightsleep", "terra_unified"],
+    connectionDeviceTypes: ["oura_ring", "whoop_band", "apple_watch", "garmin_watch"],
     browserStreamPrefixes: [],
     plannedDevices: ["Oura", "Whoop", "Apple Watch", "Garmin", "Fitbit", "Withings"],
     audioOutput: false,
@@ -427,6 +446,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Low-frequency wearable vibrotactile wrist stimulation.",
     modalities: ["Wearable haptics"],
     catalogueDeviceTypes: ["apollo_neuro"],
+    connectionDeviceTypes: ["apollo_neuro"],
     browserStreamPrefixes: [],
     plannedDevices: ["Apollo"],
     audioOutput: false,
@@ -442,6 +462,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "DualSense and Joy-Con WebHID tactile actuators with explicit safety screening.",
     modalities: ["WebHID haptics"],
     catalogueDeviceTypes: [],
+    connectionDeviceTypes: [],
     browserStreamPrefixes: [],
     plannedDevices: [],
     audioOutput: false,

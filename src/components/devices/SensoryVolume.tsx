@@ -21,6 +21,8 @@ interface VolumeProps {
   sites: readonly DerivedSensorySite[];
   route: readonly DerivedSensorySite[];
   selected?: string;
+  /** A new object requests one camera adjustment, even for a repeated site. */
+  focusRequest?: { readonly siteId: string };
   view: BodyView;
   controller?: string;
   phase: number;
@@ -64,6 +66,7 @@ function pushState(viewer: Viewer, props: VolumeProps) {
       refused: site.liveState === "refused",
     })),
     selected: props.selected,
+    focusRequest: props.focusRequest,
     controller: props.controller,
     phase: props.blocked ? 1 : props.phase,
     blocked: props.blocked,

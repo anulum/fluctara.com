@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
-async function openDevices(page: Page) {
+async function openDevices(page: Page, devices: readonly object[] = []) {
   const owner = { id: "atlas", email: "atlas@fluctara.test", display_name: "Atlas" };
   await page.addInitScript(
     (user) => localStorage.setItem("fluctara_user", JSON.stringify(user)),
@@ -26,7 +26,7 @@ async function openDevices(page: Page) {
         contentType: "application/octet-stream",
       });
     if (path.endsWith("/auth/me")) return route.fulfill({ json: owner });
-    if (path.endsWith("/devices/catalog")) return route.fulfill({ json: { devices: [] } });
+    if (path.endsWith("/devices/catalog")) return route.fulfill({ json: { devices } });
     if (path.endsWith("/devices/status")) return route.fulfill({ json: { connections: {} } });
     if (path.endsWith("/devices/data"))
       return route.fulfill({ json: { timestamp: null, eeg_channels: null } });
@@ -744,4 +744,35 @@ test("review a landmark cohort", async ({ page }) => {
   await read();
   await expect(page.locator("#message")).toContainText("Invalid cohort");
   await expect(page.locator("#review")).toBeHidden();
+});
+
+test("catalogue navigation keeps the reference volume mounted and returns keyboard focus", async ({ page }) => {
+  const { map, scene } = await openDevices(page, [{
+    device_type: "muse_2", category: "eeg", display_name: "Muse 2", sample_rate: 256, eeg_channels: [],
+  }]);
+  const ref = map.getByLabel("Reference anatomy");
+  await ref.selectOption("male");
+  const region = map.getByLabel("Atlas region");
+  await region.selectOption("chest");
+  const origin = page.getByRole("group", { name: "Map sites for Muse 2" })
+    .getByRole("button", { name: "Head Motion IMU" });
+  await origin.focus();
+  await origin.press("Enter");
+  const explorer = map.getByRole("group", { name: "Explore Muse 2" });
+  await expect(explorer).toBeFocused();
+  await expect(map.getByLabel("Inspect sensory site")).toHaveValue("head-motion");
+  await expect(region).toHaveValue("selected");
+  await expect(map.getByRole("button", { name: "Left camera view" })).toHaveAttribute("aria-pressed", "true");
+  await expect(map.getByLabel("Cut depth from the front")).toHaveAttribute("aria-valuetext", "Full view");
+  await region.selectOption("chest");
+  await explorer.getByRole("button", { name: "Scalp EEG" }).click();
+  await expect(region).toHaveValue("selected");
+  await expect(map.getByLabel("Inspect sensory site")).toHaveValue("scalp-eeg");
+  await expect(ref).toHaveValue("male");
+  await expect(scene).toBeVisible();
+  await explorer.getByRole("button", { name: "View 3D scene" }).click();
+  await expect(scene.locator("canvas[tabindex]")).toBeFocused();
+  await expect(scene).toBeInViewport({ ratio: 0.75 });
+  await explorer.getByRole("button", { name: "Back to device" }).click();
+  await expect(origin).toBeFocused();
 });

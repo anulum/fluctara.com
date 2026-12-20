@@ -7,7 +7,7 @@
 // Fluctara — Interactive anatomical sensory body map component for the in-app device manager
 "use client";
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SensoryVolume } from "./SensoryVolume";
 import { SensoryPathway, SensoryRelief } from "./SensoryPathway";
 import styles from "./Atlas.module.css";
@@ -32,6 +32,13 @@ import {
 
 /** Props accepted by the in-app anatomical sensory body map component. */
 export interface SensoryBodyMapProps {
+  /** Navigation from one catalogue card, with keyboard focus return. */
+  readonly inspection?: {
+    readonly owner: string;
+    readonly deviceType: string;
+    readonly siteId: string;
+    readonly returnToCard: () => void;
+  };
   /** Backend device catalogue entries fetched by the device manager. */
   readonly catalog: readonly DeviceCatalogEntry[];
   /** Lifecycle state of the backend device catalogue request (defaults to `"loading"`). */
@@ -117,6 +124,7 @@ function readOsReducedMotion(): boolean {
  */
 export function SensoryBodyMap({
   catalog,
+  inspection,
   catalogState = "loading",
   connections,
   deviceData,
@@ -129,6 +137,26 @@ export function SensoryBodyMap({
   const [direction, setDirection] = useState<"all" | SensoryDirection | "loop">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | SensoryStatus>("all");
   const [selectedSiteId, setSelectedSiteId] = useState<string>("scalp-eeg");
+  const navigation = useRef<HTMLDivElement>(null);
+  const [focusRequest, setFocusRequest] = useState<{ siteId: string }>();
+  function revealSite(id: string) {
+    setFocusRequest({ siteId: id });
+    setView("anterior");
+    setDirection("all");
+    setStatusFilter("all");
+    setSelectedSiteId(id);
+  }
+
+  useEffect(() => {
+    if (!inspection) return;
+    const timer = window.setTimeout(() => {
+      revealSite(inspection.siteId);
+      navigation.current?.focus({ preventScroll: true });
+      navigation.current?.scrollIntoView?.({ block: "start" });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [inspection]);
+
   const [activeLoopId, setActiveLoopId] = useState<string | null>(null);
   const [osReducedMotion, setOsReducedMotion] = useState<boolean>(readOsReducedMotion);
   const [motionPaused, setMotionPaused] = useState<boolean>(false);
@@ -217,6 +245,11 @@ export function SensoryBodyMap({
   };
 
   const figurePaths = ANATOMY_SVG_PATHS[view];
+  const inspectedDevice = catalog.find(entry => entry.device_type === inspection?.deviceType);
+  const relatedSites = derivedSites.filter(site => site.matchedCatalogEntries.some(
+    entry => entry.device_type === inspection?.deviceType,
+  ));
+  const inspectingSite = relatedSites.some(site => site === selectedSite);
   const liveCount = derivedSites.filter(
     (site) => site.liveState === "live" || site.liveState === "simulated",
   ).length;
@@ -335,6 +368,36 @@ export function SensoryBodyMap({
         </div>
       </div>
 
+      {inspection && inspectedDevice && (
+        <div ref={navigation} role="group" aria-label={`Explore ${inspectedDevice.display_name}`} tabIndex={-1}
+          className="mt-4 flex scroll-mt-24 flex-wrap items-center gap-2 rounded-xl border border-accent bg-surface-2 p-3 text-sm">
+          <div className="mr-auto">
+            <strong>{inspectedDevice.display_name}</strong>
+            <p className="text-xs text-muted">Catalogue locations only · Connection unchanged</p>
+          </div>
+          {relatedSites.map(({ spec }) => (
+            <button key={spec.id} type="button" aria-pressed={spec.id === selectedSite?.spec.id}
+              className="min-h-11 rounded-lg border border-border px-3 aria-pressed:border-accent aria-pressed:text-accent"
+              onClick={() => revealSite(spec.id)}>
+              {spec.label}
+            </button>
+          ))}
+          {volume === "on" && (
+            <button type="button" className="min-h-11 px-2 text-accent underline underline-offset-4"
+              onClick={() => {
+                const canvas = navigation.current?.closest("section")
+                  ?.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]");
+                canvas?.focus({ preventScroll: true });
+                canvas?.scrollIntoView({ block: "center" });
+              }}>
+              View 3D scene
+            </button>
+          )}
+          <button type="button" onClick={inspection.returnToCard}
+            className="min-h-11 px-2 underline underline-offset-4">Back to device</button>
+        </div>
+      )}
+
       <div
         role="group"
         aria-label="Feedback loop overlay"
@@ -373,6 +436,8 @@ export function SensoryBodyMap({
             }`}
           >
             {loop.label}
+            {inspectingSite && (loop.sourceSiteId === selectedSite?.spec.id ||
+              loop.targetSiteId === selectedSite?.spec.id) && " · This site"}
           </button>
         ))}
       </div>
@@ -469,6 +534,7 @@ export function SensoryBodyMap({
               frame={busSnapshot?.busError ? null : deviceData}
               sites={visibleSites}
               route={complete ? routeSites : []}
+              focusRequest={inspection ? focusRequest : undefined}
               selected={selectedSite?.spec.id}
               controller={complete ? activeLoop?.controller : undefined}
               view={view}
@@ -667,7 +733,7 @@ export function SensoryBodyMap({
                 )}
                 {selectedSite.spec.plannedDevices.length > 0 && (
                   <div>
-                    <dt className="font-semibold text-foreground">Planned devices</dt>
+                    <dt className="font-semibold text-foreground">Device examples and plans</dt>
                     <dd className="text-muted">{selectedSite.spec.plannedDevices.join(", ")}</dd>
                   </div>
                 )}

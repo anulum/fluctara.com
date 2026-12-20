@@ -186,3 +186,25 @@ it("keeps fresh cadence on reference changes and suspends it away from the heart
   await waitFor(() => expect(gl.isProgram(femaleProgram)).toBe(false));
   expect(gl.isProgram(maleProgram)).toBe(false);
 }, 30000);
+
+it("centres a catalogue location once and leaves subsequent camera changes intact", async () => {
+  const catalog = [{
+    device_type: "muse_2", display_name: "Muse 2", category: "eeg", sample_rate: 256, eeg_channels: [],
+  }];
+  const inspection = {
+    owner: "atlas", deviceType: "muse_2", siteId: "head-motion", returnToCard: vi.fn(),
+  };
+  const { rerender, container } = render(<SensoryBodyMap {...props} catalog={catalog} />);
+  click("3D volume");
+  const framing = await screen.findByLabelText("Volume framing");
+  fireEvent.change(framing, { target: { value: "chest" } });
+  rerender(<SensoryBodyMap {...props} catalog={catalog} inspection={inspection} />);
+  await waitFor(() => expect(framing).toHaveValue("full"));
+  click("View 3D scene");
+  expect(container.querySelector(".volume-scene canvas[tabindex]")).toHaveFocus();
+  fireEvent.change(framing, { target: { value: "torso" } });
+  rerender(<SensoryBodyMap {...props} catalog={catalog} inspection={inspection} audioArmed />);
+  expect(framing).toHaveValue("torso");
+  click("Head Motion IMU");
+  expect(framing).toHaveValue("full");
+});
