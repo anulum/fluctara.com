@@ -9,11 +9,9 @@
 
 import type { TogetherMessages } from "@/lib/together/messages";
 
-/** Consent-first sharing scopes for a participant's responses in a room. */
-export const SHARE_SCOPES = ["none", "aggregate", "host", "room"] as const;
+import type { ShareScope } from "@/lib/together/share-scope";
 
-/** Wire values accepted for participant response sharing (`none` by default). */
-export type ShareScope = (typeof SHARE_SCOPES)[number];
+export { SHARE_SCOPES, type ShareScope } from "@/lib/together/share-scope";
 
 /** Participant summary rendered in the active room (only server-permitted fields are shown). */
 export interface RoomMemberItem {

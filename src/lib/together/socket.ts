@@ -8,11 +8,8 @@
 import { API_BASE } from "../config";
 import { socketRefusedForChoice } from "../privacy-choice";
 import type { TogetherRoomStatus } from "./clock";
-import {
-  SHARE_SCOPES,
-  type RoomMemberItem,
-  type ShareScope,
-} from "@/components/together/ParticipantsCard";
+import type { RoomMemberItem } from "@/components/together/ParticipantsCard";
+import { SHARE_SCOPES, type ShareScope } from "./share-scope";
 
 /** Server timing fields attached to room start, join, status and pause frames. */
 export interface ServerTimingFields {

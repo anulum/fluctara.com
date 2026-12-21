@@ -29,6 +29,38 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Import layers: app may use components and lib, components may use lib, and lib uses
+  // neither at run time. Type-only imports from components into lib are allowed because
+  // they create no run-time dependency; route modules under app are never imported below it.
+  {
+    files: ["src/lib/**/*.{ts,tsx}"],
+    ignores: ["src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            { group: ["@/app", "@/app/*"], message: "src/lib must not depend on route modules." },
+            {
+              group: ["@/components", "@/components/*"],
+              allowTypeImports: true,
+              message: "src/lib may import only types from src/components.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/components/**/*.{ts,tsx}"],
+    ignores: ["src/**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ group: ["@/app", "@/app/*"], message: "src/components must not depend on route modules." }] },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
