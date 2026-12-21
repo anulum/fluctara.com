@@ -181,7 +181,6 @@
   "src/components/studio/ExperienceBundleExport.tsx:ExperienceBundleExport.download.=>": 14,
   "src/components/studio/ExperienceBundleWorkspace.tsx:ExperienceBundleWorkspace": 23,
   "src/components/studio/ExperienceBundleWorkspace.tsx:ExperienceBundleWorkspace.open.=>": 16,
-  "src/components/studio/GeneratorParameters.tsx:GeneratorParameters.map().=>": 11,
   "src/components/studio/StudioExportPanel.tsx:OwnedStudioExportPanel": 78,
   "src/components/studio/StudioProjectEditor.tsx:StudioProjectEditor": 35,
   "src/components/studio/StudioProjectEditor.tsx:StudioProjectEditor.map().=>#2": 12,
