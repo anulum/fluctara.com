@@ -27,6 +27,11 @@
       "workflow": ".github/workflows/nightly-browsers.yml",
       "triggers": {"schedule": [{"cron": "27 3 * * *"}], "workflow_dispatch": null},
       "jobs": ["browser-smoke"]
+    },
+    {
+      "workflow": ".github/workflows/weekly-quality.yml",
+      "triggers": {"schedule": [{"cron": "43 4 * * 3"}], "workflow_dispatch": null},
+      "jobs": ["mutation-ratchet", "dependency-review", "dependency-canary"]
     }
   ],
   "categories": [
@@ -78,6 +83,7 @@
         "pnpm lint",
         "pnpm complexity",
         "pnpm complexity:test",
+        "pnpm mutation:check:test + canary:script:test",
         "shell Install hadolint 2.16.1 at its release checksum",
         "pnpm lint:dockerfiles",
         "pnpm test:dockerfiles",

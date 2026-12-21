@@ -164,6 +164,24 @@ self-signed certificate in memory. Only the nightly browser configuration
 accepts this certificate. The default suite excludes `*.nightly.spec.ts`.
 The existing three-engine isolation checks still run on pull requests.
 
+## Weekly quality
+
+`weekly-quality.yml` runs at 04:43 UTC on Wednesdays or on manual dispatch, apart from
+pull requests and the required build gate. Its three jobs are independent:
+
+- `mutation-ratchet` changes the safety, session and consent modules listed in
+  `stryker.config.mjs` one operator at a time and reruns the tests beside them. The share
+  of caught mutants may not fall below `config/mutation-baseline.json`. A silenced or
+  unjudged mutant fails the run. After adding tests, raise the baseline with
+  `pnpm mutation && node scripts/check-mutation.mjs --measure`.
+- `dependency-review` keeps the knip report of unused files, exports and dependencies and
+  of undeclared ones. A person reviews it. The job removes nothing and has no list of
+  accepted findings.
+- `dependency-canary` moves every dependency to the newest version within its declared
+  major version in a disposable checkout. It then lints, runs the unit tests that start
+  no backend and builds the export, which also checks types. New major versions are adopted by
+  review.
+
 ## Static release workflows
 
 The two standalone release workflows have separate ownership from the five required

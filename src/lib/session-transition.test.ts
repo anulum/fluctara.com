@@ -7,13 +7,18 @@
 // Fluctara — Browser session transition ordering
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { changesSession, refreshObservedSession, retryObservedSession, sessionEpoch, SESSION_EPOCH_KEY, subscribeSessionChanges, withSessionLock } from "./session-transition";
+import { changesSession, refreshObservedSession, retryObservedSession, sameSessionLineage, sessionEpoch, SESSION_EPOCH_KEY, subscribeSessionChanges, withSessionLock } from "./session-transition";
+
+/** Every browser lock the module asked for in the current test. */
+const lockNames = new Set<string>();
 
 beforeEach(() => {
   localStorage.clear();
   let tail = Promise.resolve<unknown>(undefined);
+  lockNames.clear();
   Object.defineProperty(navigator, "locks", { configurable: true, value: {
-    request: (_name: string, action: () => unknown) => {
+    request: (name: string, action: () => unknown) => {
+      lockNames.add(name);
       const result = tail.then(action); tail = result.catch(() => undefined); return result;
     },
   } });
@@ -61,7 +66,7 @@ it("refuses unsynchronized mutations when the browser cannot coordinate tabs", a
   expect(action).not.toHaveBeenCalled();
 });
 
-it.each(["register", "login", "mfa/verify", "mfa/enable", "mfa/disable", "passkeys/authentication/verify", "password-reset/confirm", "logout", "logout-all", "refresh"])("coordinates the %s cookie route", (path) => {
+it.each(["register", "login", "mfa/verify", "mfa/enable", "mfa/disable", "mfa/recovery-codes/regenerate", "passkeys/authentication/verify", "passkeys/signup/verify", "passkeys/recovery/verify", "password-reset/confirm", "email/change/confirm", "logout", "logout-all", "refresh"])("coordinates the %s cookie route", (path) => {
   expect(changesSession("/api/v1/auth/" + path)).toBe(true);
 });
 it("coordinates passkey deletion as a session-rotating route only on DELETE", () => {
@@ -69,6 +74,9 @@ it("coordinates passkey deletion as a session-rotating route only on DELETE", ()
   expect(changesSession("/api/v1/auth/passkeys/cred-1", "delete")).toBe(true);
   expect(changesSession("/api/v1/auth/passkeys/cred-1", "GET")).toBe(false);
   expect(changesSession("/api/v1/auth/passkeys", "GET")).toBe(false);
+  expect(changesSession("/api/v1/auth/passkeys/cred-1")).toBe(false);
+  expect(changesSession("/proxy/api/v1/auth/passkeys/cred-1", "DELETE")).toBe(false);
+  expect(changesSession("/api/v1/auth/passkeys/cred-1/name", "DELETE")).toBe(false);
 });
 it("does not serialize ordinary reads or passkey challenge generation as cookie issuance", () => {
   expect(changesSession("/api/v1/auth/me")).toBe(false);
@@ -152,4 +160,53 @@ it("treats recovery-code regeneration and single-segment passkey deletion as ses
   expect(changesSession("/api/v1/auth/passkeys/cred-123", "DELETE")).toBe(true);
   expect(changesSession("/api/v1/auth/passkeys/cred-123", "GET")).toBe(false);
   expect(changesSession("/api/v1/auth/passkeys/registration/options", "DELETE")).toBe(false);
+});
+
+/** One stored epoch of the given lineage. */
+const epochOf = (session: string, kind = "session") => JSON.stringify({ id: "any", session, kind });
+
+it("recognises a lineage through rotations and tells different sessions apart", () => {
+  expect(sameSessionLineage("initial", "initial")).toBe(true);
+  expect(sameSessionLineage("initial", epochOf("initial", "refresh"))).toBe(true);
+  expect(sameSessionLineage(epochOf("a"), epochOf("a", "refresh"))).toBe(true);
+  expect(sameSessionLineage(epochOf("a"), epochOf("b"))).toBe(false);
+  expect(sameSessionLineage("initial", epochOf("a"))).toBe(false);
+});
+
+it.each(["", "{", "null", "1", '"initial"', "{}", '{"kind":"session"}', '{"session":"a"}', '{"kind":1,"session":"a"}', '{"kind":"session","session":1}'])(
+  "never matches the malformed epoch %s, not even with itself",
+  (malformed) => {
+    expect(sameSessionLineage(malformed, malformed)).toBe(false);
+    expect(sameSessionLineage(malformed, epochOf("a"))).toBe(false);
+    expect(sameSessionLineage(epochOf("a"), malformed)).toBe(false);
+  },
+);
+
+it("compares with the stored epoch by default and does not publish a failed rotation as a refresh", async () => {
+  await withSessionLock(async () => undefined, true);
+  const signedIn = sessionEpoch();
+  expect(sameSessionLineage(signedIn)).toBe(true);
+  expect(await refreshObservedSession(signedIn, async () => true)).toBe(true);
+  expect(sameSessionLineage(signedIn)).toBe(true);
+  expect(await refreshObservedSession(sessionEpoch(), async () => false)).toBe(false);
+  expect(JSON.parse(sessionEpoch()).kind).toBe("session");
+  expect(sameSessionLineage(signedIn)).toBe(false);
+});
+
+it("serialises every transition under one named lock", async () => {
+  await withSessionLock(async () => undefined);
+  await refreshObservedSession(sessionEpoch(), async () => true);
+  await retryObservedSession(sessionEpoch(), async () => undefined);
+  expect([...lockNames]).toEqual(["fluctara:session-transition"]);
+});
+
+it("tells its own transitions from those of another tab", async () => {
+  const listener = vi.fn(); const unsubscribe = subscribeSessionChanges(listener);
+  await withSessionLock(async () => undefined, true);
+  expect(listener.mock.calls).toEqual([[true]]);
+  window.dispatchEvent(new StorageEvent("storage", { key: "other" }));
+  window.dispatchEvent(new StorageEvent("storage", { key: "fluctara.session-epoch.v1" }));
+  window.dispatchEvent(new StorageEvent("storage", { key: null }));
+  expect(listener.mock.calls).toEqual([[true], [false], [false]]);
+  unsubscribe();
 });

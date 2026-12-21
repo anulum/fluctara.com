@@ -105,11 +105,21 @@ function checkPins(path, workflow, errors) {
   }
 }
 
+/** Require every weekly job to run read-only, unconditionally and without hiding a failure. */
+function checkWeeklyQuality(workflow, errors) {
+  const forbidden = ["permissions", "if", "continue-on-error"];
+  for (const [jobId, job] of Object.entries(workflow.jobs)) {
+    const key = forbidden.find((name) => Object.hasOwn(job, name));
+    if (key) errors.push(`weekly quality job ${jobId} must not set ${key}`);
+  }
+}
+
 /** Keep browser scheduling independent of the release builds, signer and tag caller. */
 function checkStandaloneWorkflows(root, inventory, errors) {
   const workflows = new Map();
   const nightly = ".github/workflows/nightly-browsers.yml";
-  const expected = [".github/workflows/static-release.yml", ".github/workflows/static-provenance.yml", nightly];
+  const weekly = ".github/workflows/weekly-quality.yml";
+  const expected = [".github/workflows/static-release.yml", ".github/workflows/static-provenance.yml", nightly, weekly];
   if (!isDeepStrictEqual(inventory.standalone_workflows.map((item) => item.workflow), expected)) {
     errors.push("static release ownership is incomplete");
     return;
@@ -138,6 +148,7 @@ function checkStandaloneWorkflows(root, inventory, errors) {
       ])) {
     errors.push("nightly browsers require a read-only scheduled build and both engines");
   }
+  checkWeeklyQuality(workflows.get(weekly), errors);
   const caller = workflows.get(expected[1]);
   const jobs = builder.jobs;
   const compare = jobs["compare-static"];

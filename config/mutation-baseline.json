@@ -1,0 +1,14 @@
+{
+  "src/lib/privacy-choice.ts": {
+    "caught": 61,
+    "valid": 67
+  },
+  "src/lib/safety-actuator.ts": {
+    "caught": 324,
+    "valid": 386
+  },
+  "src/lib/session-transition.ts": {
+    "caught": 169,
+    "valid": 214
+  }
+}

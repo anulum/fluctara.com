@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Resolve and test the newest dependencies within the declared major versions
+//
+//   node scripts/dependency-canary.mjs resolve   widen every pin to its major and update
+//   node scripts/dependency-canary.mjs test      run the unit tests that need no backend
+//
+// The scheduled canary runs both in a disposable checkout. Newer major versions are listed
+// by `pnpm outdated` in the same job; they are adopted by review, not by this canary.
+
+import { spawnSync } from "node:child_process";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+/** Allow every exactly pinned dependency to move within its major version. */
+export function widen(manifest) {
+  const result = structuredClone(manifest);
+  for (const group of ["dependencies", "devDependencies"]) {
+    for (const [name, range] of Object.entries(result[group] ?? {})) {
+      if (/^\d+\.\d+\.\d+$/.test(range)) result[group][name] = `^${range}`;
+    }
+  }
+  return result;
+}
+
+/** List the unit tests that start a real backend, which the canary does not have. */
+export function backendTests(root) {
+  return readdirSync(join(root, "src"), { recursive: true })
+    .map((name) => join("src", name))
+    .filter((name) => /\.test\.tsx?$/.test(name) && /\/tests\/[\w-]+-runtime"|FLUCTARA_E2E_BACKEND_ROOT/.test(readFileSync(join(root, name), "utf8")))
+    .sort();
+}
+
+/** Run one mode and return its exit code. */
+export function main([mode], { root = process.cwd(), run = spawnSync } = {}) {
+  const command = (name, args) => run(name, args, { cwd: root, stdio: "inherit" }).status ?? 1;
+  if (mode === "resolve") {
+    const path = join(root, "package.json");
+    writeFileSync(path, `${JSON.stringify(widen(JSON.parse(readFileSync(path, "utf8"))), null, 2)}\n`);
+    return command("pnpm", ["update"]);
+  }
+  if (mode === "test") {
+    const excluded = backendTests(root).flatMap((name) => ["--exclude", name]);
+    return command("pnpm", ["exec", "vitest", "run", "--project", "jsdom", ...excluded]);
+  }
+  console.error("usage: dependency-canary.mjs resolve|test");
+  return 2;
+}
+
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));

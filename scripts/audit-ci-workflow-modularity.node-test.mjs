@@ -155,6 +155,14 @@ test("nightly smoke keeps its own schedule, read-only job and browser pair", () 
   }, /nightly browsers/);
 });
 
+test("weekly quality jobs keep their schedule and never gain permissions or hide a failure", () => {
+  const path = ".github/workflows/weekly-quality.yml";
+  for (const line of ["permissions: write-all", "if: false", "continue-on-error: true"]) {
+    expectViolation((root) => edit(root, path, "    timeout-minutes: 30\n", `    timeout-minutes: 30\n    ${line}\n`), /weekly quality job mutation-ratchet must not set/);
+  }
+  expectViolation((root) => edit(root, path, "43 4 * * 3", "43 4 * * 4"), /unexpected release triggers or jobs/);
+});
+
 test("the static signer verifies the isolated handoff and attests the same files it signs", () => {
   const workflow = parse(readFileSync(join(projectRoot, ".github/workflows/static-release.yml"), "utf8"));
   const steps = workflow.jobs["sign-static"].steps;

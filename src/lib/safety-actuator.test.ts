@@ -273,3 +273,69 @@ describe("safety observation", () => {
     }
   });
 });
+
+describe("safety boundaries that mutation testing found untested", () => {
+  it("keeps the person's own heart-rate bounds and falls back only when they are absent", () => {
+    const own = closedLoopSafetyObservation({ nowMs: 1, hrBpm: 60, hrMinBpm: 55, hrMaxBpm: 90 });
+    expect([own.hrMinBpm, own.hrMaxBpm]).toEqual([55, 90]);
+    const unset = closedLoopSafetyObservation({ nowMs: 1, hrBpm: 60 });
+    expect([unset.hrMinBpm, unset.hrMaxBpm]).toEqual([42, 115]);
+  });
+
+  it("averages successive differences and reports a missing or non-finite interval", () => {
+    expect(rmssdFromRrIntervals([800, 810, 830])).toBeCloseTo(Math.sqrt(250), 12);
+    expect(rmssdFromRrIntervals([800, null] as unknown as number[])).toBeNull();
+    expect(rmssdFromRrIntervals([null, 800] as unknown as number[])).toBeNull();
+    expect(rmssdFromRrIntervals([Infinity, 800])).toBe(Infinity);
+    expect(rmssdFromRrIntervals([800, -Infinity])).toBe(-Infinity);
+  });
+
+  it("lets one bad annotation decide the quality of a frame", () => {
+    expect(signalQualityFromAnnotations([{ severity: "info" }, { severity: "invalid" }])).toBe(0);
+    expect(signalQualityFromAnnotations([{ severity: "info" }, { severity: "warning" }])).toBe(0.5);
+  });
+
+  it("shows the waiting status only while a decision is pending", () => {
+    expect(safetyDoseDecision({ engaged: true, optical: null }).status).toBe("waiting for sensor signal");
+    expect(safetyDoseDecision({ engaged: true, optical: 1, firstDecisionMs: 0, nowMs: 5000 })).toEqual({ state: "decided", opticalScale: 1, status: "" });
+  });
+
+  it("engages the supervisor for a starting or running worklet and never for server playback", () => {
+    const engaged = (engineChoice: string, running: boolean, starting: boolean) => safetySupervisorEngaged({ engineChoice, running, starting });
+    expect([engaged("worklet", true, false), engaged("worklet", false, true)]).toEqual([true, true]);
+    expect([engaged("worklet", false, false), engaged("server_macro", true, true)]).toEqual([false, false]);
+  });
+
+  it("runs the ramp timer only while a positive decision ramps in, and stops it at the end", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+    try {
+      for (const idle of [
+        { engaged: false, optical: 1, firstDecisionMs: 0 },
+        { engaged: true, optical: null, firstDecisionMs: 0 },
+        { engaged: true, optical: 0, firstDecisionMs: 0 },
+        { engaged: true, optical: 1, firstDecisionMs: null },
+      ]) {
+        const view = renderHook(() => useRampedSafetyDose(idle));
+        expect(vi.getTimerCount()).toBe(0);
+        view.unmount();
+      }
+      const rampFrom = performance.now();
+      const ramp = renderHook(() => useRampedSafetyDose({ engaged: true, optical: 1, firstDecisionMs: rampFrom }));
+      expect(vi.getTimerCount()).toBe(1);
+      expect(ramp.result.current.opticalScale).toBe(0);
+      act(() => { vi.advanceTimersByTime(SAFETY_SUPERVISOR_RAMP_MS - 50); });
+      expect(vi.getTimerCount()).toBe(1);
+      act(() => { vi.advanceTimersByTime(50); });
+      expect(vi.getTimerCount()).toBe(0);
+      expect(ramp.result.current.opticalScale).toBe(1);
+      ramp.unmount();
+      const abandonedFrom = performance.now();
+      const abandoned = renderHook(() => useRampedSafetyDose({ engaged: true, optical: 1, firstDecisionMs: abandonedFrom }));
+      expect(vi.getTimerCount()).toBe(1);
+      abandoned.unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

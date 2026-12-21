@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Commercial license available
+# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# ORCID: 0009-0009-3560-0851
+# Contact: www.anulum.li | protoscience@anulum.li
+# Fluctara — Nightly HTTPS browser smoke
+name: Weekly quality
+
+on:
+  schedule:
+    - cron: "43 4 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutation-ratchet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.0"
+          package-manager-cache: false
+      - name: Install the pinned Linux pnpm executable
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.29.0.tgz' -o pnpm.tgz
+          digest=983aee2829ac194aa37dd3e7f14b84f1ffc0cb33a73388ce39c57e6e23255304
+          digest+=d9d899e6649db3d099f46acccdc5a322051ee7a7ca8abd4abe869fb31d86d341
+          echo "$digest  pnpm.tgz" | sha512sum --check
+          tar -xzf pnpm.tgz package/pnpm
+          chmod +x package/pnpm
+          echo "$RUNNER_TEMP/package" >> "$GITHUB_PATH"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Mutate the safety, session and consent modules
+        run: pnpm mutation
+
+      - name: Compare the caught share with the baseline
+        run: pnpm mutation:check
+
+      - name: Retain the mutation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-report
+          path: output/mutation/mutation.json
+          retention-days: 14
+          if-no-files-found: warn
+
+  dependency-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.0"
+          package-manager-cache: false
+      - name: Install the pinned Linux pnpm executable
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.29.0.tgz' -o pnpm.tgz
+          digest=983aee2829ac194aa37dd3e7f14b84f1ffc0cb33a73388ce39c57e6e23255304
+          digest+=d9d899e6649db3d099f46acccdc5a322051ee7a7ca8abd4abe869fb31d86d341
+          echo "$digest  pnpm.tgz" | sha512sum --check
+          tar -xzf pnpm.tgz package/pnpm
+          chmod +x package/pnpm
+          echo "$RUNNER_TEMP/package" >> "$GITHUB_PATH"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Report unused code and undeclared dependencies for review
+        run: pnpm deps:report
+
+      - name: Retain the dependency review
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-review
+          path: output/deps/report.md
+          retention-days: 14
+          if-no-files-found: warn
+
+  dependency-canary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Audit runner egress
+        if: toJSON(github.event.repository.private) == 'false'
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.0"
+          package-manager-cache: false
+      - name: Install the pinned Linux pnpm executable
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.29.0.tgz' -o pnpm.tgz
+          digest=983aee2829ac194aa37dd3e7f14b84f1ffc0cb33a73388ce39c57e6e23255304
+          digest+=d9d899e6649db3d099f46acccdc5a322051ee7a7ca8abd4abe869fb31d86d341
+          echo "$digest  pnpm.tgz" | sha512sum --check
+          tar -xzf pnpm.tgz package/pnpm
+          chmod +x package/pnpm
+          echo "$RUNNER_TEMP/package" >> "$GITHUB_PATH"
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve the newest versions within the declared majors
+        run: pnpm canary:resolve
+
+      - name: Lint with the resolved versions
+        run: pnpm lint
+
+      - name: Run the unit tests that need no backend
+        run: pnpm canary:test
+
+      - name: Check types and build the static export
+        run: pnpm build
+
+      - name: Retain the dependency canary lockfile
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dependency-canary-lockfile
+          path: pnpm-lock.yaml
+          retention-days: 14
+          if-no-files-found: warn

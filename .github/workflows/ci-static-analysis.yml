@@ -50,6 +50,11 @@ jobs:
       - name: Test function complexity limits
         run: pnpm complexity:test
 
+      - name: Test the mutation ratchet and the dependency canary
+        run: |
+          pnpm mutation:check:test
+          pnpm canary:script:test
+
       - name: Install hadolint 2.16.1 at its release checksum
         # The release binary, verified against the SHA-256 that the v2.16.1 release's
         # checksums.sha256 lists for hadolint-linux-x86_64.
