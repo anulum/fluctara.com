@@ -41,7 +41,6 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 path = [
     "config/api-consumption.json",
     "config/ci-command-parity.json",
-    "config/complexity-baseline.json",
     "config/evidence-contract.json",
     "config/ci-workflow-inventory.json",
     "config/runtime-sbom.cdx.json",

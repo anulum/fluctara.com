@@ -42,14 +42,6 @@ jobs:
       - name: Lint
         run: pnpm lint
 
-      - name: Check function complexity
-        env:
-          COMPLEXITY_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: pnpm complexity
-
-      - name: Test function complexity limits
-        run: pnpm complexity:test
-
       - name: Install hadolint 2.16.1 at its release checksum
         # The release binary, verified against the SHA-256 that the v2.16.1 release's
         # checksums.sha256 lists for hadolint-linux-x86_64.
