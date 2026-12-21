@@ -42,6 +42,7 @@ path = [
     "config/api-consumption.json",
     "config/ci-command-parity.json",
     "config/complexity-baseline.json",
+    "config/mutation-baseline.json",
     "config/evidence-contract.json",
     "config/ci-workflow-inventory.json",
     "config/runtime-sbom.cdx.json",
