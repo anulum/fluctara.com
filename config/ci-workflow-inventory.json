@@ -76,6 +76,8 @@
         "corepack enable",
         "pnpm install --frozen-lockfile",
         "pnpm lint",
+        "pnpm complexity",
+        "pnpm complexity:test",
         "shell Install hadolint 2.16.1 at its release checksum",
         "pnpm lint:dockerfiles",
         "pnpm test:dockerfiles",
