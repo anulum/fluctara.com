@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Local predicted organ motion review. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IWqgHC1Bs4Mhq9fe6XsG0+rgFlViiEf/TJNtk/l/ggY='; style-src 'sha256-dCdQ9CzXlMfM76qjLzw+M2i/6lZO+ylFUfa5UoqGOG4='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-IWqgHC1Bs4Mhq9fe6XsG0+rgFlViiEf/TJNtk/l/ggY='; style-src 'sha256-dCdQ9CzXlMfM76qjLzw+M2i/6lZO+ylFUfa5UoqGOG4='; form-action 'none'; base-uri 'none'">
 <title>Organ motion by slice — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
@@ -147,7 +147,7 @@ body :is(#wb,#wx,#muscleMap) {
 <p>Run the local registration exporter with <code>--motion-interior</code>, a segmented volume and a motion series. Save its JSON output locally. This page reads the report in memory. It cannot verify the original images, subject identity or correspondence.</p>
 <p>Slice numbers start at zero on the label grid. Only occupied slices are shown, in order. Volume change averages the local Jacobian determinant over their voxel centres. The prediction includes centres that leave the original image. Overlapping segments are counted separately.</p>
 <p>Beyond landmarks means outside the convex hull of the fit points. Interior values are predictions too. This research preview cannot establish tissue strain or guide sensor placement, stimulation or treatment.</p></details>
-<script>
+<script src="/ui-init.js"></script><script>
 'use strict';
 // Shared local JSON reader
 async function localText(file) {

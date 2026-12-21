@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Local phase mask validation. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eif3yrmt6wNSRXLFLKKxyPL5DVkKNiRBLj59Ta2An1U='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-eif3yrmt6wNSRXLFLKKxyPL5DVkKNiRBLj59Ta2An1U='; style-src 'sha256-x5OY2RUpeNafl9GlYT3QCfSmfyntFtXHWxnnb4T9kkU='; form-action 'none'; base-uri 'none'">
 <title>Motion against phase masks — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
@@ -160,7 +160,7 @@ body :is(#wb,#wx,#muscleMap) {
 <p>Generate a report with <code>scripts/validate_sensory_motion.py</code>. Select the same structure in the reference and target masks. Use the same physical grid and landmark frame. This viewer checks report consistency in memory. It cannot verify identity or segmentation quality.</p>
 <p>Every boundary sample lies between adjacent voxels with different membership in the selected label. No surface is invented at the image edge. The edge margin excludes query points near the original grid limits. Each query matches the nearest observed interface in the opposite set. Samples are equally weighted regardless of face area.</p>
 <p>Mean distance averages the two directions. HD95 uses the larger directional 95th percentile. Held-out points are excluded from the fit. Summary values give each target phase equal weight. These measurements cannot establish internal tissue correspondence or sensor accuracy.</p></details>
-<script>
+<script src="/ui-init.js"></script><script>
 'use strict';
 // Shared local JSON reader
 async function localText(file) {

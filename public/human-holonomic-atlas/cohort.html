@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Local landmark cohort validation. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-v8I9QcvAINHspA2bg1tzRHCSAmMmviOAeCndoTlnb2g='; style-src 'sha256-ZoSudwT3NVxCmfFUgwkwligPOWTN/MoFqFwgHU+s4CQ='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-v8I9QcvAINHspA2bg1tzRHCSAmMmviOAeCndoTlnb2g='; style-src 'sha256-ZoSudwT3NVxCmfFUgwkwligPOWTN/MoFqFwgHU+s4CQ='; form-action 'none'; base-uri 'none'">
 <title>Landmark error by scan pair — Human Holonomic Atlas</title>
 <style>
 *{box-sizing:border-box}
@@ -225,7 +225,7 @@ body :is(#wb,#wx,#muscleMap) {
 <table><thead><tr><th>Pair</th><th>Held out</th><th>Rigid (mm)</th><th>Rigid + local (mm)</th><th>Change (mm)</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p>Negative change means lower error with the local field. Differences up to 0.000000001 mm count as ties. A rejected pair contributes no matches to the averages. “Bound” means the model could not rule out folding. “Pose” means ambiguous or mirrored geometry.</p></section></div>
 <details><summary>Method and limits</summary><p>Open a report from validate_sensory_cohort.py. In v2, each participant contributes one pair with 32 fit indices supplied in advance. The report cannot verify identity or when the indices were chosen. The optional --require-plan check runs before fitting. Retain that check separately. Open only the report here. In v1, the fit starts with the reference point farthest from the centroid and adds the point farthest from the selected set until it reaches 32. Each error is the distance to a corresponding target point in millimetres.</p><p>Check pair identity, landmark correspondence, spacing and orientation separately. This measures interpolation within each pair. It cannot establish accuracy for another person, a nerve or a sensor site. Research only.</p></details>
-<script>
+<script src="/ui-init.js"></script><script>
 "use strict";
 // Shared local JSON reader
 async function localText(file) {

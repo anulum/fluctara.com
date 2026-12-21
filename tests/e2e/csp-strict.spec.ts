@@ -89,6 +89,15 @@ const ALL_EXPORTED_ROUTES = Object.entries(manifest.routes)
  */
 const ANONYMOUS_VERIFIER_PREFIX = "/verify/card";
 
+/**
+ * The atlas pages are standalone documents copied from the public site. They load the policy
+ * before their own scripts but never hydrate the application, so they register no service worker.
+ */
+const STATIC_ATLAS_PREFIX = "/human-holonomic-atlas/";
+
+/** Routes that run scripts without the hydrated application and therefore its service worker. */
+const NO_SERVICE_WORKER_PREFIXES = [ANONYMOUS_VERIFIER_PREFIX, STATIC_ATLAS_PREFIX];
+
 /** Page globals the init script records for each document, and the Trusted Types factory it reads. */
 type ProbeWindow = Window & {
   __fluctaraCspViolations?: { directive: string; blocked: string; sample: string }[];
@@ -171,7 +180,7 @@ test("every exported static page loads under strict hashed CSP and Trusted Types
     }
     if (!loadsPolicy) {
       expect(runsScripts, `${path} runs scripts without loading the Trusted Types policy`).toBe(false);
-    } else if (!path.startsWith(ANONYMOUS_VERIFIER_PREFIX)) {
+    } else if (!NO_SERVICE_WORKER_PREFIXES.some((prefix) => path.startsWith(prefix))) {
       // Wait until the hydrated application has registered its service worker, so that violations
       // from code running after hydration are counted too.
       await page.waitForFunction(
@@ -180,7 +189,7 @@ test("every exported static page loads under strict hashed CSP and Trusted Types
         { timeout: 30_000 },
       );
     } else {
-      // The verifier has no service worker to wait for; let its own scripts settle instead.
+      // The verifier and the atlas pages have no service worker to wait for; let their scripts settle.
       await page.waitForLoadState("networkidle");
     }
     const probe = await page.evaluate(() => {

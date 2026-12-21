@@ -9,7 +9,7 @@ Fluctara — Human Holonomic Atlas research viewer
 Synthetic motion demonstration. -->
 <html lang="en-GB"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SnLfKk0kKKSoF907V7au/KNNWmJPCjoyJ+dsCuoFSYs='; style-src 'sha256-AOxDH7/VflygPYqaA0vG0bXgQs2T1O3avQvp1ZhjBms='; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-SnLfKk0kKKSoF907V7au/KNNWmJPCjoyJ+dsCuoFSYs='; style-src 'sha256-AOxDH7/VflygPYqaA0vG0bXgQs2T1O3avQvp1ZhjBms='; form-action 'none'; base-uri 'none'">
 <title>Motion across phases — Human Holonomic Atlas</title><style>.moGrid{display:grid;grid-template-columns:1.15fr 1fr;gap:24px}
 .moGrid>div{min-width:0}
 #moPlot{width:100%;background:#0c242b;border:1px solid var(--edge);border-radius:12px;margin:12px 0}
@@ -157,7 +157,7 @@ body :is(#wb,#wx,#muscleMap) {
 <code>{"unit":"mm","frame":"common-xyz","reference":"00","phases":{"00":[[1,2,3],…],"50":[[2,3,4],…]}}</code>
 <label>Local file <input id="moFile" type="file" accept=".json"></label>
 <button id="moClear">Clear and restore example</button><div role="alert" id="moError"></div></details>
-</div></div></main><script>'use strict';
+</div></div></main><script src="/ui-init.js"></script><script>'use strict';
 // Shared local JSON reader
 async function localText(file) {
 	return new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());

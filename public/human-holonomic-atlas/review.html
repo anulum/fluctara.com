@@ -11,7 +11,7 @@ Fluctara — Offline segmentation surface review -->
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XtnEJFy7mt8jepsxokkDKLn/RkKzObb/zH8Txzbi+Sw='; style-src 'sha256-EFu1bCJIKFbGLymQYuQW610DkPfIncNCRCUyomarsA0='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-XtnEJFy7mt8jepsxokkDKLn/RkKzObb/zH8Txzbi+Sw='; style-src 'sha256-EFu1bCJIKFbGLymQYuQW610DkPfIncNCRCUyomarsA0='; base-uri 'none'; form-action 'none'">
 <title>CT surface review · Human Holonomic Atlas · FLUCTARA</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1250px;padding:2.5vw;background:#08131d;color:#ecf7fa;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
@@ -180,7 +180,7 @@ body :is(#wb,#wx,#muscleMap) {
 <p>Use the source scan to check the point pair. The report supplies the links, overlap and centroids. This viewer cannot verify the source identity or segmentation quality.</p>
 </details>
 </div>
-<script>
+<script src="/ui-init.js"></script><script>
 "use strict";
 // Shared local JSON reader
 async function localText(file) {
