@@ -97,14 +97,21 @@ export interface ProtocolAudioSpec {
   fields: readonly ProtocolField[];
 }
 
+/** Bind a queued POST endpoint to the matching protocol form. */
+function queuedProtocol<K extends ProtocolAudioKind>(
+  path: `/api/v1/protocols/${K}/generate`,
+  spec: Omit<ProtocolAudioSpec, "path"> & { kind: NoInfer<K> },
+): ProtocolAudioSpec {
+  return { ...spec, path };
+}
+
 /** Presentation and request contract of every protocol render. */
 export const PROTOCOL_AUDIO_SPECS: Readonly<Record<ProtocolAudioKind, ProtocolAudioSpec>> = Object.freeze({
-  gamma: {
+  gamma: queuedProtocol("/api/v1/protocols/gamma/generate", {
     kind: "gamma",
     title: "40 Hz gamma",
     signal:
       "A carrier whose loudness pulses 40 times a second. With the binaural layer, the left ear also hears the carrier and the right ear a tone 40 Hz higher.",
-    path: "/api/v1/protocols/gamma/generate",
     fields: [
       { type: "number", key: "carrier_frequency", label: "Carrier", unit: "Hz", min: 20, max: 16000, step: 1, initial: 250 },
       { type: "number", key: "modulation_depth", label: "Modulation depth", unit: "", min: 0, max: 1, step: 0.05, initial: 0.8 },
@@ -116,19 +123,17 @@ export const PROTOCOL_AUDIO_SPECS: Readonly<Record<ProtocolAudioKind, ProtocolAu
         initial: true,
       },
     ],
-  },
-  hrv: {
+  }),
+  hrv: queuedProtocol("/api/v1/protocols/hrv/generate", {
     kind: "hrv",
     title: "HRV breathing pacer",
     signal: "A tone gliding from 300 Hz up to 400 Hz while you breathe in and back down while you breathe out.",
-    path: "/api/v1/protocols/hrv/generate",
     fields: [{ type: "number", key: "breathing_rate", label: "Breathing rate", unit: "breaths/min", min: 3, max: 12, step: 0.5, initial: 6 }],
-  },
-  tinnitus: {
+  }),
+  tinnitus: queuedProtocol("/api/v1/protocols/tinnitus/generate", {
     kind: "tinnitus",
     title: "Tinnitus sound",
     signal: "Coloured noise shaped around the pitch you hear.",
-    path: "/api/v1/protocols/tinnitus/generate",
     fields: [
       {
         type: "choice",
@@ -145,7 +150,7 @@ export const PROTOCOL_AUDIO_SPECS: Readonly<Record<ProtocolAudioKind, ProtocolAu
       { type: "number", key: "tinnitus_frequency", label: "Tinnitus frequency", unit: "Hz", min: 250, max: 16000, step: 10, initial: 4000 },
       { type: "number", key: "notch_width", label: "Notch width", unit: "Hz", min: 50, max: 2000, step: 10, initial: 500 },
     ],
-  },
+  }),
 });
 
 /** Values of a new form for a protocol. */

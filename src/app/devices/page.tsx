@@ -16,7 +16,8 @@ import { AppHeader } from "@/components/AppHeader";
 import { ConsumerOutputPanel } from "@/components/ConsumerOutputPanel";
 import { BrainFlowMontageEditor } from "@/components/devices/BrainFlowMontageEditor";
 import { BrowserSensorBusPanel } from "@/components/devices/BrowserSensorBusPanel";
-import { SensoryBodyMap } from "@/components/devices/SensoryBodyMap";
+import { SENSORY_SITE_SPECS } from "@/lib/sensory-body-map-data";
+import { SensoryBodyMap, type SensoryBodyMapProps } from "@/components/devices/SensoryBodyMap";
 import { MidiInteropPanel } from "@/components/MidiInteropPanel";
 import type { BrowserSensorBusSnapshot } from "@/lib/sensory-body-map";
 import type { CatalogLoadState } from "@/lib/sensory-body-map-data";
@@ -117,6 +118,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
   const [connections, setConnections] = useState<Record<string, DeviceConnection>>({});
   const [data, setData] = useState<DeviceData | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [inspection, setInspection] = useState<SensoryBodyMapProps["inspection"]>();
   const [freq, setFreq] = useState("10");
   const [bpm, setBpm] = useState("60");
   const [busy, setBusy] = useState(false);
@@ -271,24 +273,51 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {catalog.map((d) => {
               const on = selected === d.device_type;
+              const sites = SENSORY_SITE_SPECS.filter(site => site.catalogueDeviceTypes.includes(d.device_type));
               return (
-                <button
-                  key={d.device_type}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => selectDevice(d.device_type)}
-                  className={`rounded-xl border p-4 text-left transition-colors ${
-                    on ? "border-accent bg-surface-2" : "border-border bg-surface hover:border-accent/50"
-                  }`}
-                >
-                  <p className="font-medium">{d.display_name}</p>
-                  <p className="mt-1 text-xs text-muted">
-                    {d.category} · {d.sample_rate} Hz · {d.eeg_channels.length} ch
-                  </p>
-                  {d.integration && (
-                    <p className="mt-1 text-xs text-muted">{STATUS_LABEL[d.integration]}</p>
+                <div key={d.device_type} className={`flex flex-col rounded-xl border transition-colors ${
+                  on ? "border-accent bg-surface-2" : "border-border bg-surface hover:border-accent/50"
+                }`}>
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => selectDevice(d.device_type)}
+                    className="flex-1 rounded-xl p-4 text-left"
+                  >
+                    <p className="font-medium">{d.display_name}</p>
+                    <p className="mt-1 text-xs text-muted">
+                      {d.category} · {d.sample_rate} Hz · {d.eeg_channels.length} ch
+                    </p>
+                    {d.integration && (
+                      <p className="mt-1 text-xs text-muted">{STATUS_LABEL[d.integration]}</p>
+                    )}
+                  </button>
+                  {catalogState === "loaded" && sites.length > 0 && (
+                    <div role="group" aria-label={`Map sites for ${d.display_name}`}
+                      className="px-4 flex flex-wrap items-center gap-x-3 border-t border-border text-xs">
+                      <span className="font-semibold uppercase tracking-wide text-muted">Map</span>
+                      {sites.map(site => (
+                        <button key={site.id} type="button"
+                          className="min-h-11 text-left font-medium text-accent underline underline-offset-4 hover:text-foreground"
+                          onClick={event => {
+                            const origin = event.currentTarget;
+                            setInspection({
+                              owner: accountId,
+                              deviceType: d.device_type,
+                              siteId: site.id,
+                              returnToCard() {
+                                setInspection(undefined);
+                                origin.focus({ preventScroll: true });
+                                origin.scrollIntoView?.({ block: "center" });
+                              },
+                            });
+                          }}>
+                          {site.label}
+                        </button>
+                      ))}
+                    </div>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
@@ -454,6 +483,8 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
           )}
         </section>
         <SensoryBodyMap
+          key={accountId}
+          inspection={catalogState === "loaded" && inspection?.owner === accountId ? inspection : undefined}
           catalog={catalog}
           catalogState={catalogState}
           connections={connections}

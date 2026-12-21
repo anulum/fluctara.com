@@ -6,7 +6,7 @@
 /* Contact: www.anulum.li | protoscience@anulum.li */
 /* Fluctara — Anatomy viewport and illustrative organ rhythms */
 
-.stage {
+.stage, .atlas :global(.volume-scene) {
   background:
     radial-gradient(ellipse at 50% 35%, #14506370, transparent 64%),
     linear-gradient(#7adbe50a 1px, transparent 1px),
@@ -16,6 +16,8 @@
     24px 24px,
     24px 24px,
     auto;
+}
+.stage {
   border-radius: 12px;
   width: 100%;
   max-height: 640px;

@@ -279,6 +279,10 @@ test("object properties, JSX attributes and deep alias chains fall back safely",
 });
 
 test("sources are scoped to application files and merged per operation", () => {
+  assert.equal(isSourceFile("src/a.js"), true);
+  assert.equal(isSourceFile("src/a.jsx"), true);
+  assert.equal(isSourceFile("src/a.test.js"), false);
+  assert.equal(isSourceFile("src/a.spec.jsx"), false);
   assert.equal(isSourceFile("src/a.ts"), true);
   assert.equal(isSourceFile("src/a.tsx"), true);
   assert.equal(isSourceFile("src/a.test.ts"), false);
@@ -424,4 +428,88 @@ test("the CLI entry point reports the committed snapshot and stays silent on imp
   });
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stdout, "");
+});
+test("a type query is not a runtime use and a real escape still widens the route", () => {
+  const { lines } = operations({
+    "src/client.ts": `
+      const path = "/api/v1/example";
+      type Allowed = typeof path;
+      fetch(path, {method: "POST"});
+      const shared = "/api/v1/elsewhere";
+      const value: typeof shared = shared;
+      fetch(value);
+      forward(shared);
+    `,
+  });
+  assert.deepEqual(lines.sort(), [
+    "ANY /api/v1/elsewhere{}", "GET /api/v1/elsewhere", "POST /api/v1/example",
+  ].sort());
+});
+
+test("the application binds actual client verbs without counting session comparisons", () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const { operations } = JSON.parse(readFileSync(join(root, SNAPSHOT_PATH), "utf8"));
+  const sent = new Set(operations.map(({ method, path }) => method + " " + path));
+  assert.deepEqual(operations.filter(({ method }) => method === "ANY"), []);
+  for (const path of [
+    "register", "login", "mfa/verify", "passkeys/authentication/verify", "passkeys/signup/verify",
+    "passkeys/recovery/verify", "password-reset/confirm", "email/change/confirm", "logout", "logout-all", "refresh",
+  ]) assert.ok(sent.has("POST /api/v1/auth/" + path), path);
+  assert.ok(operations.every(({ sources }) => !sources.includes("src/lib/session-transition.ts")));
+  const expected = {
+    "components/devices/sensory-assets.js": ["GET /api/v1/catalogue/anatomy/{}"],
+    "lib/ssgf/stream.ts": ["WS /ws/ssgf"],
+    "lib/audio-resources.ts": [
+      "GET /api/v1/audio/usage", "GET /api/v1/audio/operations",
+      "GET /api/v1/audio/operations/{}/result", "POST /api/v1/audio/operations/{}/reconcile",
+    ],
+    "lib/protocol-audio.ts": ["gamma", "hrv", "tinnitus"].flatMap((kind) => [
+      "GET /api/v1/protocols/info/" + kind, "POST /api/v1/protocols/" + kind + "/generate",
+    ]),
+    "components/VagalPlayer.tsx": ["POST /api/v1/protocols/vagus/generate"],
+    "lib/experience-bundle-client.ts": [
+      "GET /api/v1/studio/experience-bundles/capabilities", "GET /api/v1/studio/experience-bundles/references",
+      "POST /api/v1/studio/experience-bundles/export", "POST /api/v1/studio/experience-bundles/import",
+      "POST /api/v1/studio/exports/{}/download-access",
+    ],
+    "lib/studio-export-client.ts": [
+      "GET /api/v1/studio/exports", "POST /api/v1/studio/exports", "GET /api/v1/studio/exports/{}",
+      "GET /api/v1/studio/exports/capabilities", "POST /api/v1/studio/exports/{}/cancel",
+      "POST /api/v1/studio/exports/{}/download-access", "GET /api/v1/studio/exports/{}/download",
+    ],
+    "lib/studio-projects.ts": [
+      "GET /api/v1/studio/projects", "POST /api/v1/studio/projects", "GET /api/v1/studio/projects/{}",
+      "PUT /api/v1/studio/projects/{}", "DELETE /api/v1/studio/projects/{}",
+      "GET /api/v1/studio/projects/{}/export", "POST /api/v1/studio/projects/import",
+    ],
+  };
+  for (const [source, required] of Object.entries(expected)) {
+    const actual = operations.filter(({ sources }) => sources.includes("src/" + source));
+    assert.deepEqual(actual.map(({ method, path }) => method + " " + path).sort(), required.sort(), source);
+  }
+});
+
+test("JavaScript fetches count, DOM cache keys stay local and unknown put calls still widen", () => {
+  const { lines } = operations({
+    "src/loader.js": `
+      async function load(name) {
+        const cache = await caches.open("reference");
+        const key = "/api/v1/asset/" + name;
+        await cache.match(key);
+        await cache.put(key, new Response());
+        await cache.match("/api/v1/local-only");
+        await cache.add("/api/v1/network");
+        fetch(key + "?version=1");
+      }
+    `,
+    "src/client.ts": `
+      declare const sink: { put(path: string): void };
+      sink.put("/api/v1/remote");
+      "/".match("/api/v1/pattern");
+    `,
+    "src/loader.test.js": 'fetch("/api/v1/test-only")',
+  });
+  assert.deepEqual(lines.sort(), [
+    "ANY /api/v1/network{}", "ANY /api/v1/pattern{}", "ANY /api/v1/remote{}", "GET /api/v1/asset/{}",
+  ]);
 });

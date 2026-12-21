@@ -78,6 +78,7 @@ export default defineConfig({
         extends: false,
         resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
         oxc: reactOxc,
+        define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         test: {
           name: "sensory-browser",
           include: ["src/components/devices/SensoryVolume.browser.test.tsx"],

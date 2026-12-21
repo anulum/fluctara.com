@@ -11,6 +11,14 @@
 @source "../**/*.{jsx,tsx}";
 @source not "../**/*.test.{jsx,tsx}";
 
+/* These two modules build the anatomical controls outside React. Scan the
+   class names at their source so other views can change independently. */
+@source "../components/devices/sensory-{volume,thorax}.js";
+
+/* Array filtering, transition strings, a container ref and the isolate
+   button variable are not layout utilities. See utility-sources.test.ts. */
+@source not inline("filter transform container isolate");
+
 :root {
   --background: #05090b;
   --surface: #0c171c;

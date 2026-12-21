@@ -24,9 +24,9 @@ interface Pending {
 
 /** Cookie-authenticated URL; neither access tokens nor account identifiers enter it. */
 export function geometryStreamUrl(): string {
-  const url = new URL("/ws/ssgf", API_BASE || window.location.origin);
+  const url = new URL("/", API_BASE || window.location.origin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  return url.toString();
+  return `${url.origin}/ws/ssgf`;
 }
 
 /** One explicit connection owns one transient engine and serialises its commands. */

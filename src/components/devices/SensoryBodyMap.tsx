@@ -7,7 +7,7 @@
 // Fluctara — Interactive anatomical sensory body map component for the in-app device manager
 "use client";
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SensoryVolume } from "./SensoryVolume";
 import { SensoryPathway, SensoryRelief } from "./SensoryPathway";
 import styles from "./Atlas.module.css";
@@ -32,6 +32,17 @@ import {
 
 /** Props accepted by the in-app anatomical sensory body map component. */
 export interface SensoryBodyMapProps {
+  /** Navigation from one catalogue card, with keyboard focus return. */
+  readonly inspection?: {
+    /** Account ID used by the device manager to discard inspection across account changes. */
+    readonly owner: string;
+    /** Catalogue device type used to look up the selected device and its capabilities. */
+    readonly deviceType: string;
+    /** Sensory site to reveal and frame in the anatomical view. */
+    readonly siteId: string;
+    /** Clear the inspection and restore focus to the originating catalogue control. */
+    readonly returnToCard: () => void;
+  };
   /** Backend device catalogue entries fetched by the device manager. */
   readonly catalog: readonly DeviceCatalogEntry[];
   /** Lifecycle state of the backend device catalogue request (defaults to `"loading"`). */
@@ -117,6 +128,7 @@ function readOsReducedMotion(): boolean {
  */
 export function SensoryBodyMap({
   catalog,
+  inspection,
   catalogState = "loading",
   connections,
   deviceData,
@@ -129,6 +141,30 @@ export function SensoryBodyMap({
   const [direction, setDirection] = useState<"all" | SensoryDirection | "loop">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | SensoryStatus>("all");
   const [selectedSiteId, setSelectedSiteId] = useState<string>("scalp-eeg");
+  const navigation = useRef<HTMLDivElement>(null);
+  const [focusRequest, setFocusRequest] = useState<{ siteId: string }>();
+  function revealSite(id: string) {
+    setFocusRequest({ siteId: id });
+    setView("anterior");
+    setDirection("all");
+    setStatusFilter("all");
+    setSelectedSiteId(id);
+  }
+
+  // Apply a new catalogue request before the renderer sees the new props.
+  // Polling with the same request must preserve subsequent camera adjustments.
+  const [previousInspection, setPreviousInspection] = useState<SensoryBodyMapProps["inspection"]>();
+  if (inspection !== previousInspection) {
+    setPreviousInspection(inspection);
+    if (inspection) revealSite(inspection.siteId);
+  }
+
+  useEffect(() => {
+    if (!inspection) return;
+    navigation.current?.focus({ preventScroll: true });
+    navigation.current?.scrollIntoView?.({ block: "start" });
+  }, [inspection]);
+
   const [activeLoopId, setActiveLoopId] = useState<string | null>(null);
   const [osReducedMotion, setOsReducedMotion] = useState<boolean>(readOsReducedMotion);
   const [motionPaused, setMotionPaused] = useState<boolean>(false);
@@ -189,6 +225,14 @@ export function SensoryBodyMap({
   const complete =
     routeSites.length === (activeLoop?.companionSiteId ? 3 : 2) &&
     routeSites.every((site) => visibleSites.includes(site));
+  function selectPhase(index: number) {
+    if (!activeLoop || gated || !complete) return;
+    setStepping(true);
+    setPhase(index);
+    if (index !== 1) {
+      setSelectedSiteId(index === 0 ? activeLoop.sourceSiteId : activeLoop.targetSiteId);
+    }
+  }
   const routeLabels = (direction: SensoryDirection) =>
     routeSites
       .filter(({ spec }) => spec.direction === direction)
@@ -217,6 +261,11 @@ export function SensoryBodyMap({
   };
 
   const figurePaths = ANATOMY_SVG_PATHS[view];
+  const inspectedDevice = catalog.find(entry => entry.device_type === inspection?.deviceType);
+  const relatedSites = derivedSites.filter(site => site.matchedCatalogEntries.some(
+    entry => entry.device_type === inspection?.deviceType,
+  ));
+  const inspectingSite = relatedSites.some(site => site === selectedSite);
   const liveCount = derivedSites.filter(
     (site) => site.liveState === "live" || site.liveState === "simulated",
   ).length;
@@ -235,6 +284,12 @@ export function SensoryBodyMap({
           <p className="mt-1 text-sm text-muted">
             Choose a sensor or trace a feedback loop. Organ motion is illustrative. No hardware
             adapter is clinically qualified yet.
+          </p>
+          <p className="mt-2 text-sm">
+            <a className="text-accent underline" href="/human-holonomic-atlas/index.html">
+              Human Holonomic Atlas
+            </a>{" "}
+            · Explore group tissue estimates and uncertainty without sending device data.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -329,6 +384,36 @@ export function SensoryBodyMap({
         </div>
       </div>
 
+      {inspection && inspectedDevice && (
+        <div ref={navigation} role="group" aria-label={`Explore ${inspectedDevice.display_name}`} tabIndex={-1}
+          className="mt-4 flex scroll-mt-24 flex-wrap items-center gap-2 rounded-xl border border-accent bg-surface-2 p-3 text-sm">
+          <div className="mr-auto">
+            <strong>{inspectedDevice.display_name}</strong>
+            <p className="text-xs text-muted">Catalogue locations only · Connection unchanged</p>
+          </div>
+          {relatedSites.map(({ spec }) => (
+            <button key={spec.id} type="button" aria-pressed={spec.id === selectedSite?.spec.id}
+              className="min-h-11 rounded-lg border border-border px-3 aria-pressed:border-accent aria-pressed:text-accent"
+              onClick={() => revealSite(spec.id)}>
+              {spec.label}
+            </button>
+          ))}
+          {volume === "on" && (
+            <button type="button" className="min-h-11 px-2 text-accent underline underline-offset-4"
+              onClick={() => {
+                const canvas = navigation.current?.closest("section")
+                  ?.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]");
+                canvas?.focus({ preventScroll: true });
+                canvas?.scrollIntoView({ block: "center" });
+              }}>
+              View 3D scene
+            </button>
+          )}
+          <button type="button" onClick={inspection.returnToCard}
+            className="min-h-11 px-2 underline underline-offset-4">Back to device</button>
+        </div>
+      )}
+
       <div
         role="group"
         aria-label="Feedback loop overlay"
@@ -367,6 +452,8 @@ export function SensoryBodyMap({
             }`}
           >
             {loop.label}
+            {inspectingSite && (loop.sourceSiteId === selectedSite?.spec.id ||
+              loop.targetSiteId === selectedSite?.spec.id) && " · This site"}
           </button>
         ))}
       </div>
@@ -423,15 +510,7 @@ export function SensoryBodyMap({
                     disabled={gated || !complete}
                     aria-pressed={complete && (gated ? index === 1 : phase === index)}
                     className="rounded-md border border-border px-2 py-2 aria-pressed:border-accent aria-pressed:text-accent"
-                    onClick={() => {
-                      setStepping(true);
-                      setPhase(index);
-                      if (index !== 1) {
-                        setSelectedSiteId(
-                          index === 0 ? activeLoop.sourceSiteId : activeLoop.targetSiteId,
-                        );
-                      }
-                    }}
+                    onClick={() => selectPhase(index)}
                   >
                     {label}
                   </button>
@@ -463,10 +542,12 @@ export function SensoryBodyMap({
               frame={busSnapshot?.busError ? null : deviceData}
               sites={visibleSites}
               route={complete ? routeSites : []}
+              focusRequest={inspection ? focusRequest : undefined}
               selected={selectedSite?.spec.id}
               controller={complete ? activeLoop?.controller : undefined}
               view={view}
               phase={phase}
+              onPhase={selectPhase}
               playing={playing}
               blocked={gated}
               reduced={reducedMotion}
@@ -661,7 +742,7 @@ export function SensoryBodyMap({
                 )}
                 {selectedSite.spec.plannedDevices.length > 0 && (
                   <div>
-                    <dt className="font-semibold text-foreground">Planned devices</dt>
+                    <dt className="font-semibold text-foreground">Device examples and plans</dt>
                     <dd className="text-muted">{selectedSite.spec.plannedDevices.join(", ")}</dd>
                   </div>
                 )}

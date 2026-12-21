@@ -21,9 +21,12 @@ interface VolumeProps {
   sites: readonly DerivedSensorySite[];
   route: readonly DerivedSensorySite[];
   selected?: string;
+  /** A new object requests one camera adjustment, even for a repeated site. */
+  focusRequest?: { readonly siteId: string };
   view: BodyView;
   controller?: string;
   phase: number;
+  onPhase?: (index: number) => void;
   blocked: boolean;
   playing: boolean;
   reduced: boolean;
@@ -64,7 +67,9 @@ function pushState(viewer: Viewer, props: VolumeProps) {
       refused: site.liveState === "refused",
     })),
     selected: props.selected,
+    focusRequest: props.focusRequest,
     controller: props.controller,
+    onPhase: props.onPhase,
     phase: props.blocked ? 1 : props.phase,
     blocked: props.blocked,
     playing: props.playing,
@@ -88,6 +93,9 @@ export function SensoryVolume(props: VolumeProps) {
 
   useEffect(() => {
     let cancelled = false;
+    const trigger = document.activeElement;
+    const keyboard = trigger?.matches("button:focus-visible");
+    const start = host.current?.getBoundingClientRect().top;
     const fail = () => {
       if (!cancelled) latest.current.onUnavailable();
     };
@@ -100,6 +108,11 @@ export function SensoryVolume(props: VolumeProps) {
           fail,
         );
         pushState(viewer.current, latest.current);
+        // The module can arrive after the reader scrolls or moves to a different control.
+        if (document.activeElement !== trigger || host.current.getBoundingClientRect().top !== start) return;
+        const canvas = host.current.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]");
+        canvas?.scrollIntoView({ block: "center", behavior: "instant" });
+        if (keyboard) canvas?.focus({ preventScroll: true });
       })
       .catch(fail);
     return () => {

@@ -20,7 +20,13 @@ const AGPL3_SHA256 = '0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db07
 test('LICENSES holds the verbatim licence text for SPDX resolution', () => {
   const names = readdirSync(join(root, 'LICENSES')).sort();
   // The owner-supplied brand marks of the README logo block carry their own identifier.
-  assert.deepEqual(names, ['AGPL-3.0-or-later.txt', 'LicenseRef-Owner-Supplied-Emblem.txt']);
+  assert.deepEqual(names, ['AGPL-3.0-or-later.txt', 'CC-BY-4.0.txt', 'CC-BY-SA-4.0.txt', 'LicenseRef-Owner-Supplied-Emblem.txt']);
+  const nerveLicence = readFileSync(join(root, 'LICENSES', 'CC-BY-SA-4.0.txt'));
+  assert.equal(createHash('sha256').update(nerveLicence).digest('hex'),
+    'cde7883b9050a1104f4ac19a1572aafd6e5d7323b68351aaf51fbf4beba54966');
+  const atlasLicence = readFileSync(join(root, 'LICENSES', 'CC-BY-4.0.txt'));
+  assert.equal(createHash('sha256').update(atlasLicence).digest('hex'),
+    'd557539df68e771cc1eedcc91d13f70fca930e508d11eedcafa4b15db49e3744');
   const text = readFileSync(join(root, 'LICENSES', 'AGPL-3.0-or-later.txt'));
   assert.equal(createHash('sha256').update(text).digest('hex'), AGPL3_SHA256);
 });

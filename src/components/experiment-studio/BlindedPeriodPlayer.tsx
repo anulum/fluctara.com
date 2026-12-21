@@ -36,6 +36,7 @@ export function BlindedPeriodPlayer({ studyId, periodIndex, onConfirmed }: Props
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lastPosition = useRef(0);
+  const seeking = useRef(false);
 
   useEffect(() => () => {
     if (session) URL.revokeObjectURL(session.url);
@@ -48,6 +49,7 @@ export function BlindedPeriodPlayer({ studyId, periodIndex, onConfirmed }: Props
       const issued = await experimentStudioApi.playbackTicket(studyId, periodIndex);
       const sound = await experimentStudioApi.blindedAudio(studyId, periodIndex, issued.ticket_id);
       lastPosition.current = 0;
+      seeking.current = false;
       setListened(0);
       setSession({ ticket: issued, url: URL.createObjectURL(sound) });
     } catch (cause) {
@@ -59,6 +61,8 @@ export function BlindedPeriodPlayer({ studyId, periodIndex, onConfirmed }: Props
 
   /** Add the time played since the last update; a loop restart counts from zero again. */
   const track = (position: number) => {
+    // A seek can dispatch timeupdate before seeked, even with the audio paused.
+    if (seeking.current) return;
     const step = position >= lastPosition.current ? position - lastPosition.current : position;
     lastPosition.current = position;
     setListened((total) => total + step);
@@ -100,7 +104,11 @@ export function BlindedPeriodPlayer({ studyId, periodIndex, onConfirmed }: Props
             src={session.url}
             aria-label="Concealed session sound"
             onTimeUpdate={(event) => track(event.currentTarget.currentTime)}
-            onSeeked={(event) => { lastPosition.current = event.currentTarget.currentTime; }}
+            onSeeking={() => { seeking.current = true; }}
+            onSeeked={(event) => {
+              lastPosition.current = event.currentTarget.currentTime;
+              seeking.current = false;
+            }}
             className="w-full"
           />
           <p className="text-sm text-muted">

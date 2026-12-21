@@ -71,6 +71,12 @@ export default defineConfig({
       },
     },
     {
+      // Use the C1 test accounts to check catalogue parity and cross-tab isolation.
+      name: "c5-sensory-catalogue",
+      testMatch: "**/sensory-catalogue.chain.real.spec.ts",
+      use: { ...devices["Desktop Chrome"], channel: "chromium" },
+    },
+    {
       name: "c5-demo-membership",
       testMatch: "**/membership.chain.real.spec.ts",
       use: {

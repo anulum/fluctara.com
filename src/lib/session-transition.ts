@@ -111,22 +111,22 @@ export function subscribeSessionChanges(listener: (local: boolean) => void): () 
   };
 }
 
-const SESSION_PATHS = new Set([
-  "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/mfa/verify",
-  "/api/v1/auth/passkeys/authentication/verify",
-  "/api/v1/auth/passkeys/signup/verify",
-  "/api/v1/auth/passkeys/recovery/verify",
-  "/api/v1/auth/password-reset/confirm",
-  "/api/v1/auth/email/change/confirm",
-  "/api/v1/auth/logout", "/api/v1/auth/logout-all", "/api/v1/auth/refresh",
-]);
-
 const PASSKEY_DELETE_RE = /^\/api\/v1\/auth\/passkeys\/[^/]+$/;
 
 /** Match every app API route that can issue or remove authentication cookies. */
 export function changesSession(path: string, method?: string): boolean {
   if (
-    SESSION_PATHS.has(path) ||
+    path === "/api/v1/auth/register" ||
+    path === "/api/v1/auth/login" ||
+    path === "/api/v1/auth/mfa/verify" ||
+    path === "/api/v1/auth/passkeys/authentication/verify" ||
+    path === "/api/v1/auth/passkeys/signup/verify" ||
+    path === "/api/v1/auth/passkeys/recovery/verify" ||
+    path === "/api/v1/auth/password-reset/confirm" ||
+    path === "/api/v1/auth/email/change/confirm" ||
+    path === "/api/v1/auth/logout" ||
+    path === "/api/v1/auth/logout-all" ||
+    path === "/api/v1/auth/refresh" ||
     path === "/api/v1/auth/mfa/enable" ||
     path === "/api/v1/auth/mfa/disable" ||
     path === "/api/v1/auth/mfa/recovery-codes/regenerate"

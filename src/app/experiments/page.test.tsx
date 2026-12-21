@@ -138,6 +138,18 @@ describe("ExperimentsPage", () => {
     );
   });
 
+  it("keeps an open study when the same account refreshes its profile", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ExperimentsPage />);
+    await user.click(await screen.findByRole("button", { name: /First comparison/ }));
+
+    auth.user = { id: "1", email: "a@b.c", display_name: "Updated" };
+    rerender(<ExperimentsPage />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(screen.getByText("Workspace First comparison")).toBeInTheDocument();
+    expect(api.listStudies).toHaveBeenCalledTimes(1);
+  });
+
   it("clears an open study workspace and prior studies when switching accounts", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<ExperimentsPage />);
@@ -147,6 +159,7 @@ describe("ExperimentsPage", () => {
     auth.user = { id: "2", email: "second@b.c", display_name: "Second" };
     api.listStudies.mockResolvedValueOnce([updatedStudy]);
     rerender(<ExperimentsPage />);
+    expect(screen.queryByText("Workspace First comparison")).not.toBeInTheDocument();
 
     expect(await screen.findByRole("button", { name: /New comparison/ })).toBeInTheDocument();
     expect(screen.queryByText("Workspace First comparison")).not.toBeInTheDocument();

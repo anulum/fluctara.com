@@ -419,3 +419,18 @@ describe("sensory body map data and pure state derivation", () => {
     expect(plannedOnly.some((s) => s.spec.id === "eyes-gaze")).toBe(true);
   });
 });
+
+it("keeps catalogue locations separate from confirmed telemetry channels", () => {
+  const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
+  expect(associations).toHaveLength(46);
+  expect(new Set(associations).size).toBe(39);
+  const device = { device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash" };
+  const sites = deriveSensorySiteStates(baseInput({
+    catalog: [{ ...device, sample_rate: 0, eeg_channels: [] }],
+    connections: { imu: { ...device, samples_received: 20, last_sample_time: 1, connected_at: 0 } },
+  }));
+  expect(sites.filter(site => site.matchedCatalogEntries.length).map(site => [
+    site.spec.id, site.liveState,
+  ])).toEqual([["chest-ecg", "idle"], ["chest-motion", "idle"]]);
+  expect(sites.find(site => site.spec.id === "thorax-breath")?.status).toBe("browser_surface_unqualified");
+});

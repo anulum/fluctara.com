@@ -126,7 +126,8 @@ function resolveCatalogStatus(
       ? "not_integrated"
       : "catalog_unconfirmed";
   }
-  if (spec.catalogueDeviceTypes.length === 0) {
+  if (spec.catalogueDeviceTypes.length === 0 ||
+      (matchedEntries.length === 0 && spec.unmatchedClaim === "browser_surface_unqualified")) {
     return spec.unmatchedClaim;
   }
   const integrations = matchedEntries
@@ -193,7 +194,7 @@ export function deriveSensorySiteStates(
     let hasRefused = false;
 
     for (const [connectionId, conn] of connectionEntries) {
-      if (!spec.catalogueDeviceTypes.includes(conn.device_type)) {
+      if (!spec.connectionDeviceTypes.includes(conn.device_type)) {
         continue;
       }
       const isSynthetic = conn.device_type.startsWith("synthetic");

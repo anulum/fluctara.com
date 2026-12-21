@@ -78,6 +78,30 @@ describe("BlindedPeriodPlayer", () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:session");
   });
 
+  it("ignores time updates during forward and backward seeks and resumes from the new position", async () => {
+    const user = userEvent.setup();
+    render(<BlindedPeriodPlayer studyId="s" periodIndex={1} onConfirmed={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Load today's session" }));
+    const audio = (await screen.findByLabelText("Concealed session sound")) as HTMLAudioElement;
+    const confirm = screen.getByRole("button", { name: "Confirm today's session" });
+
+    fireEvent.seeking(audio);
+    playTo(audio, 14);
+    fireEvent.seeked(audio);
+    expect(confirm).toBeDisabled();
+    playTo(audio, 16);
+    fireEvent.seeking(audio);
+    playTo(audio, 9);
+    playTo(audio, 4);
+    fireEvent.seeked(audio);
+    playTo(audio, 5);
+    await user.click(confirm);
+    expect(api.confirmPlayback).toHaveBeenCalledWith("s", 1, {
+      ticket_id: ticket.ticket_id,
+      listened_seconds: 3,
+    });
+  });
+
   it("caps the claimed seconds at the server's limit", async () => {
     const user = userEvent.setup();
     render(<BlindedPeriodPlayer studyId="s" periodIndex={1} onConfirmed={vi.fn()} />);

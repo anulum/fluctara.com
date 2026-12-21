@@ -80,12 +80,19 @@ export const TRANSPORTS = {
   "src/lib/sleep/client.ts#request": { kind: "method", index: 2, method: "GET" },
   "src/lib/evidence-findings/client.ts#request": { kind: "init", index: 1 },
   "src/lib/cosmic-lab-api.ts#download": { kind: "fixed", method: "GET" },
+  "src/lib/audio-resources.ts#read": { kind: "method", index: 3, method: "GET" },
+  "src/lib/audio-generation.ts#generate": { kind: "fixed", method: "POST" },
+  "src/lib/protocol-audio.ts#queuedProtocol": { kind: "fixed", method: "POST" },
+  "src/lib/experience-bundle-client.ts#response": { kind: "init", index: 2 },
+  "src/lib/studio-projects.ts#request": { kind: "method", index: 1, method: "GET" },
+  "src/lib/studio-export-client.ts#response": { kind: "method", index: 1, method: "GET" },
+  "src/lib/studio-export-client.ts#job": { kind: "method", index: 1, method: "GET" },
   "src/lib/generators.ts#generateQueuedAudio": { kind: "fixed", method: "POST" },
 };
 
 /** Return whether a path belongs to the extraction scope: application source, not tests. */
 export function isSourceFile(path) {
-  return /\.(ts|tsx)$/.test(path) && !/\.(test|spec)\.(ts|tsx)$/.test(path) && !path.endsWith(".d.ts");
+  return /\.[jt]sx?$/.test(path) && !/\.(test|spec)\.[jt]sx?$/.test(path) && !path.endsWith(".d.ts");
 }
 
 /** Build a TypeScript program over the non-test sources under `src/`. */
@@ -93,7 +100,11 @@ export function createProgram(root = projectRoot) {
   const configPath = join(root, "tsconfig.json");
   const config = ts.readConfigFile(configPath, ts.sys.readFile);
   if (config.error) throw new Error(ts.flattenDiagnosticMessageText(config.error.messageText, "\n"));
-  const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+  // The application tsconfig lists typed roots only. Include JavaScript entry
+  // points in src too, including modules loaded lazily by the anatomy viewer.
+  const parsed = ts.parseJsonConfigFileContent(
+    { ...config.config, include: ["src/**/*"] }, ts.sys, root, { allowJs: true },
+  );
   const srcRoot = join(root, "src") + sep;
   const rootNames = parsed.fileNames.filter((file) => resolve(file).startsWith(srcRoot) && isSourceFile(file));
   return ts.createProgram({ rootNames, options: { ...parsed.options, noEmit: true, incremental: false } });
@@ -222,7 +233,13 @@ function transportKey(expression, checker, root) {
   if (!declaration) return null;
   const file = declaration.getSourceFile().fileName;
   const name = symbol.getName();
-  if (file.includes("/node_modules/typescript/lib/")) return `lib#${name}`;
+  if (file.includes("/node_modules/typescript/lib/")) {
+    // Cache.match and Cache.put use the URL only as a local key. Cache.add
+    // performs a fetch and other objects may have unrelated put methods.
+    if (ts.isInterfaceDeclaration(declaration.parent) && declaration.parent.name.text === "Cache" &&
+        (name === "match" || name === "put")) return "lib#cacheKey";
+    return `lib#${name}`;
+  }
   return `${relative(root, file).split(sep).join("/")}#${name}`;
 }
 
@@ -280,6 +297,7 @@ function usageMethods(node, context, depth = 0) {
   if (ts.isBinaryExpression(parent) && EQUALITY.has(parent.operatorToken.kind)) return [];
   if ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.arguments?.[0] === top) {
     const key = transportKey(parent.expression, checker, root);
+    if (key === "lib#cacheKey") return [];
     const rule = key ? transports[key] : undefined;
     return rule ? extend(ruleMethods(rule, parent, checker)) : ESCAPED;
   }
@@ -303,35 +321,46 @@ function usageMethods(node, context, depth = 0) {
   return ESCAPED;
 }
 
-/** Union the uses of every reference to a variable (or every call of a function). */
-function referenceMethods(symbol, context, depth, called = false) {
-  const { checker, program } = context;
-  const uses = new Set();
-  let references = 0;
-  for (const file of program.getRootFileNames().map((name) => program.getSourceFile(name))) {
-    const visit = (node) => {
-      const named = ts.isIdentifier(node) && !isDeclarationName(node);
-      const referenced = named && ts.isShorthandPropertyAssignment(node.parent)
+/** Index references once per extraction. Imported aliases and shorthand properties
+ * must resolve to the original symbol. Type queries never deliver a request.
+ */
+function indexReferences(program, checker) {
+  const references = new Map();
+  function visit(node) {
+    if (ts.isIdentifier(node) && !isDeclarationName(node)) {
+      const referenced = ts.isShorthandPropertyAssignment(node.parent)
         ? checker.getShorthandAssignmentValueSymbol(node.parent)
-        : named && checker.getSymbolAtLocation(node);
-      if (named && targetSymbol(referenced, checker) === symbol) {
-        references += 1;
-        const call = called && ts.isCallExpression(node.parent) && node.parent.expression === node;
-        const found = called && !call ? ESCAPED : usageMethods(call ? node.parent : node, context, depth + 1);
-        for (const use of found) uses.add(use);
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(file);
+        : checker.getSymbolAtLocation(node);
+      const symbol = targetSymbol(referenced, checker);
+      const nodes = references.get(symbol);
+      if (nodes) nodes.push(node);
+      else references.set(symbol, [node]);
+    }
+    ts.forEachChild(node, visit);
   }
-  return references === 0 ? ESCAPED : [...uses];
+  for (const name of program.getRootFileNames()) visit(program.getSourceFile(name));
+  return references;
 }
 
-/** Return whether an identifier is the name being declared or imported rather than a use. */
+/** Union the uses of every reference to a variable (or every call of a function). */
+function referenceMethods(symbol, context, depth, called = false) {
+  const nodes = context.references.get(symbol);
+  if (!nodes) return ESCAPED;
+  const uses = new Set();
+  for (const node of nodes) {
+    const call = called && ts.isCallExpression(node.parent) && node.parent.expression === node;
+    const found = called && !call ? ESCAPED : usageMethods(call ? node.parent : node, context, depth + 1);
+    for (const use of found) uses.add(use);
+  }
+  return [...uses];
+}
+
+/** Return whether an identifier is the name being declared, imported or inspected only by a type query. */
 function isDeclarationName(node) {
   const parent = node.parent;
   return (
     ((ts.isVariableDeclaration(parent) || ts.isFunctionDeclaration(parent) || ts.isParameter(parent)) && parent.name === node) ||
+    ts.isTypeQueryNode(parent) ||
     ts.isImportSpecifier(parent) ||
     ts.isImportClause(parent) ||
     ts.isExportSpecifier(parent)
@@ -348,7 +377,7 @@ function isDeclarationName(node) {
  */
 export function extractApiConsumption(program, root = projectRoot, transports = TRANSPORTS) {
   const checker = program.getTypeChecker();
-  const context = { checker, root, program, transports };
+  const context = { checker, root, references: indexReferences(program, checker), transports };
   const operations = new Map();
   const seenTransports = new Set();
   for (const file of program.getRootFileNames().map((name) => program.getSourceFile(name))) {

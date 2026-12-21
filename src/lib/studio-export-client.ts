@@ -38,12 +38,12 @@ export class StudioAudioExports {
   constructor(private readonly owner?: string) {}
 
   /** Send one abortable request; stale responses cannot restore prior account state. */
-  private async response(path: string, method: string, signal: AbortSignal, body?: unknown, ticket?: string): Promise<Response> {
+  private async response(path: `${typeof base}${string}`, method: "GET" | "POST", signal: AbortSignal, body?: unknown, ticket?: string): Promise<Response> {
     signal.throwIfAborted();
     const headers: Record<string, string> = {};
     if (this.owner !== undefined) headers["X-Fluctara-Account-ID"] = this.owner;
     if (ticket !== undefined) headers["X-Fluctara-Export-Ticket"] = ticket;
-    const response = await authenticatedFetch(base + path, { method, signal, headers,
+    const response = await authenticatedFetch(path, { method, signal, headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     signal.throwIfAborted();
     if (!response.ok) throw new StudioAudioExportError(response.status);
@@ -51,7 +51,7 @@ export class StudioAudioExports {
   }
 
   /** Decode and validate a job before honoring its durable state. */
-  private async job(path: string, method: string, signal: AbortSignal, body?: unknown): Promise<StudioAudioExportJob> {
+  private async job(path: `${typeof base}${string}`, method: "GET" | "POST", signal: AbortSignal, body?: unknown): Promise<StudioAudioExportJob> {
     const response = await this.response(path, method, signal, body);
     const value: unknown = await response.json();
     const result = await parseStudioAudioExportJob(value);
@@ -61,7 +61,7 @@ export class StudioAudioExports {
 
   /** Submit exact saved content and explicit quality under the caller's stable retry identity. */
   async submit(revision: StudioProjectRevision<StudioDocument>, settings: StudioExportSettings, key: string, signal: AbortSignal): Promise<StudioAudioExportJob> {
-    const result = await this.job("", "POST", signal, { idempotency_key: key, project_id: revision.project_id,
+    const result = await this.job(base, "POST", signal, { idempotency_key: key, project_id: revision.project_id,
       revision: revision.revision, content_sha256: revision.sha256, settings });
     const frozen = result.manifest;
     if (frozen.project_id !== revision.project_id || frozen.revision !== revision.revision || frozen.portable.sha256 !== revision.sha256 || studioExportSettingsJson(frozen.settings) !== studioExportSettingsJson(settings)) throw new Error("Export response differs from the submitted saved revision.");
@@ -70,14 +70,14 @@ export class StudioAudioExports {
 
   /** Read exact owned persisted status; no fake progress or replacement admission occurs. */
   async read(operation: string, signal: AbortSignal): Promise<StudioAudioExportJob> {
-    const result = await this.job("/" + encodeURIComponent(operation), "GET", signal);
+    const result = await this.job(`${base}/${encodeURIComponent(operation)}`, "GET", signal);
     if (result.operation_id !== operation) throw new Error("Export response identity changed.");
     return result;
   }
 
   /** Request cancellation and show actual acknowledgment; completed output remains completed. */
   async cancel(operation: string, signal: AbortSignal): Promise<StudioAudioExportJob> {
-    const result = await this.job("/" + encodeURIComponent(operation) + "/cancel", "POST", signal);
+    const result = await this.job(`${base}/${encodeURIComponent(operation)}/cancel`, "POST", signal);
     if (result.operation_id !== operation) throw new Error("Export cancellation identity changed.");
     return result;
   }
@@ -90,7 +90,7 @@ export class StudioAudioExports {
    * @throws Error If a returned capability declaration is unsupported or cancelled.
    */
   async audiovisualCapabilities(signal: AbortSignal): Promise<StudioAudiovisualCapabilities> {
-    const response = await this.response("/capabilities", "GET", signal);
+    const response = await this.response(`${base}/capabilities`, "GET", signal);
     const value: unknown = await response.json();
     const capabilities = parseStudioAudiovisualCapabilities(value);
     signal.throwIfAborted();
@@ -99,7 +99,7 @@ export class StudioAudioExports {
 
   /** Page actual owned jobs through the same account-bound authentication transport. */
   async list(signal: AbortSignal, cursor?: string): Promise<StudioAudioExportPage> {
-    const response = await this.response(cursor === undefined ? "" : "?after=" + encodeURIComponent(cursor), "GET", signal);
+    const response = await this.response(`${base}${cursor === undefined ? "" : "?after=" + encodeURIComponent(cursor)}`, "GET", signal);
     const value: unknown = await response.json();
     if (!value || typeof value !== "object" || Object.keys(value).some(key => key !== "jobs" && key !== "next_cursor") || !("jobs" in value) || !Array.isArray(value.jobs) || value.jobs.length > 100 || !("next_cursor" in value) || (value.next_cursor !== null && (typeof value.next_cursor !== "string" || !/^[0-9a-f]{32}$/.test(value.next_cursor)))) throw new Error("Invalid export library response.");
     const jobs = await Promise.all(value.jobs.map(parseStudioAudioExportJob));
@@ -110,11 +110,11 @@ export class StudioAudioExports {
   /** Renew purpose-specific permission, fetch bounded bytes and verify the completed digest. */
   async download(job: StudioAudioExportJob, signal: AbortSignal): Promise<Blob> {
     if (job.state !== "succeeded" || job.receipt === null) throw new Error("This export has no completed file.");
-    const path = "/" + encodeURIComponent(job.operation_id);
-    const permission = await this.response(path + "/download-access", "POST", signal);
+    const path = `${base}/${encodeURIComponent(job.operation_id)}` as const;
+    const permission = await this.response(`${path}/download-access`, "POST", signal);
     const access: unknown = await permission.json();
     if (!access || typeof access !== "object" || Object.keys(access).some(key => key !== "ticket" && key !== "expires_at") || !("ticket" in access) || typeof access.ticket !== "string" || access.ticket.length < 1 || access.ticket.length > 2048 || !("expires_at" in access) || typeof access.expires_at !== "number" || !Number.isSafeInteger(access.expires_at) || access.expires_at * 1000 <= Date.now()) throw new Error("Invalid or expired export download permission.");
-    const response = await this.response(path + "/download", "GET", signal, undefined, access.ticket);
+    const response = await this.response(`${path}/download`, "GET", signal, undefined, access.ticket);
     if (response.headers.get("Content-Length") !== String(job.receipt.artifact.byte_length) || response.headers.get("Content-Type")?.split(";")[0] !== job.receipt.media_type) throw new Error("Export file declaration differs from its completed receipt.");
     const blob = await response.blob();
     signal.throwIfAborted();

@@ -136,11 +136,11 @@ function usage(value: unknown): AudioUsage {
 }
 
 /** Read an account-bound resource without consuming another generation unit. */
-async function read(owner: string, path: string, signal?: AbortSignal, method: "GET" | "POST" = "GET"): Promise<Response> {
+async function read(path: `/api/v1/audio/${string}`, owner: string, signal?: AbortSignal, method: "GET" | "POST" = "GET"): Promise<Response> {
   const headers: Record<string, string> = { "X-Fluctara-Account-ID": owner };
   const csrf = method === "POST" ? csrfToken() : null;
   if (csrf) headers["X-CSRF-Token"] = csrf;
-  const response = await fetch(`${API_BASE}/api/v1/audio/${path}`, {
+  const response = await fetch(`${API_BASE}${path}`, {
     credentials: "include", method, signal: boundedAbortSignal(signal, 15_000), headers,
   });
   if (!response.ok) throw await refusal(response);
@@ -197,12 +197,12 @@ async function resultChunk(reader: ReadableStreamDefaultReader<Uint8Array<ArrayB
 
 /** Return validated technical render capacity for the authenticated account. */
 export async function readAudioUsage(owner: string, signal?: AbortSignal): Promise<AudioUsage> {
-  return usage(await (await read(owner, "usage", signal)).json());
+  return usage(await (await read("/api/v1/audio/usage", owner, signal)).json());
 }
 
 /** Return one validated owner-scoped page of retained render operations. */
 export async function readAudioOperations(owner: string, after = "", signal?: AbortSignal): Promise<AudioOperationPage> {
-  const value: unknown = await (await read(owner, `operations?limit=10&after=${encodeURIComponent(after)}`, signal)).json();
+  const value: unknown = await (await read(`/api/v1/audio/operations?limit=10&after=${encodeURIComponent(after)}`, owner, signal)).json();
   if (!object(value) || !Array.isArray(value.operations) || !(value.next_cursor === null || identifier(value.next_cursor))) {
     throw new Error("Audio result list is unavailable.");
   }
@@ -256,7 +256,7 @@ function operation(row: unknown): AudioOperation {
 export async function reconcileAudioOperation(owner: string, id: string, signal?: AbortSignal): Promise<AudioOperation> {
   if (!identifier(id)) throw new Error("Invalid audio result.");
   signal?.throwIfAborted();
-  const result = operation(await (await read(owner, `operations/${id}/reconcile`, signal, "POST")).json());
+  const result = operation(await (await read(`/api/v1/audio/operations/${id}/reconcile`, owner, signal, "POST")).json());
   signal?.throwIfAborted();
   if (result.operation_id !== id) throw new Error("Audio recovery returned a different operation.");
   return result;

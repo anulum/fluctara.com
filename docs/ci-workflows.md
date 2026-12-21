@@ -70,6 +70,19 @@ the same commit as the client change.
   an array) is recorded with the method `ANY` and a trailing `{}`. Literals that are only
   compared, such as the session-changing paths, are not sends.
 - WebSocket upgrades are recorded with the method `WS`.
+- The checker indexes symbol references once per extraction. A TypeScript
+  `typeof` query cannot send a request. Runtime aliases still count. A
+  value passed to an unknown function still produces `ANY`, even when a
+  different use of the same value has a known verb.
+- Studio clients pass the complete route to the request helper. Project
+  creation and updates use separate calls so that POST and PUT stay bound
+  to their own paths. The protocol audio catalogue binds queued POST paths
+  at declaration time. Session transition comparisons do not issue requests.
+- The application test rejects an unreviewed `ANY` in the generated snapshot.
+  Add the actual transport contract and its tests when introducing a helper.
+  A concrete verb can still have more than one matching path because `{}`
+  may span multiple segments. Compare the matched backend routes before
+  considering retirement. The snapshot does not establish payload parity.
 
 `pnpm api:consumption:test` builds small TypeScript projects that exercise each rule and
 requires the exact operations, at 100 % line, branch and function coverage.
