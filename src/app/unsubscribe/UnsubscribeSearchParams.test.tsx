@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for public unsubscribe query bridge
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const params = vi.hoisted(() => ({ token: "public-token-value" as string | null }));
 
@@ -21,6 +21,9 @@ vi.mock("./UnsubscribeClient", () => ({
 
 import UnsubscribeSearchParams from "./UnsubscribeSearchParams";
 
+beforeEach(() => {
+  params.token = "public-token-value";
+});
 afterEach(() => cleanup());
 
 describe("UnsubscribeSearchParams", () => {

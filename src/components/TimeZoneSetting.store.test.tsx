@@ -20,11 +20,11 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import { act } from "@testing-library/react";
-import {
-  ensureAccountTimeZone,
-  resetAccountTimeZoneAttempts,
-} from "@/lib/account-time-zone";
-import { TimeZoneSetting } from "./TimeZoneSetting";
+
+// These modules keep account state, so every test loads them afresh.
+let currentCachedUserId: typeof import("@/lib/auth").currentCachedUserId;
+let ensureAccountTimeZone: typeof import("@/lib/account-time-zone").ensureAccountTimeZone;
+let TimeZoneSetting: typeof import("./TimeZoneSetting").TimeZoneSetting;
 
 const USER = {
   id: "u1",
@@ -34,13 +34,24 @@ const USER = {
 };
 const SAVED = { time_zone: "Europe/Zurich", theme: "dark" };
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear();
+  vi.resetModules();
   apiMock.me.mockReset().mockResolvedValue(USER);
   apiMock.sessionSnapshot.mockReset().mockResolvedValue({ user: USER, epoch: "initial" });
   apiMock.updateAccountPreferences.mockReset().mockResolvedValue({ preferences: SAVED });
+  ({ currentCachedUserId } = await import("@/lib/auth"));
+  ({ ensureAccountTimeZone } = await import("@/lib/account-time-zone"));
+  ({ TimeZoneSetting } = await import("./TimeZoneSetting"));
 });
 afterEach(cleanup);
+
+/** Render the setting and wait until the real store has loaded the signed-in account. */
+async function renderWithAccount() {
+  const view = render(<TimeZoneSetting />);
+  await waitFor(() => expect(currentCachedUserId()).toBe(USER.id));
+  return view;
+}
 
 describe("TimeZoneSetting with the real account store", () => {
   it("shows the saved zone after navigating away and back", async () => {
@@ -58,7 +69,6 @@ describe("TimeZoneSetting with the real account store", () => {
   });
 
   it("keeps an explicit save when an earlier automatic default response arrives late", async () => {
-    resetAccountTimeZoneAttempts();
     let releaseAuto!: (v: { preferences: Record<string, unknown> }) => void;
     apiMock.updateAccountPreferences
       .mockImplementationOnce(
@@ -69,10 +79,14 @@ describe("TimeZoneSetting with the real account store", () => {
       });
 
     // Automatic default request starts first while the account has no stored zone yet.
-    const autoPending = ensureAccountTimeZone({ ...USER, preferences: { theme: "dark" } });
-
+    const unset = { ...USER, preferences: { theme: "dark" } };
+    apiMock.me.mockResolvedValue(unset);
+    apiMock.sessionSnapshot.mockResolvedValue({ user: unset, epoch: "initial" });
     const select = () => screen.getByLabelText("Time zone") as HTMLSelectElement;
-    render(<TimeZoneSetting />);
+    await renderWithAccount();
+    const autoPending = ensureAccountTimeZone(unset);
+    expect(apiMock.updateAccountPreferences).toHaveBeenCalledTimes(1);
+
     await userEvent.selectOptions(select(), "America/Los_Angeles");
     await userEvent.click(screen.getByRole("button", { name: "Apply time zone" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Time zone saved");
@@ -93,7 +107,6 @@ describe("TimeZoneSetting with the real account store", () => {
   });
 
   it("keeps selector and apply button locked while a manual save is in flight so a second save cannot race ahead", async () => {
-    resetAccountTimeZoneAttempts();
     let releaseParis!: (v: { preferences: Record<string, unknown> }) => void;
     apiMock.updateAccountPreferences
       .mockImplementationOnce(
@@ -103,7 +116,7 @@ describe("TimeZoneSetting with the real account store", () => {
         preferences: { time_zone: "America/New_York", theme: "dark" },
       });
 
-    render(<TimeZoneSetting />);
+    await renderWithAccount();
     const select = screen.getByLabelText("Time zone") as HTMLSelectElement;
     const button = screen.getByRole("button", { name: "Apply time zone" }) as HTMLButtonElement;
     await userEvent.selectOptions(select, "Europe/Paris");

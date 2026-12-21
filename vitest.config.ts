@@ -43,7 +43,9 @@ export default defineConfig({
       {
         test: {
           name: "jsdom",
-          sequence: { groupOrder: 2 },
+          // Random test order in every file; a failure prints the seed that repeats it
+          // (vitest run --sequence.seed=<seed>).
+          sequence: { groupOrder: 2, shuffle: { tests: true } },
           exclude: ["**/*.browser.test.{ts,tsx}"],
         },
       },

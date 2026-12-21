@@ -21,30 +21,31 @@ afterEach(() => host?.controller.dispose());
 afterAll(async () => { await server.close(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 it("holds reversed responses, fills only four slots and refills after actual consumption", async () => {
+  const base = server.requests.length;
   host = await controllerHost();
   host.controller.start(server.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
-  await vi.waitFor(() => expect(server.requests.length).toBe(2));
-  server.respond(1);
-  await vi.waitFor(() => expect(server.requests.length).toBe(3));
+  await vi.waitFor(() => expect(server.requests.length).toBe(base + 2));
+  server.respond(base + 1);
+  await vi.waitFor(() => expect(server.requests.length).toBe(base + 3));
   expect(host.messages.some((message) => message.type === "chunk")).toBe(false);
   expect(host.states.some((state) => state.state === "playing")).toBe(false);
-  server.respond(0);
-  server.respond(2);
-  await vi.waitFor(() => expect(server.requests.length).toBe(4));
-  server.respond(3);
+  server.respond(base);
+  server.respond(base + 2);
+  await vi.waitFor(() => expect(server.requests.length).toBe(base + 4));
+  server.respond(base + 3);
   await vi.waitFor(() => expect(host.messages.filter((message) => message.type === "chunk").length).toBe(4));
   expect(host.states.at(-1)?.state).toBe("playing");
-  expect(server.requests.length).toBe(4);
+  expect(server.requests.length).toBe(base + 4);
   const output = host.render(2 * 44100 + 5000);
   expect(output.subarray(2000)).toEqual(server.pcm.subarray(2000, output.length));
-  await vi.waitFor(() => expect(server.requests.length).toBe(5));
-  expect(server.requests[4].request.start_frame).toBe(8 * 44100);
+  await vi.waitFor(() => expect(server.requests.length).toBe(base + 5));
+  expect(server.requests[base + 4].request.start_frame).toBe(8 * 44100);
   for (let interval = 4; interval < 6; interval++) {
-    server.respond(interval);
+    server.respond(base + interval);
     await vi.waitFor(() => expect(host.messages.filter((message) => message.type === "chunk").length).toBe(interval + 1));
     const start = Math.round(host.context.currentTime * 44100);
     expect(host.render(2 * 44100)).toEqual(server.pcm.subarray(start, start + 2 * 44100));
-    await vi.waitFor(() => expect(server.requests.length).toBe(interval + 2));
+    await vi.waitFor(() => expect(server.requests.length).toBe(base + interval + 2));
   }
   expect(host.states.every((state) => state.reservedBytes <= 4 * 88200 * 4 && state.pendingRequests <= 2)).toBe(true);
 });
