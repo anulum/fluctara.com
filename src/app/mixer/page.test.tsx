@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the multi-carrier mixer screen
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -124,7 +124,7 @@ describe("MixerPage", () => {
     await user.click(screen.getByRole("button", { name: "Render mix" }));
     // The request is fingerprinted asynchronously before it is sent, so the call can
     // land after the click resolves: wait for it rather than asserting at once.
-    await vi.waitFor(() => expect(genMock.generateAudio).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(genMock.generateAudio).toHaveBeenCalledTimes(1));
     const [endpoint, body] = genMock.generateAudio.mock.calls[0];
     expect(endpoint).toBe("mix");
     expect((body.carriers as unknown[]).length).toBe(2);
@@ -155,7 +155,7 @@ describe("MixerPage", () => {
     const user = userEvent.setup();
     render(<MixerPage />);
     await user.click(screen.getByRole("button", { name: "Render channels (ZIP)" }));
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(genMock.generateAudio).toHaveBeenCalledWith(
         "multichannel",
         expect.objectContaining({ carriers: expect.any(Array) }),
@@ -165,7 +165,7 @@ describe("MixerPage", () => {
         expect.any(Function),
       ),
     );
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(mixerMock.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), "multichannel.zip"),
     );
     // The ZIP path never mounts the inline player.

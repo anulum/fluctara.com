@@ -47,6 +47,7 @@ export default defineConfig({
           // (vitest run --sequence.seed=<seed>).
           sequence: { groupOrder: 2, shuffle: { tests: true } },
           exclude: ["**/*.browser.test.{ts,tsx}"],
+          setupFiles: ["./vitest.setup.ts", "./tests/fail-on-console.ts"],
         },
       },
       {

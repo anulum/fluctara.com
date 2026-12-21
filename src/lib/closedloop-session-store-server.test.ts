@@ -12,7 +12,7 @@ import { renderToString } from "react-dom/server";
 import { activeAudioSession, commandAudioSession, endEveryAudioSession } from "./audio-session-bus";
 import type { BrowserSensorSession, SignalFrameV1 } from "./sensor-bus";
 import { useActiveSharedAudioSource } from "./shared-audio-player";
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 
 const mockAnalyser = {
   fftSize: 2048,
@@ -284,6 +284,8 @@ describe("closedloop-session-store server protocol and output routing", () => {
   });
 
   afterEach(() => {
+    // Unmount first, so the reset does not update a mounted hook.
+    cleanup();
     resetClosedLoopStore();
     vi.useRealTimers();
     vi.unstubAllGlobals();

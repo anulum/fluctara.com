@@ -425,7 +425,9 @@ describe("signing in with a passkey", () => {
     webauthn.assertPasskey.mockRejectedValue(new Error("cancelled"));
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
-    await expect(result.current.signInWithPasskey("a@b.c")).rejects.toThrow("cancelled");
+    await act(async () => {
+      await expect(result.current.signInWithPasskey("a@b.c")).rejects.toThrow("cancelled");
+    });
     expect(apiMock.passkeyAuthenticationVerify).not.toHaveBeenCalled();
     expect(result.current.user).toBeNull();
   });
@@ -438,7 +440,9 @@ describe("signing in with a passkey", () => {
     apiMock.passkeyAuthenticationVerify.mockRejectedValue(new Error("Invalid passkey authentication"));
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
-    await expect(result.current.signInWithPasskey("a@b.c")).rejects.toThrow("Invalid passkey");
+    await act(async () => {
+      await expect(result.current.signInWithPasskey("a@b.c")).rejects.toThrow("Invalid passkey");
+    });
     expect(result.current.user).toBeNull();
   });
 

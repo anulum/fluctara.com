@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the client provider boundary
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const pathnameState = vi.hoisted(() => ({ current: "/session" as string | null }));
@@ -82,7 +82,7 @@ describe("Providers", () => {
     apiMock.getPreferenceProfile.mockResolvedValue({ settings: {} });
     apiMock.updateAccountPreferences.mockResolvedValue({ preferences: {} });
     render(<Providers>zone</Providers>);
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(apiMock.updateAccountPreferences).toHaveBeenCalledWith(
         { time_zone: browserTimeZone() },
         expect.objectContaining({ setIfMissing: true, expectedSessionEpoch: expect.any(String) }),
@@ -95,7 +95,7 @@ describe("Providers", () => {
     apiMock.getPreferenceProfile.mockResolvedValue({ settings: {} });
     render(<Providers>zone kept</Providers>);
     expect(await screen.findByText("zone kept")).toBeInTheDocument();
-    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalled());
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalled());
     expect(apiMock.updateAccountPreferences).not.toHaveBeenCalled();
   });
 
@@ -105,12 +105,12 @@ describe("Providers", () => {
     apiMock.getPreferenceProfile.mockResolvedValue({ settings: {} });
     apiMock.updateAccountPreferences.mockResolvedValue({ preferences: { time_zone: browserTimeZone() } });
     const view = render(<Providers>journal</Providers>);
-    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalled());
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalled());
     expect(apiMock.updateAccountPreferences).not.toHaveBeenCalled();
 
     pathnameState.current = "/arsis";
     view.rerender(<Providers>recommendations</Providers>);
-    await vi.waitFor(() => expect(apiMock.updateAccountPreferences).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiMock.updateAccountPreferences).toHaveBeenCalledTimes(1));
     expect(apiMock.updateAccountPreferences).toHaveBeenCalledWith(
       { time_zone: browserTimeZone() },
       expect.objectContaining({ setIfMissing: true, expectedUserId: "tz-sleep" }),
@@ -135,7 +135,7 @@ describe("Providers", () => {
     });
     render(<Providers>device choices</Providers>);
     expect(await screen.findByText("device choices")).toBeInTheDocument();
-    await vi.waitFor(() => expect(document.documentElement.dataset.highContrast).toBe("true"));
+    await waitFor(() => expect(document.documentElement.dataset.highContrast).toBe("true"));
     expect(document.documentElement.dataset.reduceMotion).toBe("true");
     expect(document.documentElement.dataset.tactileOutput).toBe("off");
     expect(document.documentElement.dataset.hapticCues).toBe("off");
@@ -158,7 +158,7 @@ describe("Providers", () => {
     });
     render(<Providers>legacy record</Providers>);
     expect(await screen.findByText("legacy record")).toBeInTheDocument();
-    await vi.waitFor(() => expect(document.documentElement.dataset.dyslexiaFont).toBe("true"));
+    await waitFor(() => expect(document.documentElement.dataset.dyslexiaFont).toBe("true"));
     expect(document.documentElement.dataset.tactileOutput).toBe("off");
     expect(document.documentElement.dataset.hapticCues).toBe("off");
     expect(storedPreferences()).toMatchObject({ tactileOutput: false, hapticCues: false });
@@ -169,7 +169,7 @@ describe("Providers", () => {
     apiMock.getPreferenceProfile.mockResolvedValue({ settings: { reduced_motion: true } });
     render(<Providers>new device</Providers>);
     expect(await screen.findByText("new device")).toBeInTheDocument();
-    await vi.waitFor(() => expect(document.documentElement.dataset.reduceMotion).toBe("true"));
+    await waitFor(() => expect(document.documentElement.dataset.reduceMotion).toBe("true"));
     expect(document.documentElement.dataset.tactileOutput).toBe("on");
     expect(document.documentElement.dataset.hapticCues).toBe("on");
   });
@@ -192,7 +192,7 @@ describe("Providers", () => {
     });
     render(<Providers>profile preferences</Providers>);
     expect(await screen.findByText("profile preferences")).toBeInTheDocument();
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(document.documentElement.dataset.reduceMotion).toBe("true");
       expect(document.documentElement.dataset.dyslexiaFont).toBe("true");
       expect(document.documentElement.style.fontSize).toBe("112.5%");
@@ -204,7 +204,7 @@ describe("Providers", () => {
     apiMock.getPreferenceProfile.mockRejectedValue(new TypeError("offline"));
     render(<Providers>offline preferences</Providers>);
     expect(await screen.findByText("offline preferences")).toBeInTheDocument();
-    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledOnce());
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledOnce());
   });
 
   it("renders its children", () => {
@@ -280,7 +280,7 @@ describe("Providers", () => {
 
     render(<Providers>registration fallback</Providers>);
     expect(await screen.findByText("registration fallback")).toBeInTheDocument();
-    await vi.waitFor(() => expect(register).toHaveBeenCalledOnce());
+    await waitFor(() => expect(register).toHaveBeenCalledOnce());
 
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
@@ -298,7 +298,7 @@ describe("Providers", () => {
       settings: { presentation_lens: "instrumentation" },
     });
     render(<Providers>lens</Providers>);
-    await vi.waitFor(() => expect(getPresentationLens()).toBe("instrumentation"));
+    await waitFor(() => expect(getPresentationLens()).toBe("instrumentation"));
     expect(localStorage.getItem("fluctara_presentation_lens")).toBe("instrumentation");
   });
 
@@ -309,7 +309,7 @@ describe("Providers", () => {
       () => new Promise((resolve) => { resolveProfile = resolve; }),
     );
     const { rerender } = render(<Providers>lens</Providers>);
-    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
     // User picks instrumentation before profile arrives
     setPresentationLens("instrumentation");
     // Stale hydration says contemplative -> MUST be ignored
@@ -324,7 +324,7 @@ describe("Providers", () => {
       () => new Promise((resolve) => { resolveSecond = resolve; }),
     );
     rerender(<Providers>lens</Providers>);
-    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(2));
     authState.user = null;
     rerender(<Providers>lens</Providers>);
     resolveSecond({ settings: { presentation_lens: "instrumentation" } });
@@ -369,7 +369,7 @@ describe("Providers", () => {
       }),
     });
     await userEvent.click(screen.getByRole("button", { name: "Retry cleanup" }));
-    await vi.waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     expect(localStorage.getItem(VAULT_CLEANUP_PENDING_KEY)).toBeNull();
     vi.unstubAllGlobals();
   });
@@ -405,7 +405,7 @@ describe("Providers", () => {
       </Providers>,
     );
 
-    await vi.waitFor(() => {
+    await waitFor(() => {
       expect(screen.getByTestId("nav-probe")).toHaveTextContent("Kymatika");
     });
     expect(document.documentElement.lang).toBe("sk");
@@ -428,11 +428,11 @@ describe("Providers", () => {
 
     authState.user = { id: "acct-a" };
     const { rerender } = render(<Providers><span>a</span></Providers>);
-    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
 
     authState.user = { id: "acct-b" };
     rerender(<Providers><span>b</span></Providers>);
-    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(2));
     expect(document.documentElement.lang).toBe("en");
     expect(document.documentElement.dir).toBe("ltr");
 
@@ -454,7 +454,7 @@ describe("Providers", () => {
 
     authState.user = { id: "same-acct" };
     render(<Providers><span>route shell</span></Providers>);
-    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
 
     // User navigates to /language on the same account and explicitly chooses/saves English.
     act(() => {
@@ -480,7 +480,7 @@ describe("Providers", () => {
 
     authState.user = { id: "unset-lang-acct" };
     render(<Providers><span>route shell</span></Providers>);
-    await vi.waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiMock.getPreferenceProfile).toHaveBeenCalledTimes(1));
     await act(async () => {
       await Promise.resolve();
     });

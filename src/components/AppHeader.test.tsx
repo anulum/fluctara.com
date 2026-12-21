@@ -23,8 +23,9 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...props }: { href: string; children: ReactNode }) => (
-    <a href={href} {...props}>
+  // As in Next.js, prefetch configures the router and never reaches the anchor.
+  default: ({ href, children, prefetch, ...props }: { href: string; children: ReactNode; prefetch?: boolean }) => (
+    <a href={href} data-prefetch={prefetch} {...props}>
       {children}
     </a>
   ),

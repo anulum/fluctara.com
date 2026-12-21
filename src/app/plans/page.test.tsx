@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the session plans screen
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanPosition } from "@/lib/session-timeline";
@@ -198,7 +198,7 @@ describe("PlansPage", () => {
     const revision = planSessionState().calibrationRevision;
     await act(async () => {
       announceWithdrawal("PUR-PERSONALISE");
-      await vi.waitFor(() => expect(planSessionState().calibrationRevision).toBeGreaterThan(revision));
+      await waitFor(() => expect(planSessionState().calibrationRevision).toBeGreaterThan(revision));
     });
     expect(playerMock.dispose).toHaveBeenCalledOnce();
     expect(await screen.findByRole("checkbox", { name: /alpha frequency/ })).not.toBeChecked();

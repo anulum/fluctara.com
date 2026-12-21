@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the shared listening-session controls
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,6 +71,7 @@ function claim(state: MediaSessionView, act: MediaSessionActions, href: string |
 
 beforeEach(() => vi.stubGlobal("MediaMetadata", FakeMetadata));
 afterEach(() => {
+  cleanup();
   for (const claimed of held.splice(0)) claimed.release();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "mediaSession");

@@ -238,7 +238,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
                 min={field.min}
                 max={field.max}
                 step={field.step}
-                value={values[field.key] as number}
+                value={Number.isNaN(values[field.key]) ? "" : (values[field.key] as number)}
                 disabled={!applies}
                 onChange={(event) => setValue(field.key, event.target.value === "" ? Number.NaN : Number(event.target.value))}
                 className="rounded-lg border border-border bg-surface-2 px-2 py-1 text-foreground disabled:opacity-50"

@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Listening allowance display
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ListeningClient } from "@/lib/listening-client";
 import type { OfflineLeaseTerms } from "@/lib/offline-listening-lease";
@@ -120,7 +120,7 @@ it("stops updating once it is unmounted", async () => {
   const { client, offlineLease } = paidClient(null);
   offlineLease.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
   const second = render(<ListeningAllowance client={client} localStarts />);
-  await vi.waitFor(() => expect(offlineLease).toHaveBeenCalledOnce());
+  await waitFor(() => expect(offlineLease).toHaveBeenCalledOnce());
   second.unmount();
   await act(async () => answer(TERMS));
   expect(screen.queryByRole("status")).not.toBeInTheDocument();

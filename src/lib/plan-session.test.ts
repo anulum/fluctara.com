@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the /plans session that outlives its page
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,6 +103,7 @@ beforeEach(() => {
   adoptPlanSession(`account-${account}`);
 });
 afterEach(() => {
+  cleanup();
   stopPlanSession();
   Reflect.deleteProperty(navigator, "mediaSession");
 });
@@ -150,7 +151,7 @@ describe("a plan session", () => {
       client(() => new Promise((resolve) => { admit = resolve; })).listening, plan, revision,
     );
     announceWithdrawal("PUR-PERSONALISE");
-    await vi.waitFor(() => expect(planSessionState().tuneAlpha).toBe(false));
+    await waitFor(() => expect(planSessionState().tuneAlpha).toBe(false));
     expect(planSessionState().running).toBe(false);
     admit(late);
     await pending;
@@ -166,7 +167,7 @@ describe("a plan session", () => {
     setPlanAlphaTuning(true);
     await startPlanSession(client(async () => fakeLease()).listening, plan);
     announceWithdrawal("PUR-BIOMETRIC");
-    await vi.waitFor(() => expect(planSessionState().tuneAlpha).toBe(false));
+    await waitFor(() => expect(planSessionState().tuneAlpha).toBe(false));
     expect(planSessionState().running).toBe(true);
     expect(latest().player.dispose).not.toHaveBeenCalled();
   });
@@ -216,7 +217,7 @@ describe("a plan session", () => {
     admit(lease as unknown as ListeningLease);
     await first;
     expect(lease.started).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(planSessionState()).toMatchObject({ running: true, error: null }));
+    await waitFor(() => expect(planSessionState()).toMatchObject({ running: true, error: null }));
     await startPlanSession(listening, plan);
     expect(players.made).toHaveLength(1);
   });
@@ -235,15 +236,15 @@ describe("a plan session", () => {
     expect(player.resume).not.toHaveBeenCalled();
     commandAudioSession(id, "pause");
     expect(player.pause).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(planSessionState().paused).toBe(true));
+    await waitFor(() => expect(planSessionState().paused).toBe(true));
     commandAudioSession(id, "pause");
     expect(player.pause).toHaveBeenCalledOnce();
     commandAudioSession(id, "play");
     expect(player.resume).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(planSessionState().paused).toBe(false));
+    await waitFor(() => expect(planSessionState().paused).toBe(false));
     handlers.get("seekto")?.({ action: "seekto", seekTime: 61.25 } as MediaSessionActionDetails);
     expect(player.seek).toHaveBeenCalledWith(61_250);
-    await vi.waitFor(() => expect(planSessionState().seeking).toBe(false));
+    await waitFor(() => expect(planSessionState().seeking).toBe(false));
     commandAudioSession(id, "stop");
     expect(player.dispose).toHaveBeenCalledOnce();
     expect(planSessionState().running).toBe(false);
@@ -289,7 +290,7 @@ describe("a plan session", () => {
     const lease = fakeLease();
     players.next = () => fakePlayer({ start: vi.fn(() => new Promise<void>((resolve) => { begin = resolve; })), isMonoDestination: true });
     const starting = startPlanSession(client(async () => lease).listening, plan);
-    await vi.waitFor(() => expect(players.made).toHaveLength(1));
+    await waitFor(() => expect(players.made).toHaveLength(1));
     stopPlanSession();
     begin();
     await starting;

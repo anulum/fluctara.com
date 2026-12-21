@@ -53,8 +53,8 @@ export default function VagusPage() {
           A listening tool, not a medical treatment. Keep the volume low and comfortable, and stop if you feel
           unwell.
         </p>
-        <AudioResources key={user.id} owner={user.id} />
-        <VagalPlayer key={user.id} owner={user.id} onPlaybackChange={handlePlaybackChange} />
+        <AudioResources key={`resources:${user.id}`} owner={user.id} />
+        <VagalPlayer key={`player:${user.id}`} owner={user.id} onPlaybackChange={handlePlaybackChange} />
         <WebHidHapticsPanel sessionEnvelope={sessionEnvelope} />
       </main>
     </div>

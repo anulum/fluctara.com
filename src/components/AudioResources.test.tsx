@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the audio capacity and retained render panel
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AudioResources } from "./AudioResources";
 
@@ -180,7 +180,7 @@ describe("AudioResources", () => {
 
     server.pages.set("", () => Response.json({ operations: allStates, next_cursor: null }));
     fireEvent.click(panel().getByRole("button", { name: "Refresh" }));
-    await vi.waitFor(() => expect(panel().queryByRole("alert")).not.toBeInTheDocument());
+    await waitFor(() => expect(panel().queryByRole("alert")).not.toBeInTheDocument());
     expect(panel().getAllByRole("listitem")).toHaveLength(allStates.length);
   });
 
@@ -196,7 +196,7 @@ describe("AudioResources", () => {
     act(() => {
       window.dispatchEvent(new CustomEvent("fluctara-audio-operations-changed", { detail: { owner: "owner-a" } }));
     });
-    await vi.waitFor(() => expect(server.count("/usage")).toBe(before + 1));
+    await waitFor(() => expect(server.count("/usage")).toBe(before + 1));
   });
 
   it("discards an older refresh that a newer one replaced", async () => {
@@ -208,7 +208,7 @@ describe("AudioResources", () => {
     server.usage = Response.json(capacity(0, 0, 5));
     fireEvent.click(panel().getByRole("button", { name: "Refresh" }));
     expect(await panel().findByText("95 of 100 renders available in this 24-hour window.")).toBeInTheDocument();
-    await vi.waitFor(() => expect(panel().getByText(/in progress/)).toHaveTextContent("0 in progress · 5 completed."));
+    await waitFor(() => expect(panel().getByText(/in progress/)).toHaveTextContent("0 in progress · 5 completed."));
     expect(replaced?.signal.aborted).toBe(true);
     expect(panel().queryByText(/unavailable/)).not.toBeInTheDocument();
   });
@@ -225,10 +225,10 @@ describe("AudioResources", () => {
     await renderedRows();
     const usageReads = server.count("/usage");
     fireEvent.click(within(rowFor(id)).getByRole("button", { name: action }));
-    await vi.waitFor(() => expect([clicked, panel().queryByRole("alert")?.textContent]).toEqual([[`audio-render-${id}.${extension}`], undefined]));
+    await waitFor(() => expect([clicked, panel().queryByRole("alert")?.textContent]).toEqual([[`audio-render-${id}.${extension}`], undefined]));
     expect(document.querySelector("a[download]")).toBeNull();
-    await vi.waitFor(() => expect(server.count("/usage")).toBe(usageReads + 1));
-    await vi.waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:retained"), { timeout: 3_000 });
+    await waitFor(() => expect(server.count("/usage")).toBe(usageReads + 1));
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:retained"), { timeout: 3_000 });
     expect(server.count("/audio/binaural")).toBe(0);
   });
 
@@ -289,7 +289,7 @@ describe("AudioResources", () => {
     server.pages.set(ids.more, refused(503, "Audio result custody is unavailable"));
     await renderedRows();
     fireEvent.click(panel().getByRole("button", { name: "Load more" }));
-    await vi.waitFor(() => expect(panel().getAllByRole("listitem")).toHaveLength(3));
+    await waitFor(() => expect(panel().getAllByRole("listitem")).toHaveLength(3));
     expect(panel().getAllByText(`Render ${ids.next.slice(0, 8)}`, { exact: false })).toHaveLength(1);
     fireEvent.click(panel().getByRole("button", { name: "Load more" }));
     expect(await panel().findByRole("alert")).toHaveTextContent("More results could not be loaded.");
@@ -303,14 +303,14 @@ describe("AudioResources", () => {
     await renderedRows();
     server.hold = /after=2{32}/;
     fireEvent.click(panel().getByRole("button", { name: "Load more" }));
-    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    await waitFor(() => expect(server.held).toHaveLength(1));
     expect(panel().getByRole("button", { name: "Load more" })).toBeDisabled();
     const page = server.answer(server.requests.at(-1)?.url ?? "");
     act(() => {
       server.held[0].release(page);
       fireEvent.click(panel().getByRole("button", { name: "Refresh" }));
     });
-    await vi.waitFor(() => expect(panel().getByRole("button", { name: "Load more" })).toBeEnabled());
+    await waitFor(() => expect(panel().getByRole("button", { name: "Load more" })).toBeEnabled());
     expect(panel().getAllByRole("listitem")).toHaveLength(2);
     expect(panel().queryByRole("alert")).not.toBeInTheDocument();
   });
@@ -319,7 +319,7 @@ describe("AudioResources", () => {
     server.hold = /\/(result|reconcile)$/;
     const view = await renderedRows();
     fireEvent.click(within(rowFor(ids.running)).getByRole("button", { name: "Check result" }));
-    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    await waitFor(() => expect(server.held).toHaveLength(1));
     view.unmount();
     const result = server.requests.find(request => request.url.endsWith("/result"));
     expect(result?.signal.aborted).toBe(true);
@@ -327,7 +327,7 @@ describe("AudioResources", () => {
     server.held = [];
     const recovery = await renderedRows();
     fireEvent.click(within(rowFor(ids.waiting)).getByRole("button", { name: "Recover interrupted render" }));
-    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    await waitFor(() => expect(server.held).toHaveLength(1));
     recovery.unmount();
     expect(server.requests.find(request => request.url.endsWith("/reconcile"))?.signal.aborted).toBe(true);
   });
@@ -337,7 +337,7 @@ describe("AudioResources", () => {
     await renderedRows();
     server.hold = /after=2{32}/;
     fireEvent.click(panel().getByRole("button", { name: "Load more" }));
-    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    await waitFor(() => expect(server.held).toHaveLength(1));
     cleanup();
     expect(server.requests.at(-1)?.signal.aborted).toBe(true);
   });
@@ -364,32 +364,32 @@ describe("AudioResources", () => {
     server.hold = /after=2{32}/;
     const moreBtn = panel().getByRole("button", { name: "Load more" });
     act(() => { moreBtn.click(); moreBtn.click(); });
-    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    await waitFor(() => expect(server.held).toHaveLength(1));
     expect(server.count(`after=${ids.next}`)).toBe(1);
     act(() => server.held.shift()?.release(server.answer(server.requests.at(-1)?.url ?? "")));
-    await vi.waitFor(() => expect(panel().queryByRole("button", { name: "Load more" })).not.toBeInTheDocument());
+    await waitFor(() => expect(panel().queryByRole("button", { name: "Load more" })).not.toBeInTheDocument());
 
     // Same-tick double-click on retrieval plus cross-click on recovery triggers only one /result.
     server.hold = /\/result$/;
     const checkBtn = within(rowFor(ids.running)).getByRole("button", { name: "Check result" });
     const recoverBtn = within(rowFor(ids.waiting)).getByRole("button", { name: "Recover interrupted render" });
     act(() => { checkBtn.click(); checkBtn.click(); recoverBtn.click(); });
-    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    await waitFor(() => expect(server.held).toHaveLength(1));
     expect(server.count("/result")).toBe(1);
     expect(server.count("/reconcile")).toBe(0);
     act(() => server.held.shift()?.release(new Response("RIFF", { headers: { "Content-Type": "audio/wav" } })));
-    await vi.waitFor(() => expect(within(rowFor(ids.running)).getByRole("button", { name: "Check result" })).toBeEnabled());
+    await waitFor(() => expect(within(rowFor(ids.running)).getByRole("button", { name: "Check result" })).toBeEnabled());
 
     // Same-tick double-click on recovery plus cross-click on retrieval triggers only one /reconcile.
     server.hold = /\/reconcile$/;
     const checkBtn2 = within(rowFor(ids.running)).getByRole("button", { name: "Check result" });
     const recoverBtn2 = within(rowFor(ids.waiting)).getByRole("button", { name: "Recover interrupted render" });
     act(() => { recoverBtn2.click(); recoverBtn2.click(); checkBtn2.click(); });
-    await vi.waitFor(() => expect(server.held).toHaveLength(1));
+    await waitFor(() => expect(server.held).toHaveLength(1));
     expect(server.count("/reconcile")).toBe(1);
     expect(server.count("/result")).toBe(1);
     act(() => server.held.shift()?.release(Response.json(row(ids.waiting, "released", "released"))));
-    await vi.waitFor(() => expect(panel().getByText(/reservation has been released/)).toBeInTheDocument());
+    await waitFor(() => expect(panel().getByText(/reservation has been released/)).toBeInTheDocument());
     clickSpy.mockRestore();
   });
 });

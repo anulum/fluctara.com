@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for DualLensToggle mid-session switching and server sync
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -70,7 +70,7 @@ describe("DualLensToggle", () => {
     expect(screen.getByTestId("active-lens")).toHaveTextContent("instrumentation");
     expect(screen.getByTestId("live-audio")).toBe(audioBefore);
     expect(screen.getByText("Esoteric tradition")).toBeInTheDocument();
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(apiMock.setPreferenceProfile).toHaveBeenCalledWith({
         presentation_lens: "instrumentation",
       }),
@@ -120,9 +120,9 @@ describe("DualLensToggle", () => {
     // Only the first write is in-flight; the subsequent choices coalesce to the final selection
     expect(seen).toEqual(["instrumentation"]);
     resolvers[0]?.();
-    await vi.waitFor(() => expect(seen).toEqual(["instrumentation", "instrumentation"]));
+    await waitFor(() => expect(seen).toEqual(["instrumentation", "instrumentation"]));
     resolvers[1]?.();
-    await vi.waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
     expect(inst).toHaveAttribute("aria-checked", "true");
   });
 });
