@@ -13,7 +13,7 @@
 // by `pnpm outdated` in the same job; they are adopted by review, not by this canary.
 
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Allow every exactly pinned dependency to move within its major version. */
@@ -27,11 +27,18 @@ export function widen(manifest) {
   return result;
 }
 
-/** List the unit tests that start a real backend, which the canary does not have. */
-export function backendTests(root) {
-  return readdirSync(join(root, "src"), { recursive: true })
-    .map((name) => join("src", name))
-    .filter((name) => /\.test\.tsx?$/.test(name) && /\/tests\/[\w-]+-runtime"|FLUCTARA_E2E_BACKEND_ROOT/.test(readFileSync(join(root, name), "utf8")))
+/**
+ * List the unit tests that start no real backend, which the canary does not have.
+ *
+ * The files are named one by one because Vitest does not apply `--exclude` from the
+ * command line to the projects of its configuration.
+ */
+export function plainTests(root) {
+  return ["scripts", "src", "tests"]
+    .filter((directory) => existsSync(join(root, directory)))
+    .flatMap((directory) => readdirSync(join(root, directory), { recursive: true }).map((name) => join(directory, name)))
+    .filter((name) => /(?<!\.browser)\.test\.(?:tsx?|mjs)$/.test(name))
+    .filter((name) => !/(?:\/tests|["']\.)\/[\w-]+-runtime"|FLUCTARA_E2E_BACKEND_ROOT/.test(readFileSync(join(root, name), "utf8")))
     .sort();
 }
 
@@ -44,8 +51,7 @@ export function main([mode], { root = process.cwd(), run = spawnSync } = {}) {
     return command("pnpm", ["update"]);
   }
   if (mode === "test") {
-    const excluded = backendTests(root).flatMap((name) => ["--exclude", name]);
-    return command("pnpm", ["exec", "vitest", "run", "--project", "jsdom", ...excluded]);
+    return command("pnpm", ["exec", "vitest", "run", "--project", "jsdom", ...plainTests(root)]);
   }
   console.error("usage: dependency-canary.mjs resolve|test");
   return 2;
