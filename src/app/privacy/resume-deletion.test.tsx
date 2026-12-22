@@ -68,6 +68,7 @@ it("offers the retry again after another refusal, and shows the receipt once the
   expect(screen.getByText(/^The active-store deletion request completed/)).toBeVisible();
   expect(screen.queryByRole("button", { name: RETRY })).toBeNull();
   expect(window.sessionStorage.getItem(KEPT)).toBeNull();
+  await act(waitForRuntimeRequests);
   selectAccount(0);
   await expect(api.me()).rejects.toThrow("Invalid or expired token");
 }, 60_000);

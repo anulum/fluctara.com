@@ -70,11 +70,14 @@ export async function runtimeFetch(input: RequestInfo | URL, init: RequestInit =
   const jar = cookieJar;
   const cookies = [...(jar ?? sessionCookies())].map(([name, value]) => `${name}=${value}`).join("; ");
   if (cookies) headers.set("Cookie", cookies);
-  const response = (async () => originalFetch(target, {
-    method: request.method, headers, signal: request.signal, redirect: request.redirect,
-    body: request.body === null ? undefined : await request.arrayBuffer(),
-  }))();
-  if (jar) storeIssuedCookies(jar, await response);
+  const response = (async () => {
+    const answer = await originalFetch(target, {
+      method: request.method, headers, signal: request.signal, redirect: request.redirect,
+      body: request.body === null ? undefined : await request.arrayBuffer(),
+    });
+    if (jar) storeIssuedCookies(jar, answer);
+    return answer;
+  })();
   const completed = response.then(async value => { await value.clone().arrayBuffer(); }).catch(() => {});
   pendingResponses.add(completed);
   void completed.then(() => pendingResponses.delete(completed));

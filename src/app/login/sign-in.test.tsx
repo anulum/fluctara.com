@@ -67,5 +67,7 @@ it("asks for the password and then for a code, and lets the person go back in be
   await press("Verify");
   await waitFor(() => expect(visited).toEqual(["/session"]));
   await waitFor(() => expect(screen.getByRole("button", { name: "Verify" })).toBeEnabled());
+  // The page reads the account once more after the sign-in; that answer belongs to the page, not to the next call.
+  await act(waitForRuntimeRequests);
   expect((await api.me()).email).toBe(email);
 }, 120_000);
