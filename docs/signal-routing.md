@@ -86,6 +86,13 @@ fresh-context repetitions. Append `--baseline-ref <exact-40-character-commit>`
 to compare the historical native owners with the current ones. A baseline
 without a graph API records its read costs and connection counts as unavailable.
 
+Since 22 December 2026 every benchmark also reports the mean of its repeated
+timings with the standard uncertainty, the coverage factor and the expanded
+uncertainty at 95 % coverage, as JCGM 100:2008 describes for repeated
+observations. These values show how far repetition on the same host scatters.
+They cover neither differences between hosts nor a load that slows every
+repetition. The values on this page come from earlier runs and state none.
+
 On 2026-12-20 Chrome 159.0.8154.58 ran the same workloads on a shared
 Intel i5-11600K before and after the tonal clock correction, then in reverse
 order. Each cell shows the two run medians in milliseconds, in chronological

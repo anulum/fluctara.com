@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import { createContext, runInContext } from "node:vm";
+import { meanUncertainty } from "./uncertainty.mjs";
 
 const output = process.argv[2];
 if (!output || !isAbsolute(output)) throw new Error("Supply an explicit absolute benchmark output path");
@@ -73,6 +74,7 @@ for (const item of cases) {
   const sorted = [...times].sort((a, b) => a - b);
   records.push({ case: item.name, lane: "shipped-worklet-node-clock", configuration: item.options, transition: item.transition,
     frames, channels: 2, elapsed_ns: times, median_ns: sorted[2], min_ns: sorted[0], max_ns: sorted.at(-1),
+    uncertainty_ns: meanUncertainty(times),
     pcm_sha256: createHash("sha256").update(new Uint8Array(samples.buffer)).digest("hex") });
 }
 writeFileSync(output, JSON.stringify({ schema_version: "fluctara.studio-stream-cost.v1",

@@ -10,6 +10,7 @@ import { performance } from "node:perf_hooks";
 import ts from "typescript";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { meanUncertainty } from "./uncertainty.mjs";
 
 function loadTsModule(relPath, exportsMap = {}) {
   const fullPath = resolve(process.cwd(), relPath);
@@ -50,7 +51,7 @@ function bench(name, fn, rounds = 15) {
     fn();
     times.push(performance.now() - t0);
   }
-  return { name, median_ms: Number(medianMs(times).toFixed(3)) };
+  return { name, median_ms: Number(medianMs(times).toFixed(3)), uncertainty_ms: meanUncertainty(times) };
 }
 
 const sampleRateHz = 48_000;

@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, loadavg, totalmem } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
+import { meanUncertainty } from "./uncertainty.mjs";
 
 const output = process.argv[2];
 const selected = process.argv[3] === undefined ? [44100, 48000] : [Number(process.argv[3])];
@@ -83,7 +84,7 @@ try {
     const values = row.samples.map(sample => sample.totalMs).sort((a, b) => a - b);
     return { sample_rate_hz: row.sampleRateHz, fft_size: row.fftSize, quality: row.quality, source: row.source, scene: row.scene,
       repeats: values.length, min_ms: values[0], median_ms: values[Math.floor(values.length / 2)], p95_ms: values[Math.ceil(values.length * 0.95) - 1], max_ms: values.at(-1),
-      observed_frames: row.observations.length, dropped_intervals: row.observations.at(-1)?.droppedFrames };
+      uncertainty_ms: meanUncertainty(values), observed_frames: row.observations.length, dropped_intervals: row.observations.at(-1)?.droppedFrames };
   });
   const report = { schema_version: "fluctara.signal-visual-cost.v1", started_at: before.time, measured_at: new Date().toISOString(),
     basis: "Actual native Chromium AudioContext, analysers, production metrics/canvas/runtime; identical native stereo inputs, fresh-window checks and audio-clock advancement between timings; silent physical sink. Shared host; no isolation, production SLA, acoustic or photon timing claim.",

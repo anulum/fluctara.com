@@ -14,6 +14,7 @@ import { cpus, loadavg, totalmem } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { MODULE_INTEGRITY_FILE, moduleIntegrityManifest } from "../scripts/write-module-integrity.mjs";
+import { meanUncertainty } from "./uncertainty.mjs";
 
 const output = process.argv[2];
 const baseline = process.argv[3] === "--baseline-ref" ? process.argv[4] : null;
@@ -77,7 +78,8 @@ try {
   const distribution = values => {
     if (!values.length) return null;
     const sorted = [...values].sort((a, b) => a - b);
-    return { median_ms: sorted[Math.floor(sorted.length / 2)], p95_ms: sorted[Math.ceil(sorted.length * 0.95) - 1], max_ms: sorted.at(-1) };
+    return { median_ms: sorted[Math.floor(sorted.length / 2)], p95_ms: sorted[Math.ceil(sorted.length * 0.95) - 1], max_ms: sorted.at(-1),
+      uncertainty_ms: meanUncertainty(values) };
   };
   const report = { schema: "fluctara.signal-routing-cost.v1", started_at: before.at, measured_at: new Date().toISOString(),
     basis: "Real public SessionPlayer, native worklets and paused seek; five warmups and twenty fresh-context repetitions. Historical source has no graph API: its read costs/counts stay unavailable. Current reads alternate actual bounded pages. Shared host; no acoustic measurement or production SLA.",

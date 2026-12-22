@@ -113,6 +113,9 @@ final argument of `44100` or `48000` measures its 162 combinations. Each row use
 five warm-ups, twenty measurements with actual audio-clock advancement between
 them, and native animation receipts. Reports record source hashes, browser and
 host identity, process CPU, drawing times and missed observation intervals.
+Since 22 December 2026 each row also states the uncertainty of its mean time, as
+described under [measured native cost](signal-routing.md#measured-native-cost).
+The values below come from earlier runs and state none.
 
 On 2026-11-19, Google Chrome 157.0.8103.50 on the shared Samsung host (Intel
 i5-11600K) completed all 324 combinations across both sample rates. The

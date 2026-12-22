@@ -11,6 +11,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFi
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { meanUncertainty } from "../benchmarks/uncertainty.mjs";
 
 const repository = process.cwd(), script = resolve("benchmarks/studio-exports.mjs");
 
@@ -38,6 +39,7 @@ test("actual benchmark records all nine continuous workloads and the interrupted
     assert.equal(row.elapsed_ns.length, 5);
     assert.ok(row.elapsed_ns.every(value => Number.isFinite(value) && value > 0));
     assert.ok(row.min_ns <= row.median_ns && row.median_ns <= row.max_ns);
+    assert.deepEqual(row.uncertainty_ns, meanUncertainty(row.elapsed_ns));
     assert.match(row.pcm_sha256, /^[a-f0-9]{64}$/);
   }
   const repeated = run([output]);

@@ -41,6 +41,7 @@ import {
   screenRgbaFramesItuBt1702,
 } from ${JSON.stringify(resolve("src/lib/cymatics/quadrature-field.ts"))};
 import { createQuadratureRenderer } from ${JSON.stringify(resolve("src/lib/cymatics/quadrature-renderer.ts"))};
+import { meanUncertainty } from ${JSON.stringify(resolve("benchmarks/uncertainty.mjs"))};
 
 async function runBenchmark() {
   const rows = [];
@@ -111,7 +112,9 @@ async function runBenchmark() {
         gpu_backend: glRenderer.backend,
         gpu_median_ms: samplesMs[Math.floor(samplesMs.length / 2)],
         gpu_p95_ms: samplesMs[Math.ceil(samplesMs.length * 0.95) - 1],
+        gpu_uncertainty_ms: meanUncertainty(samplesMs),
         cpu_fallback_median_ms: cpuSamplesMs[Math.floor(cpuSamplesMs.length / 2)],
+        cpu_fallback_uncertainty_ms: meanUncertainty(cpuSamplesMs),
         isoluminant_passes: screening.passes,
         max_luminance_swing: screening.maxLuminanceSwing,
         max_red_ratio: screening.maxRedRatio,

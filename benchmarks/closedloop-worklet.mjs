@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { isAbsolute, resolve } from "node:path";
 import { createContext, runInContext } from "node:vm";
+import { meanUncertainty } from "./uncertainty.mjs";
 
 const output = process.argv[2];
 if (!output || !isAbsolute(output)) {
@@ -159,6 +160,7 @@ for (const scenario of SCENARIOS) {
     actuation_latency_ms: Number(lastRun.actuationLatencyMs.toFixed(3)),
     route_refusal_code: lastRun.routeRefusalCode,
     median_1s_render_ns: sortedTotal[2],
+    render_1s_ns_uncertainty: meanUncertainty(totalNs),
     pcm_sha256: createHash("sha256").update(new Uint8Array(lastRun.interleaved.buffer)).digest("hex"),
   });
 }
