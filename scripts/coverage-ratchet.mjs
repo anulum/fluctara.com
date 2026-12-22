@@ -50,11 +50,11 @@ export function proposal(config, log) {
   }
   const before = lines.slice(start + 1, start + 5);
   const after = axes.map((key, index) => {
-    const match = /^        (\w+): (\d{1,3}\.\d{2}),$/.exec(before[index]);
+    const match = /^        (\w+): (\d{1,3}(?:\.\d{1,2})?),$/.exec(before[index]);
     if (!match || match[1] !== key) throw new Error("Unexpected threshold for " + key);
-    const current = Number(match[2].replace(".", ""));
-    const next = Math.max(current, floors.get(key));
-    return "        " + key + ": " + (next / 100).toFixed(2) + ",";
+    const current = Math.round(Number(match[2]) * 100);
+    const measured = floors.get(key);
+    return measured > current ? "        " + key + ": " + (measured / 100).toFixed(2) + "," : before[index];
   });
   if (after.every((line, index) => line === before[index])) return "";
   return [

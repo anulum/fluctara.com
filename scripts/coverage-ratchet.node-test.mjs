@@ -25,10 +25,12 @@ test("exact main totals produce an applicable patch and never reduce a higher fl
   });
   const patch = proposal(source, log);
   if (patch) execFileSync("git", ["apply", "--check", "-"], { input: patch });
-  const low = source.replace(/^(        \w+: )\d+\.\d{2},$/gm, "$10.01,");
+  const low = source.replace(/^(        \w+: )\d+(?:\.\d+)?,$/gm, "$10.01,");
   assert.match(proposal(low, log), /\+        branches: 93\.84,/);
-  const high = source.replace(/^(        \w+: )\d+\.\d{2},$/gm, "$1100.00,");
-  assert.equal(proposal(high, log), "");
+  for (const top of ["100.00", "99.9", "100"]) {
+    const high = source.replace(/^(        \w+: )\d+(?:\.\d+)?,$/gm, `$1${top},`);
+    assert.equal(proposal(high, log), "");
+  }
 });
 
 test("rounded percentages, incomplete evidence and duplicate jobs cannot inflate the gate", () => {
