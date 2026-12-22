@@ -137,6 +137,7 @@
         "pnpm test:cov",
         "shell Collect credential-free listening request diagnostics",
         "actions/upload-artifact",
+        "codecov/codecov-action",
         "actions/upload-artifact",
         "actions/upload-artifact",
         "shell Unmount owned Studio qualification storage"

@@ -12,6 +12,8 @@ on:
     secrets:
       FLUCTARA_BACKEND_DEPLOY_KEY:
         required: false
+      CODECOV_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -177,6 +179,17 @@ jobs:
           path: output/coverage/main/coverage-summary.json
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish the main suite coverage
+        # The thresholds above decide; this only shows the result in public. A pull request
+        # from a fork gets no token, so only a push publishes.
+        if: matrix.shard == 'main' && github.event_name == 'push'
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: output/coverage/main/lcov.info
+          disable_search: true
+          fail_ci_if_error: true
 
       - name: Retain failed listening request diagnostics
         if: failure()

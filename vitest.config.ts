@@ -112,8 +112,9 @@ export default defineConfig({
     ],
     coverage: {
       provider: "v8",
-      // The json-summary feeds the list of files below 100 % (scripts/non-compliant-files.mjs).
-      reporter: ["text", "text-summary", "json-summary"],
+      // The json-summary feeds the list of files below 100 % (scripts/non-compliant-files.mjs);
+      // CI publishes the lcov report.
+      reporter: ["text", "text-summary", "json-summary", "lcovonly"],
       reportsDirectory: "output/coverage/main",
       include: ["src/**/*.{ts,tsx}"],
       exclude: ["src/**/*.test.{ts,tsx}", "src/app/layout.tsx"],

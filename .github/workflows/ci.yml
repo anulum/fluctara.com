@@ -33,6 +33,7 @@ jobs:
     uses: ./.github/workflows/ci-unit-quality.yml
     secrets:
       FLUCTARA_BACKEND_DEPLOY_KEY: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   product-validation:
     uses: ./.github/workflows/ci-product-validation.yml

@@ -37,7 +37,9 @@ on that command alone. The `main` runner owns the entire main suite and its cove
 The `specialised` runner takes every other suite in package order. Both retain their own
 diagnostics. Suites on the same runner stay sequential because some use fixed ports.
 The two jobs have separate filesystems and backend processes. Coverage thresholds apply to
-each suite as before. No percentage averaging or report merging is needed.
+each suite as before. No percentage averaging or report merging is needed. After its
+thresholds pass on a push, the `main` runner sends its line report to
+[Codecov](https://codecov.io/gh/anulum/fluctara.com), which only displays it.
 
 The build job archives the gated `out/` directory, including its hidden CSP manifest.
 Browser runners download the artifact by ID, verify its SHA-256 before extraction and check

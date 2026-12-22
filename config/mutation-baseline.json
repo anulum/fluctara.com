@@ -4,11 +4,11 @@
     "valid": 67
   },
   "src/lib/safety-actuator.ts": {
-    "caught": 324,
+    "caught": 351,
     "valid": 386
   },
   "src/lib/session-transition.ts": {
-    "caught": 169,
+    "caught": 200,
     "valid": 214
   }
 }
