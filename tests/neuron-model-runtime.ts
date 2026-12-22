@@ -12,19 +12,41 @@ import { createWriteStream, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
 
-interface Session { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
+interface Session { token: string; csrf: string; password?: string; user: { id: string; email: string; display_name: string } }
 const originalFetch = globalThis.fetch.bind(globalThis);
 const pendingResponses = new Set<Promise<void>>();
 let origin = "";
 let processHandle: ChildProcess | null = null;
 let sessions: Session[] = [];
 let selected: Session | null = null;
+let followsIssuedSession = false;
 
 /** Select a real disposable account; null sends an anonymous actual request. */
 export function selectAccount(index: number | null): void {
   selected = index === null ? null : sessions[index];
   if (selected) document.cookie = `fl_csrf=${selected.csrf}; path=/`;
   else document.cookie = "fl_csrf=; max-age=0; path=/";
+}
+
+/** The generated password of the selected account, for the fixtures that write one. */
+export function accountPassword(): string {
+  if (!selected?.password) throw new Error("The selected fixture account has no known password");
+  return selected.password;
+}
+
+/** From now on keep the session that an answer issues for the selected account, as a browser keeps its cookies. */
+export function followIssuedSession(): void { followsIssuedSession = true; }
+
+/** Take the access and CSRF cookies of one answer over into the selected account. */
+function keepIssuedSession(response: Response): void {
+  const issued = new Map(response.headers.getSetCookie().map((cookie) => {
+    const [name, value] = cookie.split(";", 1)[0].split("=", 2);
+    return [name, value];
+  }));
+  const [token, csrf] = [issued.get("fl_access"), issued.get("fl_csrf")];
+  if (!selected || !token || !csrf) return;
+  selected = { ...selected, token, csrf };
+  document.cookie = `fl_csrf=${csrf}; path=/`;
 }
 
 /** Route API calls to the owned loopback fixture and forward its real cookies. */
@@ -40,6 +62,7 @@ export async function runtimeFetch(input: RequestInfo | URL, init: RequestInit =
     method: request.method, headers, signal: request.signal, redirect: request.redirect,
     body: request.body === null ? undefined : await request.arrayBuffer(),
   }))();
+  if (followsIssuedSession) keepIssuedSession(await response);
   const completed = response.then(async value => { await value.clone().arrayBuffer(); }).catch(() => {});
   pendingResponses.add(completed);
   void completed.then(() => pendingResponses.delete(completed));
@@ -113,7 +136,7 @@ export async function startRuntime(runtimeScript = "tests/e2e/serve_lif_runtime.
 /** Stop only the subprocess this module started and restore the original transport. */
 export async function stopRuntime(): Promise<void> {
   globalThis.fetch = originalFetch;
-  selectAccount(null); sessions = []; origin = "";
+  selectAccount(null); sessions = []; origin = ""; followsIssuedSession = false;
   const child = processHandle; processHandle = null;
   if (!child || child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
