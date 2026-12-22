@@ -13,6 +13,7 @@ import {
   type SignalFrameV1,
   type SignalQualityAnnotation,
 } from "./sensor-frame";
+import { serialUnit } from "./signal-quantity";
 export type { SensorPluginDescriptor } from "./sensor-bus-plugins";
 
 export {
@@ -411,14 +412,24 @@ export async function connectBleHeartRateSensor(options: {
   };
 }
 
-/** Match the BLE and Polar heart rate units without relabelling an incompatible signal. */
-function serialHeartRateUnit(unit: unknown): string {
-  if (unit === undefined) return "{beats}/min";
-  if (unit === "{beats}/min" || unit === "/min") return unit;
-  throw new Error("Serial cardiac.hr requires {beats}/min or /min");
+/** Refuse a full serial frame whose samples are missing, miscounted or not finite. */
+function requireFrameSamples(frame: SignalFrameV1): void {
+  const values: unknown = frame.samples?.values;
+  if (!Array.isArray(frame.channels) || frame.channels.length === 0 || !Array.isArray(values)) {
+    throw new Error("Serial signal frame requires channels and sample values");
+  }
+  if (values.length !== frame.channels.length * frame.sample_count) {
+    throw new Error("Serial signal frame sample count does not match its channels");
+  }
+  if (!values.every((value) => Number.isFinite(value))) {
+    throw new Error("Serial signal frame sample values must be finite numbers");
+  }
 }
 
-/** Parse a Web Serial line. A missing cardiac.hr unit means beats per minute in either format. */
+/**
+ * Parse a Web Serial line. A line that names no unit means microvolts for EEG and beats per
+ * minute for `cardiac.hr`. Every other measure must name its unit.
+ */
 export function parseSerialSensorLine(
   line: string,
   defaults: { streamId: string; sourceId: string; epochId: string; sequence: number },
@@ -426,21 +437,15 @@ export function parseSerialSensorLine(
   const parsed = JSON.parse(line) as Record<string, unknown>;
   if (parsed.schema === SIGNAL_FRAME_SCHEMA_V1 && parsed.frame_type === "signal") {
     const frame = parsed as unknown as SignalFrameV1;
+    requireFrameSamples(frame);
     for (const channel of frame.channels) {
-      if (channel.measure_id === "cardiac.hr") {
-        channel.unit_ucum = serialHeartRateUnit(channel.unit_ucum);
-      }
+      channel.unit_ucum = serialUnit(channel.measure_id, channel.unit_ucum);
     }
     return frame;
   }
   const sampleRateHz = Number(parsed.sample_rate_hz ?? 250);
   const measureId = typeof parsed.measure_id === "string" ? parsed.measure_id : "eeg.generic";
-  const unitUcum =
-    measureId === "cardiac.hr"
-      ? serialHeartRateUnit(parsed.unit_ucum)
-      : typeof parsed.unit_ucum === "string"
-        ? parsed.unit_ucum
-        : "uV";
+  const unitUcum = serialUnit(measureId, parsed.unit_ucum);
   const rawChannels = parsed.channels;
   if (!Array.isArray(rawChannels) || rawChannels.length === 0) {
     throw new Error("Serial compact frame requires a non-empty channels array");

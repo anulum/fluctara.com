@@ -8,6 +8,7 @@
 import { simulateRrInterval } from "./closedloop";
 import type { ClosedLoopEngineChoice } from "./closedloop-defaults";
 import type { WorkletSampleIngestInput } from "./closedloop-worklet-engine";
+import { safetyPeakSample } from "./safety-actuator";
 
 const DEMO_RATE_HZ = 250;
 const DEMO_BLOCK = 10;
@@ -19,6 +20,8 @@ export interface ClosedLoopDemoStep {
   readonly ingest: WorkletSampleIngestInput | null;
   /** The simulated R-R interval in milliseconds this tick produced, or `null`. */
   readonly rrMs: number | null;
+  /** Safety inputs of this tick. The interval is a heart signal and never an EEG peak. */
+  readonly safety: { readonly hrBpm: number | null; readonly eegPeakUv: number | null };
   /** Sample cursor to pass to the next tick. */
   readonly cursor: number;
 }
@@ -45,25 +48,28 @@ export function closedLoopDemoStep(
   const coh = Math.max(0.1, coherence);
   if (mode === "sws_plas" || mode === "theta_gamma_pac") {
     const slow = mode === "sws_plas";
+    const samples = cosineBlock(cursor, (slow ? 60 : 35) * coh, slow ? 0.85 : 6.0);
     return {
       ingest: {
         slotIdx: slow ? 0 : 1,
-        samples: cosineBlock(cursor, (slow ? 60 : 35) * coh, slow ? 0.85 : 6.0),
+        samples,
         sampleRateHz: DEMO_RATE_HZ,
         clockUncertaintyNs: 500_000,
       },
       rrMs: null,
+      safety: { hrBpm: null, eegPeakUv: safetyPeakSample(samples) },
       cursor: cursor + DEMO_BLOCK,
     };
   }
   const next = cursor + 1;
   if (next % RR_EVERY_TICKS !== 1) {
-    return { ingest: null, rrMs: null, cursor: next };
+    return { ingest: null, rrMs: null, safety: { hrBpm: null, eegPeakUv: null }, cursor: next };
   }
   const rrMs = simulateRrInterval(coh, next / RR_EVERY_TICKS);
   return {
     ingest: { slotIdx: 2, samples: [rrMs], sampleRateHz: 1, clockUncertaintyNs: 1_000_000 },
     rrMs,
+    safety: { hrBpm: 60_000 / rrMs, eegPeakUv: null },
     cursor: next,
   };
 }

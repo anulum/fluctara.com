@@ -11,6 +11,7 @@ import { isConcreteAudioSinkId } from "../loopback-sinks";
 import { prepareOutputRoute } from "./output-route";
 import type { ClosedLoopSafetyObservation } from "../safety-actuator";
 import type { SignalFrameV1 } from "../sensor-bus";
+import { channelSamples } from "../signal-quantity";
 import { readAudioContextClock, type AudioClockSnapshot } from "../visual-dose";
 import type {
   ClosedLoopWorkletMode,
@@ -24,7 +25,7 @@ import type {
   ClosedLoopWorkletSession,
 } from "./contracts";
 import { loadClosedLoopWasmModule, ensureWorkletModuleRegistered } from "./loader";
-import { qualityCode, createSensorSampleRingBuffer, inferWorkletSlotForMeasure } from "./ring";
+import { qualityCode, createSensorSampleRingBuffer, workletChannelRoute } from "./ring";
 import { createClosedLoopTelemetryReader, attachTelemetry } from "./telemetry";
 
 /** Registered AudioWorkletProcessor identifier inside public/closedloop-worklet.js. */
@@ -350,27 +351,14 @@ export async function startClosedLoopWorkletSession(
           ? "warning"
           : "normal";
 
-      const chCount = frame.channels.length;
-      const sCount = frame.sample_count;
-      for (let chPos = 0; chPos < chCount; chPos += 1) {
+      for (let chPos = 0; chPos < frame.channels.length; chPos += 1) {
         const desc = frame.channels[chPos];
-        const slotIdx = inferWorkletSlotForMeasure(desc.measure_id, desc.unit_ucum);
-        if (slotIdx === null) continue;
-        occupiedSlots.add(slotIdx);
-        const chanSamples = new Float64Array(sCount);
-        if (frame.layout === "channel_major") {
-          const start = chPos * sCount;
-          for (let s = 0; s < sCount; s += 1) {
-            chanSamples[s] = frame.samples.values[start + s];
-          }
-        } else {
-          for (let s = 0; s < sCount; s += 1) {
-            chanSamples[s] = frame.samples.values[s * chCount + chPos];
-          }
-        }
+        const route = workletChannelRoute(desc.measure_id, desc.unit_ucum);
+        if (route === null) continue;
+        occupiedSlots.add(route.slotIdx);
         pushIngestSamples({
-          slotIdx,
-          samples: chanSamples,
+          slotIdx: route.slotIdx,
+          samples: channelSamples(frame, chPos, route.scale),
           sampleRateHz: rateHz,
           clockUncertaintyNs: frame.time.uncertainty_ns,
           quality,

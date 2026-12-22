@@ -274,6 +274,17 @@ test.describe("Chain C2 — Real listening session", () => {
     expect(meResponse.status()).toBe(200);
     expect(((await meResponse.json()) as { id: string }).id).toBe(listenerId);
 
+    // The server counts whole minutes per local day. Pick the zone where it is now about noon, so
+    // that a run near midnight UTC does not split the listening minute between two days.
+    // POSIX names count west of Greenwich, so Etc/GMT+3 is three hours behind UTC.
+    const hoursBehind = new Date().getUTCHours() - 12;
+    const noonZone = `Etc/GMT${hoursBehind < 0 ? "" : "+"}${hoursBehind}`;
+    const zoneResponse = await page.request.put(
+      `${state.api_url}/api/v1/gamification/streak/settings`,
+      { headers: listenerAuth, data: { time_zone: noonZone } },
+    );
+    expect(zoneResponse.status()).toBe(200);
+
     // Baseline check: zero session history and zero reward XP before starting.
     const baselineSummary = await page.request.get("/api/v1/progress/summary");
     expect(baselineSummary.status()).toBe(200);

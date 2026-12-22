@@ -7,6 +7,7 @@
 // Fluctara — Shared sensor packet queue and signal slot routing
 
 import type { SignalFrameV1 } from "../sensor-bus";
+import { channelQuantity } from "../signal-quantity";
 import type {
   RealtimePacketQuality,
   SensorRingPacketInput,
@@ -108,34 +109,39 @@ export function createSensorSampleRingBuffer(
   };
 }
 
+const SLOW_WAVE = /delta|sws|slow_wave/;
+
+/** The control slot a channel feeds, and the factor from its declared unit to that slot's unit. */
+export interface WorkletChannelRoute {
+  /** Slot 0 slow-wave EEG, 1 other EEG, 2 beat interval, 3 respiration. */
+  readonly slotIdx: number;
+  /** Multiply a sample by this to get microvolts or milliseconds. */
+  readonly scale: number;
+}
+
+/** Route one channel to its control slot, or `null` when the loop cannot use the measure in that unit. */
+export function workletChannelRoute(measureId: string, unitUcum: string): WorkletChannelRoute | null {
+  const match = channelQuantity(measureId, unitUcum);
+  switch (match?.quantity) {
+    case "eeg":
+      return { slotIdx: SLOW_WAVE.test(measureId.toLowerCase()) ? 0 : 1, scale: match.scale };
+    case "beat_interval":
+      return { slotIdx: 2, scale: match.scale };
+    case "respiration":
+      return { slotIdx: 3, scale: match.scale };
+    default:
+      return null;
+  }
+}
+
 /** Map one canonical SignalFrame channel descriptor onto its real-time worklet slot index (`0..3`), or `null` for a measure no slot carries. */
 export function inferWorkletSlotForMeasure(measureId: string, unitUcum: string): number | null {
-  const lower = measureId.toLowerCase();
-  const unit = unitUcum.toLowerCase();
-  if (
-    lower.startsWith("motion.") ||
-    lower.includes("acc") ||
-    lower.includes("gyro") ||
-    lower.includes("ecg") ||
-    lower.includes("ppg")
-  ) {
-    return null;
-  }
-  if ((lower.includes("rr") || lower.includes("ibi") || lower.includes("interbeat")) && (unit === "ms" || unit === "s")) {
-    return 2;
-  }
-  if (lower.includes("resp") || lower.includes("breath")) {
-    return 3;
-  }
-  if (lower.includes("delta") || lower.includes("sws") || lower.includes("slow_wave")) {
-    return 0;
-  }
-  return 1;
+  return workletChannelRoute(measureId, unitUcum)?.slotIdx ?? null;
 }
 
 /**
  * Return the unique real-time worklet slot indices (`0..3`) occupied by `frame`.
- * Motion, ECG and PPG channels feed no slot, so a frame of only those occupies none.
+ * Motion, ECG, PPG and heart-rate channels feed no slot, so a frame of only those occupies none.
  */
 export function inferWorkletSlotsForFrame(frame: SignalFrameV1): number[] {
   if (frame.channels.length === 0 || frame.sample_count <= 0) return [];

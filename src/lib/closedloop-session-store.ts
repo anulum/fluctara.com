@@ -23,7 +23,6 @@ import {
   rmssdFromRrIntervals,
   SAFETY_SUPERVISOR_RAMP_MS,
   safetyDoseDecision,
-  safetyPeakSample,
   setSafetyHapticScale,
   signalQualityFromAnnotations,
 } from "./safety-actuator";
@@ -58,6 +57,7 @@ import {
   type NavigatorSerialLike,
   type ProjectedChannelSummary,
 } from "./sensor-bus";
+import { frameSafetyInputs } from "./signal-quantity";
 import {
   closedLoopParadigmLabel,
   type ClosedLoopStoreSnapshot,
@@ -565,9 +565,7 @@ function pumpWorkletSensors(session: ClosedLoopWorkletSession): void {
     sampleCursor = step.cursor;
     if (step.rrMs !== null) patch({ lastRr: step.rrMs });
     if (step.ingest) session.ingestSamples(step.ingest);
-    const hr =
-      step.rrMs === null ? null : step.rrMs > 0 ? 60000 / step.rrMs : presentSafetySample(step.rrMs);
-    publishSafety({ hrBpm: hr, eegPeakUv: safetyPeakSample(step.ingest?.samples) });
+    publishSafety(step.safety);
   }
   const snap = session.readTelemetry();
   if (snap !== snapshot.workletTelemetry) {
@@ -1024,8 +1022,7 @@ export async function pairClosedLoopSerialSensor(mountToken: number): Promise<vo
         }
         worklet?.ingestSignalFrame(frame);
         publishSafety({
-          hrBpm: null,
-          eegPeakUv: safetyPeakSample(frame.samples?.values),
+          ...frameSafetyInputs(frame),
           signalQuality: signalQualityFromAnnotations(frame.quality),
         });
         if (ws && ws.readyState === WebSocket.OPEN) {
