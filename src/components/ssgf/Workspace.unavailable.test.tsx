@@ -14,7 +14,7 @@ import { Workspace } from "./Workspace";
 
 const m = ssgfMessages("en");
 beforeAll(() => {
-  vi.stubEnv("FLUCTARA_TEST_RUNTIME_PYTHON", process.env.FLUCTARA_SSGF_PYTHON_ONLY ?? ".venv-ci-py3.11/bin/python");
+  vi.stubEnv("FLUCTARA_TEST_RUNTIME_PYTHON", process.env.FLUCTARA_SSGF_PYTHON_ONLY ?? ".venv-ci-py3.14/bin/python");
   return startRuntime();
 }, 120_000);
 afterAll(async () => { await stopRuntime(); vi.unstubAllEnvs(); }, 120_000);

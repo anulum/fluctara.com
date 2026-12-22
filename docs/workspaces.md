@@ -61,7 +61,7 @@ npm run ui:init:test
 npm run build
 npm run web:gate
 npm run test:e2e:sleep-real
-FLUCTARA_TEST_RUNTIME_PYTHON=.venv-ci-py3.11/bin/python npm run test:e2e:sleep-real
+FLUCTARA_TEST_RUNTIME_PYTHON=.venv-ci-py3.14/bin/python npm run test:e2e:sleep-real
 ```
 
 The distinct Python-only installation exercises the same complete recording
@@ -89,7 +89,7 @@ while compiled execution is explicitly unavailable.
 npm run test:cov:ssgf
 NEXT_PUBLIC_API_BASE= npm run build
 npm run test:e2e:ssgf-real
-FLUCTARA_SSGF_RUNTIME_PYTHON=.venv-ci-py3.11/bin/python FLUCTARA_SSGF_NATIVE_EXPECTED=false npm run test:e2e:ssgf-real
+FLUCTARA_SSGF_RUNTIME_PYTHON=.venv-ci-py3.14/bin/python FLUCTARA_SSGF_NATIVE_EXPECTED=false npm run test:e2e:ssgf-real
 ```
 
 Source tests use actual compiled and distinct Python-only backend accounts,
