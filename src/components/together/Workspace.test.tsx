@@ -1362,7 +1362,7 @@ describe("TogetherWorkspace", () => {
       // Past rooms panel shows both rooms; handle false, error, then successful host delete & member seat removal
       const historyRegion = await screen.findByRole("region", { name: m.pastRoomsHeading });
       deleteMode = "false";
-      fireEvent.click(within(historyRegion).getByRole("button", { name: m.deleteRoomButton }));
+      fireEvent.click(await within(historyRegion).findByRole("button", { name: m.deleteRoomButton }));
       fireEvent.click(within(historyRegion).getByRole("button", { name: m.deleteRoomConfirmButton }));
       await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.genericError));
 

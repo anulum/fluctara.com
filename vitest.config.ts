@@ -44,7 +44,8 @@ export default defineConfig({
         test: {
           name: "jsdom",
           // Random test order in every file; a failure prints the seed that repeats it
-          // (vitest run --sequence.seed=<seed>).
+          // (vitest run --sequence.seed=<seed>). The runner exempts files that start a backend.
+          runner: "./tests/backend-order-runner.ts",
           sequence: { groupOrder: 2, shuffle: { tests: true } },
           exclude: ["**/*.browser.test.{ts,tsx}"],
           setupFiles: ["./vitest.setup.ts", "./tests/fail-on-console.ts"],

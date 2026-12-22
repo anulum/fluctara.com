@@ -77,13 +77,16 @@ describe("SyncedAudioDeck", () => {
       />,
     );
 
+    // The stream is still being prepared; the countdown resets the position once it is ready.
+    const audio = screen.getByTestId("together-audio") as HTMLAudioElement;
+    expect(audio).not.toHaveAttribute("src");
+    audio.currentTime = 4;
+
     expect(screen.getByText("Starting in 0:05")).toBeInTheDocument();
     expect(screen.getByText("Clock offset: +12 ms · RTT 18 ms")).toBeInTheDocument();
     await waitFor(() => expect(activateStream).toHaveBeenCalledWith("alpha_10hz", 600, expect.any(AbortSignal)));
 
-    const audio = screen.getByTestId("together-audio") as HTMLAudioElement;
-    audio.currentTime = 4;
-    // Countdown resets audio to 0 when ready
+    await waitFor(() => expect(audio.currentTime).toBe(0));
     rerender(
       <SyncedAudioDeck
         accountId="u1"
@@ -100,6 +103,7 @@ describe("SyncedAudioDeck", () => {
       />,
     );
     expect(audio.currentTime).toBe(0);
+    expect(play).not.toHaveBeenCalled();
 
     // Transition into playing at 12.5 s -> seeks and starts playback + confirms lease
     rerender(

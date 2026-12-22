@@ -15,6 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { startsBackend } from "../tests/starts-backend.ts";
 
 /** Allow every exactly pinned dependency to move within its major version. */
 export function widen(manifest) {
@@ -38,7 +39,7 @@ export function plainTests(root) {
     .filter((directory) => existsSync(join(root, directory)))
     .flatMap((directory) => readdirSync(join(root, directory), { recursive: true }).map((name) => join(directory, name)))
     .filter((name) => /(?<!\.browser)\.test\.(?:tsx?|mjs)$/.test(name))
-    .filter((name) => !/(?:\/tests|["']\.)\/[\w-]+-runtime"|FLUCTARA_E2E_BACKEND_ROOT/.test(readFileSync(join(root, name), "utf8")))
+    .filter((name) => !startsBackend(readFileSync(join(root, name), "utf8")))
     .sort();
 }
 
