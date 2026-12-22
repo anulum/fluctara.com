@@ -7,8 +7,8 @@
 # Fluctara Frontend — OpenSSF Security Insights 2.2.0 record (tests/repository-metadata.test.mjs checks it)
 header:
   schema-version: 2.2.0
-  last-updated: "2026-12-20"
-  last-reviewed: "2026-12-20"
+  last-updated: "2026-12-22"
+  last-reviewed: "2026-12-22"
   url: https://raw.githubusercontent.com/anulum/fluctara.com/main/SECURITY-INSIGHTS.yml
   comment: |
     Security metadata of the Fluctara web application in the OpenSSF Security Insights 2.2.0 form. Each document
@@ -106,6 +106,14 @@ repository:
         comment: >-
           Scans pnpm-lock.yaml, the Python tool locks and the runtime SBOM against the OSV database; its accepted
           findings are the reviewed pnpm audit exceptions, each with a review date.
+      - name: Semgrep
+        type: SAST
+        rulesets: ["p/default", "p/typescript", "p/javascript", "p/react", "p/python", "p/security-audit"]
+        integration: {adhoc: false, ci: true, release: false}
+        results: {}
+        comment: >-
+          Scans the sources with the public rule packs and fails on a finding that is not in
+          config/semgrep-reviewed.json, where each reviewed finding has its reason.
       - name: CodeQL
         type: SAST
         rulesets: ["default"]

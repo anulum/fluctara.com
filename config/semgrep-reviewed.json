@@ -1,0 +1,65 @@
+{
+  "schema": "fluctara.semgrep-reviewed.v1",
+  "findings": [
+    {
+      "path": "scripts/activate-static-release.node-test.mjs",
+      "rule": "javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag",
+      "count": 12,
+      "reason": "The test writes small pages with script elements to a temporary folder; no browser opens them."
+    },
+    {
+      "path": "scripts/generate-csp-hashes.node-test.mjs",
+      "rule": "javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag",
+      "count": 10,
+      "reason": "The test writes small pages with script elements to a temporary folder; no browser opens them."
+    },
+    {
+      "path": "scripts/prune-legacy-polyfills.node-test.mjs",
+      "rule": "javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag",
+      "count": 5,
+      "reason": "The test writes small pages with script elements to a temporary folder; no browser opens them."
+    },
+    {
+      "path": "scripts/static-export-server.node-test.mjs",
+      "rule": "problem-based-packs.insecure-transport.js-node.bypass-tls-verification.bypass-tls-verification",
+      "count": 1,
+      "reason": "The test reads a page from its own loopback server, which has a self-signed certificate."
+    },
+    {
+      "path": "scripts/web-baseline-gate-self-test.mjs",
+      "rule": "javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag",
+      "count": 2,
+      "reason": "The test adds an unhashed script to a copy of the export and proves that the gate refuses it."
+    },
+    {
+      "path": "scripts/web-baseline-gate.mjs",
+      "rule": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "count": 1,
+      "reason": "The pattern is a prefix from the committed baseline with every special character escaped."
+    },
+    {
+      "path": "src/components/experiment-studio/StudyWorkspace.test.tsx",
+      "rule": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "count": 1,
+      "reason": "The pattern is one of the literals in the test's table."
+    },
+    {
+      "path": "src/lib/brand-palette.test.ts",
+      "rule": "javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp",
+      "count": 1,
+      "reason": "The pattern is a literal selector that the test passes in."
+    },
+    {
+      "path": "src/lib/learn-reading-api.ts",
+      "rule": "javascript.express.security.injection.raw-html-format.raw-html-format",
+      "count": 1,
+      "reason": "The rule expects a web page; this is a request path whose parameters URLSearchParams encodes."
+    },
+    {
+      "path": "src/lib/together/socket.ts",
+      "rule": "javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket",
+      "count": 1,
+      "reason": "The match is in a comment; the function uses wss for every https origin."
+    }
+  ]
+}

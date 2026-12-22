@@ -15,6 +15,7 @@
     "pnpm canary:resolve": "Replaces the lock file with the newest versions in the disposable checkout of the weekly canary.",
     "pnpm canary:test": "Tests the versions the weekly canary resolved, without the files that start a real backend.",
     "pnpm test:e2e:nightly": "Runs the HTTPS browser smoke on schedule or manual dispatch, independently of push and pull request checks.",
+    "pnpm semgrep-scan": "Needs the Semgrep engine the job unpacks from a hash-pinned wheel and network access to the public rule packs.",
     "pnpm osv-scan": "Needs the OSV-Scanner binary the job installs from a pinned revision and network access to the OSV database.",
     "pnpm secret-scan": "Needs the gitleaks binary the job installs from a pinned revision; hosted secret scanning covers the repository only while it is public.",
     "pnpm secret-scan:control": "Proves with the same pinned binary that planted tokens and a planted key fail the scan; needs that binary and openssl.",

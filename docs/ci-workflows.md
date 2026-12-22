@@ -18,6 +18,8 @@ and succeeds only when all five categories report success.
 | Category | Workflow | Job | Runs |
 |---|---|---|---|
 | Security | `ci-security.yml` | `dependency-audit` | `pnpm audit` over every locked dependency, `pnpm audit:python` over the Python tool lock |
+| Security | `ci-security.yml` | `osv-scan` | `pnpm osv-scan`: every lockfile and SBOM against the OSV database, with the dated exceptions of `osv-scanner.toml` |
+| Security | `ci-security.yml` | `semgrep` | `pnpm semgrep-scan`: the public Semgrep rule packs over `src`, `scripts` and `benchmarks`; a finding outside `config/semgrep-reviewed.json` fails it |
 | Security | `ci-security.yml` | `secret-scan` | `pnpm secret-scan`: gitleaks v8.30.1 (installed from a pinned revision) over the whole history with `.gitleaks.toml`; `pnpm secret-scan:control`: planted tokens inside and outside the test paths and a planted key under `src/` must fail it |
 | Security | `ci-security.yml` | `supply-chain` | OSV exception policy, Bandit on tracked Python tooling and the runtime SBOM comparison and negative controls |
 | Documentation | `ci-documentation.yml` | `licence-and-metadata` | licence delivery, repository metadata, REUSE, screenshot exclusions and robots policy |

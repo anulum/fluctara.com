@@ -190,7 +190,7 @@ test("the repository and an unmodified copy satisfy the contract", () => {
     assert.deepEqual(auditWorkflows(root), []);
     const lines = [];
     assert.equal(main(root, (line) => lines.push(line)), 0);
-    assert.match(lines[0], /5 reusable categories, 14 exclusively owned jobs, stable required gate "build"/);
+    assert.match(lines[0], /5 reusable categories, 15 exclusively owned jobs, stable required gate "build"/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

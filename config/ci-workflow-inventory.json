@@ -40,7 +40,7 @@
       "taxonomy_category": 8,
       "workflow": ".github/workflows/ci-security.yml",
       "caller_needs": [],
-      "jobs": ["dependency-audit", "osv-scan", "secret-scan", "codeql", "dependency-review", "supply-chain"]
+      "jobs": ["dependency-audit", "osv-scan", "semgrep", "secret-scan", "codeql", "dependency-review", "supply-chain"]
     },
     {
       "id": "static-analysis",
@@ -71,7 +71,7 @@
       "jobs": ["web-export", "browser-regression", "browser-native"]
     }
   ],
-  "job_order": ["dependency-audit", "osv-scan", "secret-scan", "codeql", "dependency-review", "supply-chain", "static-analysis", "native-documentation", "licence-and-metadata", "unit-coverage", "development-container", "web-export", "browser-regression", "browser-native"],
+  "job_order": ["dependency-audit", "osv-scan", "semgrep", "secret-scan", "codeql", "dependency-review", "supply-chain", "static-analysis", "native-documentation", "licence-and-metadata", "unit-coverage", "development-container", "web-export", "browser-regression", "browser-native"],
   "step_owners": {
     "2": {
       "static-analysis": [
@@ -169,6 +169,15 @@
         "corepack enable",
         "shell Install immutable OSV-Scanner revision",
         "pnpm osv-scan"
+      ],
+      "semgrep": [
+        "step-security/harden-runner",
+        "actions/checkout",
+        "actions/setup-node",
+        "corepack enable",
+        "pnpm semgrep:check:test",
+        "shell Install the pinned Semgrep engine",
+        "pnpm semgrep-scan"
       ],
       "secret-scan": [
         "step-security/harden-runner",

@@ -40,6 +40,7 @@ const COMMANDS = {
   "pip-audit": ["dependency-audit", "audit:python"],
   Gitleaks: ["secret-scan", "secret-scan"],
   "OSV-Scanner": ["osv-scan", "osv-scan"],
+  Semgrep: ["semgrep", "semgrep-scan"],
   Bandit: ["supply-chain", "lint:python-security"],
 };
 const PUBLIC_JOBS = { CodeQL: "codeql", "GitHub Dependency Review": "dependency-review" };
@@ -313,6 +314,7 @@ test("security claims match executable CI steps and the public repository condit
   assert.match(pkg.scripts["audit:python"], /^pip-audit --disable-pip --no-deps --require-hashes /);
   assert.match(pkg.scripts["secret-scan"], /^gitleaks git /);
   assert.match(pkg.scripts["osv-scan"], /^osv-scanner scan source --config osv-scanner\.toml /);
+  assert.match(pkg.scripts["semgrep-scan"], / --config p\/default .* && node scripts\/check-semgrep\.mjs output\/semgrep\.json$/);
   const languages = jobs.codeql.strategy.matrix.include.map((entry) => entry.language);
   assert.deepEqual(languages.sort(), ["actions", "javascript-typescript", "python"]);
   const actions = jobs.codeql.steps.filter((step) => step.uses && !("if" in step));
