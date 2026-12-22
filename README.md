@@ -16,13 +16,15 @@ Fluctara — Web application README
 
 [![CI](https://github.com/anulum/fluctara.com/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara.com/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/badge/version-0.3.3-blue)](https://github.com/anulum/fluctara.com/releases)
-[![Docs](https://img.shields.io/badge/docs-guides-blue)](docs/workspaces.md)
+[![Docs](https://img.shields.io/badge/docs-guides-blue)][guides]
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara.com)](https://api.reuse.software/info/github.com/anulum/fluctara.com)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)](https://nextjs.org/)
 [![Node 26+](https://img.shields.io/badge/node-26%2B-green?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-anulum-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/anulum)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-anulum-ffdd00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/anulum)
+
+[guides]: docs/workspaces.md
 
 **The web application of Fluctara**: listening sessions, closed-loop biofeedback, device connections, a sound
 Studio and account privacy, in English and Slovak. It is the front end of the
