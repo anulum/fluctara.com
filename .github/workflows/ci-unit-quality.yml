@@ -95,7 +95,7 @@ jobs:
         run: |
           git -C backend rev-parse HEAD
           python -m venv backend/.venv
-          backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements-ci-py3.14.txt
+          backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements/ci/requirements-ci-py3.14.txt
           backend/.venv/bin/python -m pip install -e backend --no-deps
 
       - name: Check frontend Python against the pinned backend contracts
@@ -125,7 +125,7 @@ jobs:
         run: |
           python -m venv backend/.venv-ssgf-python-only
           backend/.venv-ssgf-python-only/bin/python -m pip install --require-hashes \
-            -r backend/requirements-ci-py3.14.txt
+            -r backend/requirements/ci/requirements-ci-py3.14.txt
           backend/.venv-ssgf-python-only/bin/python -m pip install -e backend --no-deps
           backend/.venv-ssgf-python-only/bin/python - <<'PY'
           from importlib.util import find_spec

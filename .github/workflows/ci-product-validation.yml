@@ -117,7 +117,7 @@ jobs:
           (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         run: |
           python -m venv backend/.venv
-          backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements-ci-py3.14.txt
+          backend/.venv/bin/python -m pip install --require-hashes -r backend/requirements/ci/requirements-ci-py3.14.txt
           backend/.venv/bin/python -m pip install -e backend --no-deps
       - name: Browser and visual regression on fork or Dependabot pull requests
         if: github.event_name == 'pull_request' &&
@@ -165,7 +165,8 @@ jobs:
         run: |
           git -C neuron-backend rev-parse HEAD
           python -m venv neuron-backend/.venv
-          neuron-backend/.venv/bin/python -m pip install --require-hashes -r neuron-backend/requirements-ci-py3.14.txt
+          neuron-backend/.venv/bin/python -m pip install --require-hashes \
+            -r neuron-backend/requirements/ci/requirements-ci-py3.14.txt
           neuron-backend/.venv/bin/python -m pip install -e neuron-backend --no-deps
       - name: Qualify real desktop and mobile model workspace
         if: matrix.shard == 'sessions'
@@ -184,7 +185,7 @@ jobs:
         run: |
           python -m venv neuron-backend/.venv-ssgf-python-only
           neuron-backend/.venv-ssgf-python-only/bin/python -m pip install --require-hashes \
-            -r neuron-backend/requirements-ci-py3.14.txt
+            -r neuron-backend/requirements/ci/requirements-ci-py3.14.txt
           neuron-backend/.venv-ssgf-python-only/bin/python -m pip install -e neuron-backend --no-deps
           neuron-backend/.venv-ssgf-python-only/bin/python - <<'PY'
           from importlib.util import find_spec
