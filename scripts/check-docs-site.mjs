@@ -51,7 +51,24 @@ function allowedFile(path) {
   if (path.startsWith("assets/")) return [".css", ".js", ".svg"].includes(type);
   if (path.startsWith("documents/")) return type === ".html";
   if (path.startsWith("media/")) return mediaTypes.has(type) || path === "media/LICENSE";
-  return [".nojekyll", "index.html", "hierarchy.html", "modules.html"].includes(path);
+  return [".nojekyll", "index.html", "hierarchy.html", "modules.html", "llms.txt"].includes(path);
+}
+
+/** Return the llms.txt index of the built guides: a title, a summary, then one link per guide. */
+async function guideIndex(directory) {
+  const entries = [];
+  for (const file of config.projectDocuments) {
+    const page = "documents/" + relative("docs", file).split(sep).join("_").replace(/\.md$/, ".html");
+    const dom = new JSDOM(await readFile(join(directory, page), "utf8"));
+    const guide = dom.window.document.querySelector(".tsd-typography");
+    const heading = guide?.querySelector("h1")?.textContent.trim();
+    const opening = guide?.querySelector("p")?.textContent.replace(/\s+/g, " ").trim();
+    dom.window.close();
+    if (!heading || !opening) throw new Error("Start the guide with a heading and a paragraph: " + file);
+    entries.push("- [" + heading + "](" + page + "): " + opening.split(/(?<=[.!?])\s+(?=[A-Z0-9])/)[0]);
+  }
+  return "# " + config.name + "\n\n> The guides of the Fluctara web app: its workspaces and their limits, " +
+    "and how the app is developed and checked.\n\n## Guides\n\n" + entries.join("\n") + "\n";
 }
 
 async function verifyRenderedSite(directory) {
@@ -99,6 +116,13 @@ async function verifyRenderedSite(directory) {
   console.log("Checked " + checked + " navigation links across " + pages.size + " rendered pages.");
 }
 
+/** Require the llms.txt of the site to index the guides as they are built. */
+async function verifyIndex(directory) {
+  if (await readFile(join(directory, "llms.txt"), "utf8") !== await guideIndex(directory)) {
+    throw new Error("Build the documentation again: llms.txt does not match the guides");
+  }
+}
+
 async function prepareNavigation(directory) {
   const path = join(directory, "modules.html");
   const dom = new JSDOM(await readFile(path, "utf8"));
@@ -143,11 +167,14 @@ if (values.prose) {
   if (result.error) throw result.error;
   process.exitCode = result.status ?? 1;
 } else if (values.prepare) {
-  await prepareNavigation(resolve(root, values.site));
+  const site = resolve(root, values.site);
+  await prepareNavigation(site);
+  await writeFile(join(site, "llms.txt"), await guideIndex(site), "utf8");
 } else if (values.inputs) {
   console.log("Read " + inputs.length + " public documentation inputs.");
 } else {
   const site = resolve(root, values.site);
   await verifyRenderedSite(site);
+  await verifyIndex(site);
   await checkLinks(site, values.external);
 }

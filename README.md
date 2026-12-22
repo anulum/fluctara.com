@@ -129,7 +129,8 @@ pnpm build
 
 `pnpm preflight` runs the CI gates locally; `config/ci-command-parity.json` keeps the two in step. The [development notes](docs/development.md) explain the coverage
 suites and their floors, the native ambient fixtures, the robots policy test, the Chromium renderer used for
-browser tests and the documentation contract.
+browser tests and the documentation contract. [Research software principles](docs/fair4rs.md) records how
+the repository meets the FAIR principles and where it does not yet.
 
 ## Deployment
 
