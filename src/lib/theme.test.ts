@@ -6,13 +6,12 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the colour-theme store
 import { renderHook, act } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { THEME_KEY, currentTheme, setTheme, toggleTheme, useTheme } from "./theme";
 
 afterEach(() => {
   document.documentElement.removeAttribute("data-theme");
   localStorage.clear();
-  vi.restoreAllMocks();
 });
 
 describe("theme store", () => {
@@ -33,12 +32,16 @@ describe("theme store", () => {
     expect(localStorage.getItem(THEME_KEY)).toBe("dark");
   });
 
-  it("still applies the theme when storage is blocked (private mode)", () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("blocked");
-    });
-    expect(() => setTheme("light")).not.toThrow();
+  it("still applies the theme when the browser refuses to store it", () => {
+    // Fill the storage to its last character, so the browser itself refuses the next entry.
+    let size = 1 << 22;
+    for (let key = 0; size >= 1; key += 1) {
+      try { localStorage.setItem(`filler-${key}`, "x".repeat(size)); } catch { size = Math.floor(size / 2); }
+    }
+    expect(() => localStorage.setItem(THEME_KEY, "light")).toThrow(/quota/i);
+    expect(setTheme("light")).toBe("light");
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(localStorage.getItem(THEME_KEY)).toBeNull();
   });
 
   it("useTheme tracks store changes", () => {
