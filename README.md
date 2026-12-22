@@ -15,11 +15,12 @@ Fluctara — Web application README
 </p>
 
 [![CI](https://github.com/anulum/fluctara.com/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara.com/actions/workflows/ci.yml)
-[![Coverage](https://codecov.io/gh/anulum/fluctara.com/branch/main/graph/badge.svg)](https://codecov.io/gh/anulum/fluctara.com)
+[![Coverage](https://codecov.io/gh/anulum/fluctara.com/branch/main/graph/badge.svg?precision=2)](https://codecov.io/gh/anulum/fluctara.com)
 [![Version](https://img.shields.io/badge/version-0.3.3-blue)](https://github.com/anulum/fluctara.com/releases)
 [![Docs](https://img.shields.io/badge/docs-guides-blue)][guides]
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara.com)](https://api.reuse.software/info/github.com/anulum/fluctara.com)
+[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/anulum/fluctara.com/badge)](https://scorecard.dev/viewer/?uri=github.com/anulum/fluctara.com)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24985464.svg)](https://doi.org/10.5281/zenodo.24985464)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)](https://nextjs.org/)
 [![Node 26+](https://img.shields.io/badge/node-26%2B-green?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
