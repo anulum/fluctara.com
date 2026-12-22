@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the session screen (protocol picker, compiled cockpit and cross-page persistence)
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -894,6 +895,7 @@ describe("SessionPage", () => {
     expect(navState.replace).not.toHaveBeenCalled();
     expect(document.querySelector("[data-audio-workspace]")).toBeNull();
     expect(screen.queryByText(/Warm-up ·/)).not.toBeInTheDocument();
+    await settlePage();
   });
 
   it("keeps compiled playback across route navigation and closes the receipt on off-page Stop and off-page natural end", async () => {
@@ -990,6 +992,7 @@ describe("SessionPage", () => {
     navState.pathname = "/session";
     render(<SessionPage />);
     expect(screen.getByText("Playback complete locally; receipt updated.")).toBeInTheDocument();
+    await settlePage();
   });
 
   it("keeps independent protocol playback and phase progress across navigation", async () => {
@@ -1027,6 +1030,7 @@ describe("SessionPage", () => {
     bar.rerender(<PersistentAudioShell />);
     render(<SessionPage />);
     expect(screen.getByText(/Flow · 2:40 \/ 5:00/)).toBeInTheDocument();
+    await settlePage();
   });
 
   it("keeps the cockpit honest when compilation itself fails", async () => {

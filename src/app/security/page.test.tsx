@@ -71,7 +71,10 @@ async function beginTotpEnrollSync(password = "correct horse") {
   fireEvent.change(screen.getByLabelText("Confirm your password"), {
     target: { value: password },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  // The enrolment may answer at once, so its update belongs to this click.
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  });
 }
 
 describe("SecurityPage", () => {

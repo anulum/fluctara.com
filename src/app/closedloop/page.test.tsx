@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the closed-loop biofeedback screen
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { endEveryAudioSession } from "@/lib/audio-session-bus";
@@ -227,18 +228,20 @@ async function startSession(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("ClosedLoopPage", () => {
-  it("redirects to /login when there is no user", () => {
+  it("redirects to /login when there is no user", async () => {
     authState.user = null;
     render(<ClosedLoopPage />);
     expect(router.replace).toHaveBeenCalledWith("/login");
+    await settlePage();
   });
 
-  it("waits for hydration before redirecting", () => {
+  it("waits for hydration before redirecting", async () => {
     authState.user = null;
     authState.hydrated = false;
     render(<ClosedLoopPage />);
     expect(router.replace).not.toHaveBeenCalled();
     expect(screen.getByText("Loading…")).toBeInTheDocument();
+    await settlePage();
   });
 
   it("opens the cookie-authenticated socket with no token in the URL", async () => {
@@ -390,10 +393,11 @@ describe("ClosedLoopPage", () => {
     expect(screen.getByRole("button", { name: "Start session" })).toBeInTheDocument();
   });
 
-  it("adjusts the coherence control", () => {
+  it("adjusts the coherence control", async () => {
     render(<ClosedLoopPage />);
     fireEvent.change(screen.getByLabelText("Coherence"), { target: { value: "0.9" } });
     expect(screen.getByText("90%")).toBeInTheDocument();
+    await settlePage();
   });
 
   it("keeps running playback alive across route navigation and disposes on explicit stop or sign-out", async () => {
@@ -899,7 +903,7 @@ describe("ClosedLoopPage", () => {
     ).toBe("Latched off");
   });
 
-  it("mounts the globalised somatic tactile stem panel with per-session screening on /closedloop", () => {
+  it("mounts the globalised somatic tactile stem panel with per-session screening on /closedloop", async () => {
     const origMedia = navigator.mediaDevices;
     const origAC = globalThis.AudioContext;
     class FakeAudioContext {
@@ -921,6 +925,7 @@ describe("ClosedLoopPage", () => {
       expect(screen.getByRole("heading", { name: /Body-worn tactile stem/i })).toBeVisible();
       expect(screen.getAllByRole("checkbox")).toHaveLength(4);
       expect(screen.getByRole("button", { name: "Start tactile stem" })).toBeDisabled();
+      await settlePage();
     } finally {
       Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: origMedia });
       vi.stubGlobal("AudioContext", origAC);
@@ -1293,7 +1298,7 @@ describe("ClosedLoopPage", () => {
     expect(await screen.findByRole("button", { name: "Start session" })).toBeInTheDocument();
   });
 
-  it("defaults to the local worklet engine when cross-origin isolated and states the Tier-1 boundary", () => {
+  it("defaults to the local worklet engine when cross-origin isolated and states the Tier-1 boundary", async () => {
     class IsolatedAudioContext {}
     class IsolatedAudioWorkletNode {}
     vi.stubGlobal("crossOriginIsolated", true);
@@ -1305,15 +1310,17 @@ describe("ClosedLoopPage", () => {
     );
     expect(screen.getByRole("button", { name: "0.1 Hz RSA" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(/40 ms/, { selector: "p.mt-1\\.5" })).toBeInTheDocument();
+    await settlePage();
   });
 
-  it("names why it falls back to the server macro when the page is not cross-origin isolated", () => {
+  it("names why it falls back to the server macro when the page is not cross-origin isolated", async () => {
     vi.stubGlobal("crossOriginIsolated", false);
     render(<ClosedLoopPage />);
     expect(screen.getByRole("status")).toHaveTextContent(
       "Server macro fallback: cross-origin isolation (COOP/COEP) is not active in this browser context.",
     );
     expect(screen.getByRole("button", { name: "Server macro" })).toHaveAttribute("aria-pressed", "true");
+    await settlePage();
   });
 
   it("lists concrete output sinks, pins the chosen one for the worklet, and re-lists on devicechange", async () => {

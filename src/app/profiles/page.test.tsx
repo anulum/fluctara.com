@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the Sound Presets screen and legacy route implementation
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Preset } from "@/lib/api";
@@ -109,6 +110,7 @@ describe("SoundPresetsPage", () => {
   it("disables save until a name is entered", async () => {
     render(<SoundPresetsPage />);
     expect(screen.getByRole("button", { name: "Save sound preset" })).toBeDisabled();
+    await settlePage();
   });
 
   it("saves a new sound preset and refreshes the list", async () => {

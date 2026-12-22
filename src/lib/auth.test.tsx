@@ -502,11 +502,17 @@ describe("signing in with a passkey", () => {
     const { PasskeyAbortError } = await import("./webauthn");
     const useAuth = await loadUseAuth();
     const { result } = renderHook(() => useAuth());
-    const explicitPromise = result.current.login("a@b.c", "pw");
+    let explicitPromise!: ReturnType<typeof result.current.login>;
+    act(() => {
+      explicitPromise = result.current.login("a@b.c", "pw");
+    });
 
-    await expect(
-      result.current.signInWithPasskey(undefined, { mediation: "conditional" }),
-    ).rejects.toBeInstanceOf(PasskeyAbortError);
+    // The first session check may answer while the refusal is awaited.
+    await act(async () => {
+      await expect(
+        result.current.signInWithPasskey(undefined, { mediation: "conditional" }),
+      ).rejects.toBeInstanceOf(PasskeyAbortError);
+    });
     expect(apiMock.passkeyAuthenticationOptions).not.toHaveBeenCalled();
 
     await act(async () => {

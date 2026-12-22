@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — StudioProjectEditor
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { studioSchemas, studioTransport } from "./test-fixtures";
 import { StudioProjectEditor } from "./StudioProjectEditor";
@@ -43,7 +44,7 @@ it("preserves imported custom quality and binds export to the saved revision",as
   fireEvent.click(screen.getByRole("button",{name:"Export project"}));
   expect(props.onExport).toHaveBeenLastCalledWith(renamed);
 });
-it("allows undo of generator changes and keeps empty numeric values distinct from zero",()=>{
+it("allows undo of generator changes and keeps empty numeric values distinct from zero",async ()=>{
   vi.useFakeTimers();render(<StudioProjectEditor initial={initial} {...callbacks()}/>);
   fireEvent.change(screen.getByLabelText("Generator"),{target:{value:"binaural"}});
   expect(screen.getByLabelText("Generator")).toHaveValue("binaural");
@@ -52,6 +53,7 @@ it("allows undo of generator changes and keeps empty numeric values distinct fro
   fireEvent.change(screen.getByLabelText("Duration (s)"),{target:{value:""}});
   expect(screen.getByLabelText("Duration (s)")).toHaveValue(null);
   expect(screen.getByRole("button",{name:"Export project"})).toBeDisabled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 });
 
 it("retains imported chaos coordinates while renaming and exporting the next saved revision", async () => {
@@ -217,6 +219,7 @@ it("shows the normalised coordinates once the field loses focus",async()=>{
   expect(input).toHaveValue("1,2,3");
   fireEvent.blur(input);
   expect(input).toHaveValue("1, 2, 3");
+  await settlePage();
 });
 
 it("reports a conflicting save and keeps the draft until the user reloads or keeps it",async()=>{

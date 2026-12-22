@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the client provider boundary
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const pathnameState = vi.hoisted(() => ({ current: "/session" as string | null }));
@@ -49,6 +49,8 @@ import { Providers } from "./Providers";
 
 describe("Providers", () => {
   afterEach(() => {
+    // Unmount first, so the reset below does not change a mounted view.
+    cleanup();
     vi.restoreAllMocks();
     apiMock.getPreferenceProfile.mockReset();
     apiMock.updateAccountPreferences.mockReset();
@@ -506,7 +508,7 @@ describe("Providers", () => {
         ),
       ).not.toThrow();
       expect(screen.getByTestId("blocked-storage-child")).toHaveTextContent("ok");
-      expect(() => setInterfaceLanguage("sk")).not.toThrow();
+      expect(() => act(() => setInterfaceLanguage("sk"))).not.toThrow();
       expect(document.documentElement.lang).toBe("sk");
     } finally {
       getSpy.mockRestore();

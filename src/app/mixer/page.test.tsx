@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the multi-carrier mixer screen
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -71,11 +72,12 @@ describe("MixerPage", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
-  it("seeds a binaural and an isochronic carrier", () => {
+  it("seeds a binaural and an isochronic carrier", async () => {
     render(<MixerPage />);
     expect(carrierCount()).toBe(2);
     // The isochronic row labels its beat input as a pulse.
     expect(screen.getByText("Pulse (Hz)")).toBeInTheDocument();
+    await settlePage();
   });
 
   it("adds and removes carriers but never drops below one", async () => {

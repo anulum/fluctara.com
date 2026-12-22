@@ -8,6 +8,7 @@
 import { webcrypto } from "node:crypto";
 import { File as NodeFile } from "node:buffer";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authenticatedFetch } from "@/lib/api";
 import { studioSchemas, studioTransport } from "./test-fixtures";
@@ -137,6 +138,7 @@ it("retains the generator draft when replacing it with a timeline is declined", 
   expect(screen.queryByLabelText("Timeline title")).not.toBeInTheDocument();
   expect(authenticatedFetch).toHaveBeenCalledTimes(1);
   confirm.mockRestore();
+  await settlePage();
 });
 
 it("creates a new intentional import after an identical import succeeds", async () => {
@@ -345,6 +347,7 @@ it("retains a dirty draft when New project or import replacement is declined", a
   fireEvent.change(screen.getByLabelText("Project title"), { target: { value: "Keep my draft" } });
   fireEvent.click(screen.getByRole("button", { name: "New project" }));
   expect(screen.getByLabelText("Project title")).toHaveValue("Keep my draft");
+  await settlePage();
   const file = await projectFile("Replacement");
   const read = vi.spyOn(file, "text");
   upload(file);

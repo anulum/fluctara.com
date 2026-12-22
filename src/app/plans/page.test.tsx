@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the session plans screen
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanPosition } from "@/lib/session-timeline";
@@ -161,12 +162,13 @@ describe("PlansPage", () => {
     expect(screen.getByText("Loading…")).toBeInTheDocument();
   });
 
-  it("lists every built-in plan and shows the selected description", () => {
+  it("lists every built-in plan and shows the selected description", async () => {
     render(<PlansPage />);
     const select = screen.getByLabelText("Plan") as HTMLSelectElement;
     expect(select.options.length).toBe(4);
     expect(screen.getByText("Warmup → 10 Hz alpha peak → taper")).toBeInTheDocument();
     expect(screen.getByText("Calibration passport status")).toBeInTheDocument();
+    await settlePage();
   });
 
   it("offers alpha tuning only with a measured alpha frequency and plays the tuned plan", async () => {
@@ -196,10 +198,8 @@ describe("PlansPage", () => {
     await user.click(await screen.findByRole("checkbox", { name: /alpha frequency/ }));
     await user.click(screen.getByRole("button", { name: "Start session" }));
     const revision = planSessionState().calibrationRevision;
-    await act(async () => {
-      announceWithdrawal("PUR-PERSONALISE");
-      await waitFor(() => expect(planSessionState().calibrationRevision).toBeGreaterThan(revision));
-    });
+    act(() => announceWithdrawal("PUR-PERSONALISE"));
+    await waitFor(() => expect(planSessionState().calibrationRevision).toBeGreaterThan(revision));
     expect(playerMock.dispose).toHaveBeenCalledOnce();
     expect(await screen.findByRole("checkbox", { name: /alpha frequency/ })).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Start session" }));
@@ -312,6 +312,7 @@ describe("PlansPage", () => {
     fireEvent.change(slider, { target: { value: "60000" } });
     expect(playerMock.seek).toHaveBeenCalledWith(60_000);
     expect(Number(slider.step)).toBeCloseTo(1000 / 48_000);
+    await settlePage();
   });
 
   it("applies identity-preserving channel balance", async () => {
@@ -373,6 +374,7 @@ describe("PlansPage", () => {
     render(<PlansPage />);
     expect(screen.getByLabelText("Optional background")).toHaveValue("procedural-gentle-stream@1.0.0");
     expect(playerMock.setAmbient).not.toHaveBeenCalled();
+    await settlePage();
   });
 
   it("stops the session and resets the choices when another account signs in", async () => {
@@ -385,6 +387,7 @@ describe("PlansPage", () => {
     expect(playerMock.dispose).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: "Start session" })).toBeInTheDocument();
     expect(screen.getByText("80%")).toBeInTheDocument();
+    await settlePage();
   });
 
   it("shows and clears the mono-destination warning across session lifecycle", async () => {

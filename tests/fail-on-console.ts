@@ -8,20 +8,16 @@
 import { format } from "node:util";
 import { afterEach } from "vitest";
 
-// React reports a duplicate key, a NaN value or an invalid attribute only on the console, so
-// the test that caused it would still pass. A test that expects a message mocks console.error
-// or console.warn itself; the mock then receives it instead of this guard.
+// React reports a duplicate key, a NaN value, an invalid attribute or an update outside act()
+// only on the console, so the test that caused it would still pass. A test that expects a
+// message mocks console.error or console.warn itself; the mock then receives it instead.
 const reported: string[] = [];
-
-// Whether an update lands outside act() depends on machine load, so this message is printed
-// but does not fail a test yet. It becomes a failure once the tests that cause it are fixed.
-const OUTSIDE_ACT = /not wrapped in act\(|not configured to support act\(/;
 
 for (const level of ["error", "warn"] as const) {
   const print = console[level].bind(console);
   console[level] = (...message: unknown[]) => {
     const text = format(...message);
-    if (!OUTSIDE_ACT.test(text)) reported.push(`console.${level}: ${text}`);
+    reported.push(`console.${level}: ${text}`);
     print(...message);
   };
 }

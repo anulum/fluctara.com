@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Explicit audition and provenance presentation
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { defaultParams, GENERATORS, QUALITY_PRESETS } from "@/lib/generators";
 import { inspectStudioAudio, loadGeneratorConstraints, prepareStudioRequest } from "@/lib/studio-request";
@@ -79,6 +80,7 @@ it("mounts the somatic tactile stem screening controls on Studio renders when su
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     fireEvent.play(audioEl);
     fireEvent.ended(audioEl);
+    await settlePage();
   } finally {
     Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: origMedia });
     vi.stubGlobal("AudioContext", origAC);

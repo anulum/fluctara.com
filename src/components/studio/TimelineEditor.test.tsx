@@ -64,7 +64,7 @@ it("edits frame lanes with keyboard controls, mute/solo and exact ramp trimming"
   expect(studioProjects.save).toHaveBeenCalled();
 });
 
-it("edits every supported carrier and automation parameter without starting sound", () => {
+it("edits every supported carrier and automation parameter without starting sound", async () => {
   render(<TimelineEditor initial={initial} {...callbacks()}/>);
   fireEvent.change(screen.getByLabelText("Timeline sample rate"), { target: { value: "48000" } });
   fireEvent.change(screen.getByLabelText("Master volume"), { target: { value: "0.5" } });
@@ -86,18 +86,20 @@ it("edits every supported carrier and automation parameter without starting soun
   fireEvent.change(screen.getByLabelText("Noise color"), { target: { value: "brown" } });
   expect(screen.getByText(/noise has no oscillator phase/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Stop timeline" })).toBeDisabled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 });
 
-it("refuses an invalid carrier with authored text while retaining the editable draft", () => {
+it("refuses an invalid carrier with authored text while retaining the editable draft", async () => {
   render(<TimelineEditor initial={initial} {...callbacks()}/>);
   fireEvent.change(screen.getByLabelText("carrier hz"), { target: { value: "-1" } });
   expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("The timeline could not be validated. Check its scene parameters.");
   expect(screen.getByRole("button", { name: "Save timeline" })).toBeDisabled();
   expect(screen.getByLabelText("carrier hz")).toHaveValue(-1);
   expect(studioProjects.save).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 });
 
-it("pins annotations globally and rejects unreachable edits while keeping the saved revision", () => {
+it("pins annotations globally and rejects unreachable edits while keeping the saved revision", async () => {
   render(<TimelineEditor initial={initial} {...callbacks()}/>);
   fireEvent.change(screen.getByLabelText("Inspect frame"), { target: { value: "22050" } });
   fireEvent.change(screen.getByLabelText("Annotation text"), { target: { value: "Break" } });
@@ -121,6 +123,7 @@ it("pins annotations globally and rejects unreachable edits while keeping the sa
     expect(screen.getByRole("button", { name: "Add annotation at inspected frame" })).toBeDisabled();
     expect(screen.queryByText(/Scene Binaural · local frame/)).not.toBeInTheDocument();
   }
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 });
 
 it("rejects negative trim without losing the editor, and reports conflicts with retained drafts", async () => {
@@ -138,7 +141,7 @@ it("rejects negative trim without losing the editor, and reports conflicts with 
   expect(props.onReload).toHaveBeenCalledWith(initial);
 });
 
-it("binds library actions to the exact saved revision and locks draft controls during operations", () => {
+it("binds library actions to the exact saved revision and locks draft controls during operations", async () => {
   const props = callbacks(); const view = render(<TimelineEditor initial={initial} {...props}/>);
   for (const [label, callback] of [["Export project", props.onExport], ["Duplicate project", props.onDuplicate], ["Delete project", props.onDelete]] as const) {
     fireEvent.click(screen.getByRole("button", { name: label })); expect(callback).toHaveBeenCalledWith(initial);
@@ -146,13 +149,15 @@ it("binds library actions to the exact saved revision and locks draft controls d
   view.rerender(<TimelineEditor initial={initial} {...props} busy/>);
   for (const control of within(screen.getByRole("group", { name: "Selected scene" })).getAllByRole("spinbutton")) expect(control).toBeDisabled();
   expect(screen.getByRole("button", { name: "Undo timeline edit" })).toBeDisabled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 });
 
-it("enforces the actual maximum scene, automation and annotation budgets in the editor", () => {
+it("enforces the actual maximum scene, automation and annotation budgets in the editor", async () => {
   const content = parseStudioTimeline({ ...fixture,
     scenes: Array.from({ length: 64 }, (_, index) => ({ ...fixture.scenes[0], id: `scene-${index}`, volume: index === 0 ? Array.from({ length: 128 }, (_, frame) => ({ frame, value: 1, rule: "step" })) : fixture.scenes[0].volume })),
     markers: Array.from({ length: 128 }, (_, index) => ({ id: `note-${index}`, frame: 0, label: "Boundary" })),
   });
   render(<TimelineEditor initial={{ ...initial, content }} {...callbacks()}/>);
   for (const name of ["Add scene", "Duplicate scene", "Add volume point", "Add annotation at inspected frame"]) expect(screen.getByRole("button", { name })).toBeDisabled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 });

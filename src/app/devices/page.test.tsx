@@ -443,9 +443,14 @@ describe("DevicesPage", () => {
     try {
       apiMock.deviceStatus.mockResolvedValue({ connections: { abc: CONN } });
       render(<DevicesPage />);
-      await vi.waitFor(() => expect(apiMock.deviceStatus).toHaveBeenCalled());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(apiMock.deviceStatus).toHaveBeenCalled();
       const before = apiMock.deviceStatus.mock.calls.length;
-      await vi.advanceTimersByTimeAsync(1600);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
       expect(apiMock.deviceStatus.mock.calls.length).toBeGreaterThan(before);
     } finally {
       vi.useRealTimers();
@@ -475,15 +480,23 @@ describe("DevicesPage", () => {
         .mockResolvedValue({ connections: {} });
 
       render(<DevicesPage />);
-      await vi.waitFor(() => expect(screen.getByText(/42 samples/)).toBeInTheDocument());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText(/42 samples/)).toBeInTheDocument();
 
       // Trigger the periodic poll, leaving its deviceStatus request in flight.
-      await vi.advanceTimersByTimeAsync(1600);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1600);
+      });
       expect(apiMock.deviceStatus).toHaveBeenCalledTimes(2);
 
       // Disconnect completes and refreshes to empty connections before the old poll resolves.
-      fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
-      await vi.waitFor(() => expect(screen.getByText("No devices connected.")).toBeInTheDocument());
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText("No devices connected.")).toBeInTheDocument();
 
       // Stale poll resolves with the old connection and must be ignored.
       await act(async () => {

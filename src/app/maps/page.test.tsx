@@ -7,6 +7,7 @@
 // Fluctara — Evidence map page auth and revision tests
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -110,6 +111,7 @@ describe("MapsPage", () => {
     apiMock.evidenceGraphsForInspection.mockResolvedValue([]);
     view.rerender(<MapsPage />);
     expect(screen.queryByLabelText("Evidence relation inspector")).not.toBeInTheDocument();
+    await settlePage();
   });
 
   it("handles failed recent listing and refuses empty graph IDs", async () => {

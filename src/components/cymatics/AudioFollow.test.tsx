@@ -272,11 +272,14 @@ it("binds shared-session follow and PCM consent strictly to playback identity an
     });
     expect(screen.queryByRole("checkbox", { name: /Follow active session audio/ })).toBeNull();
 
-    const regB = registerLiveSharedAudioSource({
-      slotId: "closedloop-live",
-      title: "Closed-loop · SWS PLAS",
-      analyser: stubAnalyser(),
-      readClock: () => null,
+    let regB!: ReturnType<typeof registerLiveSharedAudioSource>;
+    act(() => {
+      regB = registerLiveSharedAudioSource({
+        slotId: "closedloop-live",
+        title: "Closed-loop · SWS PLAS",
+        analyser: stubAnalyser(),
+        readClock: () => null,
+      });
     });
     try {
       const followBoxB = await screen.findByRole("checkbox", {
@@ -293,11 +296,14 @@ it("binds shared-session follow and PCM consent strictly to playback identity an
       expect(followBoxB).toBeChecked();
       expect(checkbox()).toBeChecked();
 
-      const regC = registerLiveSharedAudioSource({
-        slotId: "closedloop-live",
-        title: "Closed-loop · Theta-Gamma PAC",
-        analyser: stubAnalyser(),
-        readClock: () => null,
+      let regC!: ReturnType<typeof registerLiveSharedAudioSource>;
+      act(() => {
+        regC = registerLiveSharedAudioSource({
+          slotId: "closedloop-live",
+          title: "Closed-loop · Theta-Gamma PAC",
+          analyser: stubAnalyser(),
+          readClock: () => null,
+        });
       });
       try {
         const followBoxC = await screen.findByRole("checkbox", {

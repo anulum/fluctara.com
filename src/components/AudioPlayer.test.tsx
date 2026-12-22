@@ -370,7 +370,7 @@ describe("AudioPlayer lock-screen session", () => {
   }
 
   afterEach(() => {
-    clearSharedAudioSlot("session-compiled");
+    act(() => clearSharedAudioSlot("session-compiled"));
     Reflect.deleteProperty(navigator, "mediaSession");
     vi.unstubAllGlobals();
   });

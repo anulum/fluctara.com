@@ -426,7 +426,7 @@ describe("useSessionCatalogue — requesting a stream", () => {
       () => new Promise((r) => { resolveProtocols = r; }),
     );
     const stale1 = renderHook(() => useSessionCatalogue(inputs({ accountId: "acct-stale" })));
-    resetSessionCatalogue();
+    act(() => resetSessionCatalogue());
     resolveProtocols({ protocols: [FOCUS], total: 1 });
     await Promise.resolve();
     stale1.unmount();
@@ -436,7 +436,7 @@ describe("useSessionCatalogue — requesting a stream", () => {
       () => new Promise((_r, rej) => { rejectProtocols = rej; }),
     );
     const stale2 = renderHook(() => useSessionCatalogue(inputs({ accountId: "acct-stale-2" })));
-    resetSessionCatalogue();
+    act(() => resetSessionCatalogue());
     rejectProtocols(new Error("late err"));
     await Promise.resolve();
     expect(sessionCatalogueState().error).toBeNull();

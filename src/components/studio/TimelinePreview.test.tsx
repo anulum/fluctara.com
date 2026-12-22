@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Studio transport cancellation and immutable revision qualification
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { settlePage } from "../../../tests/settle-page";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import fixture from "../../../tests/fixtures/studio-timeline.json";
 import { parseStudioTimeline } from "@/lib/studio-timeline";
@@ -229,6 +230,7 @@ it("reaps an in-flight player's late start failure after account unmount", async
   fireEvent.click(screen.getByRole("button", { name: /Play saved timeline/ })); await act(async () => {}); view.unmount();
   await act(async () => { refuse(new Error("late old account error")); }); expect(players[0].dispose).toHaveBeenCalledOnce();
   render(<TimelinePreview owner="account-one" revision={null} selectedFrame={0}/>); expect(screen.queryByRole("alert")).toBeNull();
+  await settlePage();
 });
 
 it.each(["resolve", "reject"])("ignores a cancelled transport's late %s after Stop", async outcome => {
@@ -300,7 +302,7 @@ it("lets the lock screen drive the saved timeline's transport and waits while a 
     expect(players[0].resume).toHaveBeenCalledOnce();
     await act(async () => fire("seekto", { seekTime: 1.5 }));
     expect(players[0].seek).toHaveBeenCalledWith(1500);
-    act(() => fire("stop"));
+    await act(async () => fire("stop"));
     expect(screen.getByRole("status", { name: "Timeline transport" })).toHaveTextContent("No timeline playing");
     expect(players[0].dispose).toHaveBeenCalledOnce();
     expect(session.metadata).toBeNull();

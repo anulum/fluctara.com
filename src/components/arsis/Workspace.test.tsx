@@ -11,6 +11,7 @@ import { actualJson, runtimeFetch, selectAccount, startRuntime, stopRuntime, wai
 import { ArsisClient } from "@/lib/arsis/client";
 import { object } from "@/lib/arsis/admission";
 import { arsisMessages } from "@/lib/arsis/messages";
+import { settlePage } from "../../../tests/settle-page";
 import { Workspace } from "./Workspace";
 
 const m = arsisMessages("en"); const signal = () => new AbortController().signal;
@@ -30,12 +31,20 @@ async function open() {
   await waitFor(() => expect(button(m.save)).toBeEnabled());
 }
 
+/** A selected protocol shows the tone player, which reads the listening allowance by itself. */
+async function reportReady() {
+  await screen.findByRole("region", { name: m.report });
+  await act(waitForRuntimeRequests);
+  await waitFor(() => expect(screen.queryByText("Checking listening allowance…")).toBeNull());
+  await settlePage();
+}
+
 async function choose() {
   fireEvent.click(button(m.choose));
   const region = screen.getByRole("region", { name: m.suggestions });
   await waitFor(() => expect(within(region).getAllByRole("button", { name: m.select })[0]).toBeEnabled());
   fireEvent.click(within(region).getAllByRole("button", { name: m.select })[0]);
-  await screen.findByRole("region", { name: m.report });
+  await reportReady();
 }
 
 it("saves ordered preferences, restores them and records explicit source-labelled personal feedback", async () => {
@@ -46,10 +55,11 @@ it("saves ordered preferences, restores them and records explicit source-labelle
   edit(m.morning_goal, "focus");
   fireEvent.click(screen.getByText(m.scalars)); edit(m.key, "personal_setting"); edit(m.value, "0");
   fireEvent.click(button(m.add)); fireEvent.click(button(m.save)); await act(waitForRuntimeRequests); await screen.findByText(m.saved);
+  // The workspace rereads its history after a write; it finishes before the test asks the server.
+  await waitFor(() => expect(button(m.refresh)).toBeEnabled());
   const saved = await api.load(signal());
   expect(saved.preferred_goals).toEqual(["relaxation", "focus"]);
   expect(saved.circadian_preferences.morning_goal).toBe("focus"); expect(saved.sensitivity_profile.personal_setting).toBe(0);
-  await waitFor(() => expect(button(m.refresh)).toBeEnabled());
   fireEvent.click(button(m.refresh)); await waitFor(() => expect(button(m.save)).toBeEnabled());
   expect(screen.getByRole("checkbox", { name: m.focus })).toBeChecked();
   const before = await api.statistics(signal());
@@ -58,6 +68,7 @@ it("saves ordered preferences, restores them and records explicit source-labelle
   await waitFor(() => expect(within(report).getByRole("button", { name: m.rate })).toBeEnabled());
   fireEvent.change(within(report).getByLabelText(m.rating), { target: { value: "0" } });
   fireEvent.click(within(report).getByRole("button", { name: m.rate })); await act(waitForRuntimeRequests); await screen.findByText(m.rated);
+  await waitFor(() => expect(within(report).getByRole("button", { name: m.rate })).toBeEnabled());
   const history = await api.statistics(signal()); expect(history.total_sessions).toBe(before.total_sessions + 1);
   expect(history.score_summaries.user_rating.mean).toBe(0);
   expect(history.score_summaries.session_evs.mean).toBeNull();
@@ -170,6 +181,7 @@ it("selects a catalogue entry explicitly without creating a recommendation or re
   fireEvent.click(screen.getByText(m.catalogue)); const details = screen.getByText(m.catalogue).closest("details")!;
   fireEvent.click(within(details).getAllByRole("button", { name: m.select })[0]);
   expect(screen.getByRole("region", { name: m.report })).toBeVisible();
+  await reportReady();
   expect((await api.statistics(signal())).total_sessions).toBe(before.total_sessions);
 });
 

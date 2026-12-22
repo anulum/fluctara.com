@@ -262,6 +262,15 @@ const USB = { deviceId: "usb-1", label: "USB DAC", concrete: true };
 const HDMI = { deviceId: "hdmi-2", label: "HDMI Monitor", concrete: true };
 const DEFAULT_ALIAS = { deviceId: "default", label: "System default", concrete: false };
 
+/** Register a page inside a React update, because a mounted hook renders the change. */
+function mountPage(): number {
+  let token!: number;
+  act(() => {
+    token = registerClosedLoopPageMount();
+  });
+  return token;
+}
+
 describe("closedloop-session-store server protocol and output routing", () => {
   beforeEach(() => {
     ScriptedSocket.instances = [];
@@ -292,7 +301,7 @@ describe("closedloop-session-store server protocol and output routing", () => {
   });
 
   async function startMacroRun(): Promise<ScriptedSocket> {
-    selectClosedLoopParadigm("server_macro");
+    act(() => selectClosedLoopParadigm("server_macro"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -496,7 +505,7 @@ describe("closedloop-session-store server protocol and output routing", () => {
       disconnect: bleDisconnect,
     });
     const { result } = renderHook(() => useClosedLoopStore());
-    const mount = registerClosedLoopPageMount();
+    const mount = mountPage();
     const socket = await startMacroRun();
     await act(async () => {
       await pairClosedLoopBleSensor(mount);
@@ -526,7 +535,7 @@ describe("closedloop-session-store server protocol and output routing", () => {
     expect(bleDisconnect).toHaveBeenCalledTimes(1);
 
     // Unplugging the sensor of a live run returns the connection to a tagged demonstration.
-    const mount2 = registerClosedLoopPageMount();
+    const mount2 = mountPage();
     const third = await startMacroRun();
     await act(async () => {
       await pairClosedLoopBleSensor(mount2);
@@ -570,7 +579,7 @@ describe("closedloop-session-store server protocol and output routing", () => {
 
   it("refuses to run when the tone cannot start, and drops a tone whose run was stopped meanwhile", async () => {
     const { result } = renderHook(() => useClosedLoopStore());
-    selectClosedLoopParadigm("server_macro");
+    act(() => selectClosedLoopParadigm("server_macro"));
 
     toneSpies.startImpl = () => Promise.reject(new Error("AudioContext blocked"));
     await act(async () => {
@@ -592,7 +601,10 @@ describe("closedloop-session-store server protocol and output routing", () => {
       new Promise<void>((resolve) => {
         release = resolve;
       });
-    const pending = startClosedLoopSession();
+    let pending!: Promise<void>;
+    act(() => {
+      pending = startClosedLoopSession();
+    });
     act(() => stopClosedLoopSession());
     release();
     await act(async () => {
@@ -608,7 +620,10 @@ describe("closedloop-session-store server protocol and output routing", () => {
       new Promise<void>((_resolve, rejectStart) => {
         reject = rejectStart;
       });
-    const failing = startClosedLoopSession();
+    let failing!: Promise<void>;
+    act(() => {
+      failing = startClosedLoopSession();
+    });
     act(() => stopClosedLoopSession());
     reject(new Error("late failure"));
     await act(async () => {
@@ -619,13 +634,16 @@ describe("closedloop-session-store server protocol and output routing", () => {
 
   it("disposes a worklet that finishes starting after Stop, and hides a failure of a dead run", async () => {
     const { result } = renderHook(() => useClosedLoopStore());
-    selectClosedLoopParadigm("theta_gamma_pac");
+    act(() => selectClosedLoopParadigm("theta_gamma_pac"));
 
     let open!: () => void;
     workletSpies.startGate = new Promise<void>((resolve) => {
       open = resolve;
     });
-    const pending = startClosedLoopSession();
+    let pending!: Promise<void>;
+    act(() => {
+      pending = startClosedLoopSession();
+    });
     act(() => stopClosedLoopSession());
     open();
     await act(async () => {
@@ -645,7 +663,10 @@ describe("closedloop-session-store server protocol and output routing", () => {
       open = resolve;
     });
     workletSpies.failure = new Error("late worklet failure");
-    const failing = startClosedLoopSession();
+    let failing!: Promise<void>;
+    act(() => {
+      failing = startClosedLoopSession();
+    });
     act(() => stopClosedLoopSession());
     open();
     await act(async () => {
@@ -665,7 +686,7 @@ describe("closedloop-session-store server protocol and output routing", () => {
       return { pluginId: "serial-ndjson", streamId: "serial.biosignal", label: "USB Serial", disconnect };
     };
     const { result } = renderHook(() => useClosedLoopStore());
-    const mount = registerClosedLoopPageMount();
+    const mount = mountPage();
     const socket = await startMacroRun();
     await act(async () => {
       await pairClosedLoopSerialSensor(mount);
@@ -696,7 +717,7 @@ describe("closedloop-session-store server protocol and output routing", () => {
 
   it("explains a WebSerial pairing that cannot happen, unless the page that asked is gone", async () => {
     const { result } = renderHook(() => useClosedLoopStore());
-    const mount = registerClosedLoopPageMount();
+    const mount = mountPage();
     const pair = async () => {
       await act(async () => {
         await pairClosedLoopSerialSensor(mount);
@@ -733,7 +754,7 @@ describe("closedloop-session-store server protocol and output routing", () => {
     expect(result.current.running).toBe(false);
     expect(activeAudioSession()).toBeNull();
 
-    selectClosedLoopParadigm("rsa_baroreflex");
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -782,8 +803,8 @@ describe("closedloop-session-store server protocol and output routing", () => {
       };
     };
     const { result } = renderHook(() => useClosedLoopStore());
-    const mount = registerClosedLoopPageMount();
-    selectClosedLoopParadigm("rsa_baroreflex");
+    const mount = mountPage();
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
       await pairClosedLoopBleSensor(mount);
@@ -851,7 +872,7 @@ describe("closedloop-session-store server protocol and output routing", () => {
   it("refuses to swap the server macro and the local worklet while a run is starting or running", async () => {
     const { result } = renderHook(() => useClosedLoopStore());
     // A macro run that has not opened its socket yet is already a wanted run.
-    selectClosedLoopParadigm("server_macro");
+    act(() => selectClosedLoopParadigm("server_macro"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -888,7 +909,7 @@ describe("closedloop-session-store server protocol and output routing", () => {
   it("returns a macro run to the demonstration only when neither transport still streams", async () => {
     sensorMocks.bleImpl = async () => ({ pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) });
     sensorMocks.serialImpl = async () => ({ pluginId: "serial-ndjson", streamId: "serial.biosignal", label: "USB Serial", disconnect: vi.fn().mockResolvedValue(undefined) });
-    const mount = registerClosedLoopPageMount();
+    const mount = mountPage();
     const socket = await startMacroRun();
     const pairBoth = async () => {
       await act(async () => {

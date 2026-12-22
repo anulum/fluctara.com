@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — WebHidHapticsPanel screening, browser fallback & safe-zero UI tests
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WebHidDeviceLike } from "@/lib/haptics/dualsense-driver";
 import { WebHidHapticsPanel } from "./WebHidHapticsPanel";
@@ -261,7 +261,9 @@ describe("WebHidHapticsPanel full-lifetime safety, session envelope & transport 
 
     // Window blur transmits neutral safe-zero immediately.
     const beforeBlur = reports.length;
-    window.dispatchEvent(new Event("blur"));
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
     await waitFor(() => {
       expect(reports.length).toBeGreaterThan(beforeBlur);
       expect(screen.getByRole("status").textContent).toMatch(/Window focus lost/i);

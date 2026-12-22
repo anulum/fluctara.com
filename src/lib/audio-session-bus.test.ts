@@ -279,6 +279,7 @@ describe("useActiveAudioSession", () => {
     expect(hook.result.current?.view.title).toBe("Deep focus");
     act(() => claimed?.release());
     expect(hook.result.current).toBeNull();
+    hook.unmount();
     function Probe() {
       return createElement("span", null, useActiveAudioSession() === null ? "none" : "some");
     }

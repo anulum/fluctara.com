@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { activeAudioSession, endEveryAudioSession } from "./audio-session-bus";
 import type { BrowserSensorSession, SignalFrameV1 } from "./sensor-bus";
 import { useActiveSharedAudioSource } from "./shared-audio-player";
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 
 const mockAnalyser = {
   fftSize: 2048,
@@ -210,6 +210,15 @@ function makeFrame(channels: ReadonlyArray<{ id: string; measure: string; unit: 
   };
 }
 
+/** Register a page inside a React update, because a mounted hook renders the change. */
+function mountPage(): number {
+  let token!: number;
+  act(() => {
+    token = registerClosedLoopPageMount();
+  });
+  return token;
+}
+
 describe("closedloop-session-store", () => {
   const createdSockets: string[] = [];
 
@@ -268,8 +277,8 @@ describe("closedloop-session-store", () => {
   });
 
   it("runs local WASM with zero /ws/closedloop sockets, exposes live analyser across route unmount, and closes on Stop or logout", async () => {
-    const mount = registerClosedLoopPageMount();
-    selectClosedLoopParadigm("rsa_baroreflex");
+    const mount = mountPage();
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
 
     const { result: sharedAudio } = renderHook(() => useActiveSharedAudioSource());
     const { result: storeView } = renderHook(() => useClosedLoopStore());
@@ -306,9 +315,9 @@ describe("closedloop-session-store", () => {
   });
 
   it("clears all four slots (0..3) on WebSerial unplug and protects shared slot 2 while BLE remains connected", async () => {
-    const mount = registerClosedLoopPageMount();
-    selectClosedLoopParadigm("rsa_baroreflex");
-    await startClosedLoopSession();
+    const mount = mountPage();
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
+    await act(() => startClosedLoopSession());
 
     let serialOnFrame: ((frame: SignalFrameV1) => void) | null = null;
     let bleOnFrame: ((frame: SignalFrameV1, parsed: { heartRateBpm: number; rrIntervalsMs: number[] }) => void) | null = null;
@@ -329,7 +338,7 @@ describe("closedloop-session-store", () => {
     };
 
     // Case 1: WebSerial alone occupies slots 0 (delta), 1 (theta), 2 (rr/ibi), 3 (respiration)
-    await pairClosedLoopSerialSensor(mount);
+    await act(() => pairClosedLoopSerialSensor(mount));
     serialOnFrame!(
       makeFrame([
         { id: "ch0", measure: "eeg.delta", unit: "uV" },
@@ -338,15 +347,15 @@ describe("closedloop-session-store", () => {
         { id: "ch3", measure: "respiration.belt", unit: "au" },
       ]),
     );
-    await unplugClosedLoopSerialSensor();
+    await act(() => unplugClosedLoopSerialSensor());
     expect(serialDisconnect).toHaveBeenCalledTimes(1);
     const unpluggedSolo = workletSpies.unplugSlot.mock.calls.map((c) => c[0]).sort((a, b) => a - b);
     expect(unpluggedSolo).toEqual([0, 1, 2, 3]);
 
     // Case 2: Concurrent BLE (slot 2) + WebSerial (slots 0, 1, 2, 3)
     workletSpies.unplugSlot.mockClear();
-    await pairClosedLoopBleSensor(mount);
-    await pairClosedLoopSerialSensor(mount);
+    await act(() => pairClosedLoopBleSensor(mount));
+    await act(() => pairClosedLoopSerialSensor(mount));
     bleOnFrame!(makeFrame([{ id: "hr", measure: "cardiac.ibi", unit: "ms" }]), {
       heartRateBpm: 62,
       rrIntervalsMs: [960],
@@ -361,7 +370,7 @@ describe("closedloop-session-store", () => {
     );
 
     // Unplugging Serial clears 0, 1, 3 ONLY — preserving slot 2 still owned by BLE!
-    await unplugClosedLoopSerialSensor();
+    await act(() => unplugClosedLoopSerialSensor());
     const unpluggedWithBle = workletSpies.unplugSlot.mock.calls
       .map((c) => c[0])
       .sort((a, b) => a - b);
@@ -369,22 +378,22 @@ describe("closedloop-session-store", () => {
 
     // Unplugging BLE then clears slot 2
     workletSpies.unplugSlot.mockClear();
-    await unplugClosedLoopBleSensor();
+    await act(() => unplugClosedLoopBleSensor());
     expect(workletSpies.unplugSlot.mock.calls.map((c) => c[0])).toEqual([2]);
     expect(bleDisconnect).toHaveBeenCalledTimes(1);
 
     // Case 3: Concurrent BLE + Serial both disconnect cleanly on explicit Stop
-    await pairClosedLoopBleSensor(mount);
-    await pairClosedLoopSerialSensor(mount);
-    stopClosedLoopSession();
+    await act(() => pairClosedLoopBleSensor(mount));
+    await act(() => pairClosedLoopSerialSensor(mount));
+    act(() => stopClosedLoopSession());
     expect(bleDisconnect).toHaveBeenCalledTimes(2);
     expect(serialDisconnect).toHaveBeenCalledTimes(3);
   });
 
   it("immediately disconnects late-resolving BLE and WebSerial choosers after Stop or route unmount", async () => {
-    const mount1 = registerClosedLoopPageMount();
-    selectClosedLoopParadigm("rsa_baroreflex");
-    await startClosedLoopSession();
+    const mount1 = mountPage();
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
+    await act(() => startClosedLoopSession());
 
     let resolveBle!: (s: BrowserSensorSession) => void;
     let resolveSerial!: (s: BrowserSensorSession) => void;
@@ -403,7 +412,7 @@ describe("closedloop-session-store", () => {
     // Pending choosers cancelled by Stop
     const blePromise1 = pairClosedLoopBleSensor(mount1);
     const serialPromise1 = pairClosedLoopSerialSensor(mount1);
-    stopClosedLoopSession();
+    act(() => stopClosedLoopSession());
 
     resolveBle({ pluginId: "ble-hr", streamId: "ble.hr", label: "Late BLE", disconnect: lateBleDisconnect });
     resolveSerial({ pluginId: "serial-ndjson", streamId: "serial.biosignal", label: "Late Serial", disconnect: lateSerialDisconnect });
@@ -412,14 +421,14 @@ describe("closedloop-session-store", () => {
     expect(lateSerialDisconnect).toHaveBeenCalledTimes(1);
 
     // Pending choosers cancelled by route unmount even while session runs
-    const mount2 = registerClosedLoopPageMount();
-    selectClosedLoopParadigm("rsa_baroreflex");
-    await startClosedLoopSession();
+    const mount2 = mountPage();
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
+    await act(() => startClosedLoopSession());
     const lateBleDisconnect2 = vi.fn().mockResolvedValue(undefined);
     const lateSerialDisconnect2 = vi.fn().mockResolvedValue(undefined);
     const blePromise2 = pairClosedLoopBleSensor(mount2);
     const serialPromise2 = pairClosedLoopSerialSensor(mount2);
-    unregisterClosedLoopPageMount(mount2);
+    act(() => unregisterClosedLoopPageMount(mount2));
 
     resolveBle({ pluginId: "ble-hr", streamId: "ble.hr", label: "Unmounted BLE", disconnect: lateBleDisconnect2 });
     resolveSerial({
@@ -437,7 +446,7 @@ describe("closedloop-session-store", () => {
   // The existing transport fixtures also allow simultaneous serial errors and
   // replacement while the previous browser session is still disconnecting.
   it("rejects unowned frames and errors before either chooser has completed", async () => {
-    const mount = registerClosedLoopPageMount();
+    const mount = mountPage();
     const { result } = renderHook(() => useClosedLoopStore());
     const ble = Promise.withResolvers<BrowserSensorSession>();
     const serial = Promise.withResolvers<BrowserSensorSession>();
@@ -453,7 +462,7 @@ describe("closedloop-session-store", () => {
       stream.onError(new Error("unowned"));
       return serial.promise;
     };
-    selectClosedLoopParadigm("rsa_baroreflex");
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => { await startClosedLoopSession(); });
     const before = workletSpies.ingestSignalFrame.mock.calls.length;
     await act(async () => {
@@ -469,7 +478,7 @@ describe("closedloop-session-store", () => {
 
   it.each(["sign-out", "failed disconnect", "failure after sign-out"])(
     "disposes replacements while old transports drain on %s", async (scenario) => {
-      const mount = registerClosedLoopPageMount();
+      const mount = mountPage();
       const { result } = renderHook(() => useClosedLoopStore());
       const release = Promise.withResolvers<void>();
       const previousBle = vi.fn(() => release.promise);
@@ -575,7 +584,7 @@ describe("closedloop-session-store", () => {
   });
 
   it("clears measured lastRr, adaptation log, routeAssessment, targetHz, and sensors on sign-out while keeping mounted tab usable", async () => {
-    const mount = registerClosedLoopPageMount();
+    const mount = mountPage();
     const bleDisconnect = vi.fn().mockResolvedValue(undefined);
     let emitBle:
       | ((frame: SignalFrameV1, parsed: { heartRateBpm: number; rrIntervalsMs: number[] }) => void)
@@ -665,16 +674,16 @@ describe("closedloop-session-store", () => {
     });
     expect(workletSpies.unplugSlot).toHaveBeenCalledWith(1);
     expect(serialDisconnect1).toHaveBeenCalledTimes(1);
-    unregisterClosedLoopPageMount(mount);
+    act(() => unregisterClosedLoopPageMount(mount));
   });
   it("keeps the engine of a run, or of paired sensors, when a page mounts meanwhile", async () => {
     const strap = { pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) };
     sensorMocks.bleImpl = async () => strap;
     const { result } = renderHook(() => useClosedLoopStore());
-    const first = registerClosedLoopPageMount();
+    const first = mountPage();
     // jsdom is not cross-origin isolated, so a fresh resolution picks the server macro.
     expect(result.current.engineChoice).toBe("server_macro");
-    selectClosedLoopParadigm("rsa_baroreflex");
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -706,14 +715,14 @@ describe("closedloop-session-store", () => {
     toneSpies.clockless = true;
     workletSpies.clockless = true;
     const { result: shared } = renderHook(() => useActiveSharedAudioSource());
-    selectClosedLoopParadigm("server_macro");
+    act(() => selectClosedLoopParadigm("server_macro"));
     await act(async () => {
       await startClosedLoopSession();
     });
     expect(shared.current?.readClock()).toBeNull();
     act(() => stopClosedLoopSession());
 
-    selectClosedLoopParadigm("rsa_baroreflex");
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -729,8 +738,8 @@ describe("closedloop-session-store", () => {
       return { pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) };
     };
     const { result } = renderHook(() => useClosedLoopStore());
-    const mount = registerClosedLoopPageMount();
-    selectClosedLoopParadigm("rsa_baroreflex");
+    const mount = mountPage();
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
       await pairClosedLoopBleSensor(mount);
@@ -751,7 +760,7 @@ describe("closedloop-session-store", () => {
   it("evaluates a missing heart rate as null on the worklet that ingested the tick", async () => {
     vi.useFakeTimers();
     try {
-      selectClosedLoopParadigm("sws_plas");
+      act(() => selectClosedLoopParadigm("sws_plas"));
       await act(async () => {
         await startClosedLoopSession();
       });
@@ -775,7 +784,7 @@ describe("closedloop-session-store", () => {
 
   it("ends the session when a latched manual stop stops the processor", async () => {
     const { result } = renderHook(() => useClosedLoopStore());
-    selectClosedLoopParadigm("rsa_baroreflex");
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -790,7 +799,7 @@ describe("closedloop-session-store", () => {
 
   it("keeps optical at 0 when the flight record is erased during a trip", async () => {
     const { result } = renderHook(() => useClosedLoopStore());
-    selectClosedLoopParadigm("rsa_baroreflex");
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -848,7 +857,7 @@ describe("closedloop-session-store", () => {
   });
 
   it("holds haptics at pending until a decision and restores them only when the run ends", async () => {
-    selectClosedLoopParadigm("rsa_baroreflex");
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -872,7 +881,7 @@ describe("closedloop-session-store", () => {
       });
     });
     expect(currentSafetyHapticScale()).toBe(0.25);
-    const mount = registerClosedLoopPageMount();
+    const mount = mountPage();
     act(() => {
       unregisterClosedLoopPageMount(mount);
     });
@@ -895,7 +904,7 @@ describe("closedloop-session-store", () => {
   });
 
   it("seals a flight entry by calling remember on the closed-loop export", async () => {
-    selectClosedLoopParadigm("rsa_baroreflex");
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -965,7 +974,7 @@ describe("closedloop-session-store", () => {
 
   it("erases the flight ring and ends the run when any tab withdraws the biometric choice", async () => {
     const { result } = renderHook(() => useClosedLoopStore());
-    selectClosedLoopParadigm("rsa_baroreflex");
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
     });
@@ -996,12 +1005,12 @@ describe("closedloop-session-store", () => {
     const otherPurpose = vi.fn();
     onWithdrawal("PUR-DEVICE", otherPurpose);
     announceWithdrawal("PUR-DEVICE");
-    await vi.waitFor(() => expect(otherPurpose).toHaveBeenCalled());
+    await waitFor(() => expect(otherPurpose).toHaveBeenCalled());
     expect(result.current.running).toBe(true);
     expect(workletSpies.eraseSafetyFlight).not.toHaveBeenCalled();
 
     announceWithdrawal("PUR-BIOMETRIC");
-    await vi.waitFor(() => expect(result.current.choiceNeeded).toBe(true));
+    await waitFor(() => expect(result.current.choiceNeeded).toBe(true));
     expect(result.current.running).toBe(false);
     expect(workletSpies.manualSafetyStop).toHaveBeenCalledTimes(1);
     expect(workletSpies.eraseSafetyFlight).toHaveBeenCalledTimes(1);
@@ -1016,8 +1025,8 @@ describe("closedloop-session-store", () => {
       onFrame = (opts as { onFrame: BleFrame }).onFrame;
       return { pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) };
     };
-    const mount = registerClosedLoopPageMount();
-    selectClosedLoopParadigm("rsa_baroreflex");
+    const mount = mountPage();
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
       await pairClosedLoopBleSensor(mount);
@@ -1042,7 +1051,7 @@ describe("closedloop-session-store", () => {
     sensorMocks.bleImpl = async () => {
       throw new Error("chooser cancelled");
     };
-    const shown = registerClosedLoopPageMount();
+    const shown = mountPage();
     await act(async () => {
       await pairClosedLoopBleSensor(shown);
     });
@@ -1053,15 +1062,15 @@ describe("closedloop-session-store", () => {
       new Promise<BrowserSensorSession>((_resolve, reject) => {
         refuse = reject;
       });
-    const gone = registerClosedLoopPageMount();
+    const gone = mountPage();
     let pairing!: Promise<void>;
     act(() => {
       pairing = pairClosedLoopBleSensor(gone);
     });
     expect(result.current.error).toBeNull();
     act(() => unregisterClosedLoopPageMount(gone));
-    await pairClosedLoopBleSensor(gone);
-    await pairClosedLoopSerialSensor(gone);
+    await act(() => pairClosedLoopBleSensor(gone));
+    await act(() => pairClosedLoopSerialSensor(gone));
     await act(async () => {
       refuse(new Error("chooser cancelled"));
       await pairing;
@@ -1083,8 +1092,8 @@ describe("closedloop-session-store", () => {
       serialFrame = (opts as { onFrame: (frame: SignalFrameV1) => void }).onFrame;
       return { pluginId: "serial-ndjson", streamId: "serial.biosignal", label: "USB Serial", disconnect: serialDisconnect };
     };
-    const mount = registerClosedLoopPageMount();
-    selectClosedLoopParadigm("rsa_baroreflex");
+    const mount = mountPage();
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
       await pairClosedLoopBleSensor(mount);
@@ -1129,7 +1138,7 @@ describe("closedloop-session-store", () => {
       expect(result.current.safetyHrMinBpm).toBe(48);
       expect(result.current.safetyHrMaxBpm).toBe(108);
 
-      selectClosedLoopParadigm("rsa_baroreflex");
+      act(() => selectClosedLoopParadigm("rsa_baroreflex"));
       await act(async () => {
         await startClosedLoopSession();
       });
@@ -1267,8 +1276,8 @@ describe("closedloop-session-store", () => {
       onFrame = (opts as { onFrame: BleFrame }).onFrame;
       return { pluginId: "ble-hr", streamId: "ble.hr", label: "Strap", disconnect: vi.fn().mockResolvedValue(undefined) };
     };
-    const mount = registerClosedLoopPageMount();
-    selectClosedLoopParadigm("rsa_baroreflex");
+    const mount = mountPage();
+    act(() => selectClosedLoopParadigm("rsa_baroreflex"));
     await act(async () => {
       await startClosedLoopSession();
       await pairClosedLoopBleSensor(mount);

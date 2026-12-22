@@ -16,5 +16,6 @@ Fluctara — Console warnings in tests
   instead of holding an invalid number.
 - The studio editor keeps an optional generator setting editable when a saved
   project does not contain it.
-- A console warning now fails the unit test that causes it, except the
-  message about updates outside act().
+- A console warning now fails the unit test that causes it, including the
+  message about updates outside act(). The tests that caused that message
+  now wait for the page to settle.

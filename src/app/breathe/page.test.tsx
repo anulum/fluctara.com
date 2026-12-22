@@ -396,7 +396,7 @@ describe("BreathePage", () => {
       expect(circle.style.transform).toBe("scale(1)");
       expect(circle.style.transition).toBe("none");
     } finally {
-      applyAccessibilityPreferences(DEFAULT_ACCESSIBILITY_PREFERENCES);
+      act(() => applyAccessibilityPreferences(DEFAULT_ACCESSIBILITY_PREFERENCES));
     }
   });
 

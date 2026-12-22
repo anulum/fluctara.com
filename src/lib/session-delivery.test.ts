@@ -888,8 +888,11 @@ describe("useSessionDelivery — cross-page persistence, direct player reporting
     apiMock.compileRegisteredConstraints.mockImplementationOnce(
       () => new Promise<PersonalConstraintResult>((r) => { resolveCompile = r; }),
     );
-    const pendingCompile = compileSessionDelivery(inputs({ accountId: "acct-race" }));
-    resetSessionDelivery();
+    let pendingCompile!: Promise<void>;
+    act(() => {
+      pendingCompile = compileSessionDelivery(inputs({ accountId: "acct-race" }));
+    });
+    act(() => resetSessionDelivery());
     resolveCompile(COMPILED);
     await pendingCompile;
     expect(sessionDeliveryState().compiled).toBeNull();
@@ -982,7 +985,7 @@ describe("useSessionDelivery — cross-page persistence, direct player reporting
       recoverView.result.current.recordLocalStop();
     });
     await waitFor(() => expect(resolveStopLate).toBeTypeOf("function"));
-    resetSessionDelivery();
+    act(() => resetSessionDelivery());
     resolveStopLate(RECEIPT);
     await Promise.resolve();
 
@@ -995,7 +998,7 @@ describe("useSessionDelivery — cross-page persistence, direct player reporting
       endedStaleView.result.current.recordLocalEnded();
     });
     await waitFor(() => expect(resolveEndedLate).toBeTypeOf("function"));
-    resetSessionDelivery();
+    act(() => resetSessionDelivery());
     resolveEndedLate(RECEIPT);
     await Promise.resolve();
     endedStaleView.unmount();
