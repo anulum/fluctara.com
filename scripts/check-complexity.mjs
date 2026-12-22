@@ -11,6 +11,7 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Linter } from "eslint";
 import nextTs from "eslint-config-next/typescript";
+import { DEV_IMMUTABLE_WORKLET_PREFIX } from "./write-module-integrity.mjs";
 
 const limit = 10;
 const parser = nextTs.find((config) => config.languageOptions?.parser).languageOptions.parser;
@@ -21,6 +22,9 @@ const config = {
   rules: { complexity: ["error", 0] },
 };
 
+/** The development build and the test runner copy the public modules here under content hashes. */
+const copies = "public" + DEV_IMMUTABLE_WORKLET_PREFIX;
+
 /** Match production code, including browser worklets and build tools. */
 function sources(root) {
   return ["src", "public", "scripts"].flatMap((tree) =>
@@ -28,7 +32,8 @@ function sources(root) {
       .map((name) => name.replaceAll("\\", "/"))
       .filter((name) => /\.[cm]?[jt]sx?$/.test(name) &&
         !/(?:\.(?:test|spec|node-test|d)|-self-test)\.[cm]?[jt]sx?$/.test(name))
-      .map((name) => tree + "/" + name),
+      .map((name) => tree + "/" + name)
+      .filter((name) => !name.startsWith(copies)),
   ).sort();
 }
 

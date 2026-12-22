@@ -38,6 +38,8 @@ test("the same threshold covers TypeScript, JSX callbacks, tools and worklets", 
   for (const name of ["x.test.ts", "x.browser.test.tsx", "x.spec.js", "x.node-test.mjs", "x-self-test.mjs", "x.d.ts"]) {
     writeFileSync(join(root, "src", name), "broken syntax =");
   }
+  mkdirSync(join(root, "public/worklets-dev"));
+  writeFileSync(join(root, "public/worklets-dev/player.0123456789abcdef.js"), `class Copy { process(x) ${body(11)} }`);
   const scores = {
     "public/player.js:Player.process": 12,
     "src/nested/panel.tsx:Panel.=>.onClick.=>": 11,
