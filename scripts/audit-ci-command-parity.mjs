@@ -10,8 +10,8 @@
 // every preflight command runs in a CI step; every pnpm command of a CI step is in
 // preflight, reached through a script preflight runs, or recorded as setup or as CI-only
 // with a reason; every package script is reached from preflight or CI or recorded as
-// manual with a reason; every named Playwright and Vitest configuration belongs to a
-// script; and no workflow lets a failing command pass. Steps without a `shell` run as
+// manual with a reason; every named Playwright and Vitest configuration and every
+// `*.node-test.mjs` file belongs to a script; and no workflow lets a failing command pass. Steps without a `shell` run as
 // `bash -e`: the first failing command stops the step, but only the last command of a
 // pipe decides its status, so a pnpm command is never piped.
 
@@ -137,6 +137,25 @@ export function readWorkflows(root, wrappers) {
 }
 
 /**
+ * Find test configurations and Node test files that no package script names.
+ *
+ * @param root Repository root.
+ * @param scripts The `scripts` of package.json.
+ * @returns One violation message per file.
+ */
+function orphanedFiles(root, scripts) {
+  const bodies = Object.values(scripts).join("\n");
+  const configurations = readdirSync(root)
+    .filter((name) => NAMED_CONFIG.test(name) && !bodies.includes(`--config ${name}`))
+    .map((name) => `${name} is not the configuration of any package script`);
+  const tests = ["scripts", "tests"]
+    .flatMap((directory) => readdirSync(join(root, directory), { recursive: true }).map((name) => `${directory}/${name}`))
+    .filter((name) => name.endsWith(".node-test.mjs") && !bodies.includes(name))
+    .map((name) => `${name} is not run by any package script`);
+  return [...configurations.sort(), ...tests.sort()];
+}
+
+/**
  * Check preflight, CI and the package scripts against the versioned inventory.
  *
  * @param root Repository root to audit.
@@ -190,10 +209,7 @@ export function auditCommands(root = projectRoot, inventory = loadInventory(root
     if (!Object.hasOwn(scripts, name)) errors.push(`manual script ${name} is not a package script`);
     else if (reached.has(name)) errors.push(`manual script ${name} is run by CI or preflight`);
   }
-  const bodies = Object.values(scripts).join("\n");
-  for (const file of readdirSync(root).filter((name) => NAMED_CONFIG.test(name)).sort()) {
-    if (!bodies.includes(`--config ${file}`)) errors.push(`${file} is not the configuration of any package script`);
-  }
+  errors.push(...orphanedFiles(root, scripts));
   return errors;
 }
 

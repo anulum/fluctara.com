@@ -32,6 +32,11 @@ function candidate() {
   for (const name of readdirSync(projectRoot).filter((file) => /^(?:playwright|vitest)\..*config\.ts$/.test(file))) {
     cpSync(join(projectRoot, name), join(root, name));
   }
+  for (const directory of ["scripts", "tests"]) {
+    for (const name of readdirSync(join(projectRoot, directory), { recursive: true })) {
+      if (name.endsWith(".node-test.mjs")) cpSync(join(projectRoot, directory, name), join(root, directory, name));
+    }
+  }
   return root;
 }
 
@@ -205,6 +210,17 @@ test("a named test configuration without a package script is reported", () => {
   expectViolations(
     (root) => writeFileSync(join(root, "playwright.orphan-real.config.ts"), "export default {};\n"),
     /^playwright\.orphan-real\.config\.ts is not the configuration of any package script$/,
+  );
+});
+
+test("a Node test file that no package script names is reported", () => {
+  expectViolations(
+    (root) => {
+      writeFileSync(join(root, "scripts/orphan.node-test.mjs"), "");
+      writeFileSync(join(root, "tests/e2e/orphan.node-test.mjs"), "");
+    },
+    /^scripts\/orphan\.node-test\.mjs is not run by any package script$/,
+    /^tests\/e2e\/orphan\.node-test\.mjs is not run by any package script$/,
   );
 });
 

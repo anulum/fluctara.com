@@ -189,6 +189,9 @@ jobs:
       - name: Prove the coverage suite runner reports every failure
         run: pnpm suites:test
 
+      - name: Prove that the coverage floors only rise
+        run: pnpm coverage:ratchet:test
+
       - name: Prove the model browser server refuses an export without its CSP manifest
         run: pnpm model-runtime:test
 

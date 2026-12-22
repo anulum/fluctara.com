@@ -121,6 +121,7 @@
         "pnpm evidence:contract:test",
         "pnpm ambient:fixtures:test",
         "pnpm suites:test",
+        "pnpm coverage:ratchet:test",
         "pnpm model-runtime:test",
         "pnpm web:headers:test",
         "pnpm non-compliant-files:test"

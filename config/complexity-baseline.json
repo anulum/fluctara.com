@@ -18,7 +18,7 @@
   "scripts/api-consumption.mjs:extractApiConsumption.visit.=>": 13,
   "scripts/api-consumption.mjs:resolveVariants": 17,
   "scripts/api-consumption.mjs:usageMethods": 30,
-  "scripts/audit-ci-command-parity.mjs:auditCommands": 33,
+  "scripts/audit-ci-command-parity.mjs:auditCommands": 31,
   "scripts/audit-ci-command-parity.mjs:readWorkflows": 18,
   "scripts/audit-ci-workflow-modularity.mjs:auditWorkflows": 47,
   "scripts/audit-ci-workflow-modularity.mjs:checkPins": 15,
