@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
 import {
   api,
+  RefusedRequestError,
   type PrivacyDecision,
   type PrivacyRegion,
   type PrivacyRegistry,
@@ -179,6 +180,7 @@ function InterruptedErasureResume({
     "An earlier account deletion finished only partially. Ordinary account sign-in is already closed, and this tab retains your scoped retry credential to finish the remaining deletion.",
   );
   const [erasure, setErasure] = useState<RightsOperationResponse | null>(null);
+  const [retryEnded, setRetryEnded] = useState(false);
   const activeRef = useRef(true);
 
   useEffect(() => {
@@ -212,15 +214,16 @@ function InterruptedErasureResume({
       );
     } catch (caught) {
       if (!activeRef.current) return;
-      const msg = errorMessage(caught, "Could not resume the account deletion");
-      if (/401|unauthori[sz]ed|expired|authentication required/i.test(msg)) {
+      if (caught instanceof RefusedRequestError && caught.status === 401) {
+        // The view stays until the person leaves it; clearing the key above it would close it unread.
         writePendingErasureKey(null, null);
-        onKeyCleared();
+        setRetryEnded(true);
+        setMessage(null);
         setError(
           "The scoped deletion retry session has expired or was already completed. Return to sign in if you need to inspect account status.",
         );
       } else {
-        setError(msg);
+        setError(errorMessage(caught, "Could not resume the account deletion"));
       }
     } finally {
       if (activeRef.current) setBusy(false);
@@ -266,7 +269,7 @@ function InterruptedErasureResume({
             </div>
           ) : null}
           <div className="mt-4 flex flex-wrap gap-3">
-            {erasure?.receipt.status !== "completed" && (
+            {!retryEnded && erasure?.receipt.status !== "completed" && (
               <button
                 type="button"
                 disabled={busy}

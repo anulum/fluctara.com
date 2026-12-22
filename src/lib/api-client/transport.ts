@@ -253,7 +253,20 @@ export function request<T>(
   });
 }
 
-/** Parse a JSON response, turning an error status into an Error with the server's detail. */
+/** A refused request: the server's detail as the message, and the status to decide by. */
+export class RefusedRequestError extends Error {
+  /** HTTP status of the answer. */
+  readonly status: number;
+
+  /** Create the error with the message shown to the caller and the HTTP status of the answer. */
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "RefusedRequestError";
+    this.status = status;
+  }
+}
+
+/** Parse a JSON response, turning an error status into an error with the server's detail. */
 async function readJsonResponse<T>(path: string, res: Response, signal: AbortSignal): Promise<T> {
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
@@ -271,7 +284,7 @@ async function readJsonResponse<T>(path: string, res: Response, signal: AbortSig
     } catch {
       /* non-JSON error body */
     }
-    throw new Error(detail);
+    throw new RefusedRequestError(detail, res.status);
   }
   const body = (await res.json()) as T;
   signal.throwIfAborted();

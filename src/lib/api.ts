@@ -49,7 +49,8 @@ import { therapyApi } from "./api-client/therapy";
 import { visualApi } from "./api-client/visual";
 
 export {
-  authenticatedFetch, authenticatedJson, csrfToken, readCookie, StaleSessionError, streamSrc,
+  authenticatedFetch, authenticatedJson, csrfToken, readCookie, RefusedRequestError, StaleSessionError,
+  streamSrc,
 } from "./api-client/transport";
 export { isMfaRequired } from "./api-client/auth";
 export { API_REQUEST_TIMEOUT_MS } from "./api-request-deadline";
