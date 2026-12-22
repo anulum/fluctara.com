@@ -463,7 +463,8 @@ it("never enables checkout from an unavailable effective membership", async () =
   apiMock.billingSubscription.mockResolvedValue(ACTIVE);
   render(<MembershipPage />);
   expect(await screen.findByText("Membership unavailable")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
+  // The tiers load on their own, after the membership status is known.
+  expect(await screen.findByRole("button", { name: "Upgrade to pro" })).toBeDisabled();
   await userEvent.setup().click(screen.getByRole("button", { name: "Retry" }));
   expect(membership.refresh).toHaveBeenCalledOnce();
   expect(apiMock.createCheckout).not.toHaveBeenCalled();
