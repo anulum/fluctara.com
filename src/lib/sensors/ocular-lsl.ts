@@ -196,6 +196,15 @@ function parseFloatAttr(attrs: ReadonlyMap<string, string>, key: string): number
   return value;
 }
 
+/** A pupil diameter in millimetres from one in metres; a value too large to convert is refused. */
+function pupilMm(diameterM: number, key: string): number {
+  const diameterMm = diameterM * 1000.0;
+  if (!Number.isFinite(diameterMm)) {
+    throw new Error(`Gazepoint attribute '${key}' must be finite.`);
+  }
+  return diameterMm;
+}
+
 /**
  * Decode left and/or right 3D eye pupil diameters in millimetres from an Open Gaze v2.0 record.
  *
@@ -221,7 +230,7 @@ export function parseGazepointEye3dPupilMm(line: string): readonly [number | nul
     const lpupildM = parseFloatAttr(attrs, "LPUPILD");
     const lpupilv = parseFloatAttr(attrs, "LPUPILV");
     if (lpupilv >= 0.5 && lpupildM > 0.0) {
-      leftMm = lpupildM * 1000.0;
+      leftMm = pupilMm(lpupildM, "LPUPILD");
     }
   }
 
@@ -230,7 +239,7 @@ export function parseGazepointEye3dPupilMm(line: string): readonly [number | nul
     const rpupildM = parseFloatAttr(attrs, "RPUPILD");
     const rpupilv = parseFloatAttr(attrs, "RPUPILV");
     if (rpupilv >= 0.5 && rpupildM > 0.0) {
-      rightMm = rpupildM * 1000.0;
+      rightMm = pupilMm(rpupildM, "RPUPILD");
     }
   }
 
@@ -318,16 +327,15 @@ export function parseGazepointRecLine(
 
   const validPupilsMm: number[] = [];
   if (lpupilv >= 0.5 && (lpv === null || lpv >= 0.5) && lpupildM > 0.0) {
-    validPupilsMm.push(lpupildM * 1000.0);
+    validPupilsMm.push(pupilMm(lpupildM, "LPUPILD"));
   }
   if (rpupilv >= 0.5 && (rpv === null || rpv >= 0.5) && rpupildM > 0.0) {
-    validPupilsMm.push(rpupildM * 1000.0);
+    validPupilsMm.push(pupilMm(rpupildM, "RPUPILD"));
   }
 
   const pupilDiameterMm =
-    validPupilsMm.length > 0
-      ? validPupilsMm.reduce((acc, v) => acc + v, 0.0) / validPupilsMm.length
-      : 0.0;
+    // Each share is divided first, so the sum of two finite diameters cannot overflow.
+    validPupilsMm.reduce((mean, v) => mean + v / validPupilsMm.length, 0.0);
   const confidence = fpogv >= 0.5 && validPupilsMm.length > 0 ? 1.0 : 0.0;
 
   let gazeAzimuthDeg: number;

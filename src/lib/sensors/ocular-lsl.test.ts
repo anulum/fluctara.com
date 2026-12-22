@@ -62,6 +62,16 @@ describe("parseGazepointEye3dPupilMm golden parity", () => {
 });
 
 describe("parseGazepointRecLine golden parity", () => {
+  it("refuses a pupil that is finite in metres and not in millimetres, and averages two huge ones", () => {
+    const record = (left: string, right: string) =>
+      `<REC TIME="1" FPOGX="0.5" FPOGY="0.5" FPOGV="1" LPUPILD="${left}" LPUPILV="1" RPUPILD="${right}" RPUPILV="1" />`;
+    for (const [left, right, side] of [["1e306", "0.003", "LPUPILD"], ["0.003", "1e306", "RPUPILD"]]) {
+      expect(() => parseGazepointEye3dPupilMm(record(left, right))).toThrow(`'${side}' must be finite`);
+      expect(() => parseGazepointRecLine(record(left, right))).toThrow(`'${side}' must be finite`);
+    }
+    expect(parseGazepointRecLine(record("1.7e305", "1.7e305")).pupilDiameterMm).toBe(1.7e305 * 1000);
+  });
+
   it("matches every valid BE Open Gaze v2.0 record vector (approx FOV and exact atan2)", () => {
     for (const vector of golden.gazepoint.recCases) {
       const sample = parseGazepointRecLine(vector.line, vector.options);

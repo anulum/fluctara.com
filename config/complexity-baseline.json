@@ -361,7 +361,7 @@
   "src/lib/sensors/ocular-lsl.ts:isAllowedLoopbackOrPrivateIp": 18,
   "src/lib/sensors/ocular-lsl.ts:parseFloatAttr": 12,
   "src/lib/sensors/ocular-lsl.ts:parseGazepointEye3dPupilMm": 11,
-  "src/lib/sensors/ocular-lsl.ts:parseGazepointRecLine": 37,
+  "src/lib/sensors/ocular-lsl.ts:parseGazepointRecLine": 36,
   "src/lib/sensors/ocular-lsl.ts:parseIpv6Groups": 15,
   "src/lib/sensors/openbci-cyton.ts:OpenBciCytonParser.push": 16,
   "src/lib/sensors/openbci-cyton.ts:connectOpenBciCytonSensor": 22,
