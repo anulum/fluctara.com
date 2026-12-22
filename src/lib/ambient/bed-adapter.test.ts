@@ -162,7 +162,7 @@ describe("createBedAdapter", () => {
     expect(adapter.attached).toBe(true);
     expect(streamNode.connect).toHaveBeenCalledWith(gain);
     expect(gain.connect).toHaveBeenCalledWith(master);
-    expect(gain.gain.value).toBeCloseTo(0.1, 10);
+    expect(gain.gain.value).toBeCloseTo(0.1, 7);
     expect(started).toHaveBeenCalledWith(source, 3, 1, {
       contextFrame: 2_400,
       contentFrame: 0,
@@ -189,7 +189,7 @@ describe("createBedAdapter", () => {
     await adapter.attach(master, { contextFrame: 2_400, contentFrame: 0 }, 3, 1);
     expect(adapter.attached).toBe(true);
     expect(gain.connect).toHaveBeenCalledWith(master);
-    expect(gain.gain.value).toBeCloseTo(0.1, 10);
+    expect(gain.gain.value).toBeCloseTo(0.1, 7);
   });
 
   it("has no consumption to report until it holds custody", async () => {
@@ -285,7 +285,7 @@ describe("the transport rows the adapter owns", () => {
     await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
     adapter.setLevel(-12);
     expect(gain.gain.linearRampToValueAtTime).toHaveBeenCalledWith(
-      expect.closeTo(10 ** (-12 / 20), 10),
+      expect.closeTo(10 ** (-12 / 20), 7),
       4.25,
     );
     expect(stopped).not.toHaveBeenCalled();
@@ -304,7 +304,7 @@ describe("the transport rows the adapter owns", () => {
     const adapter = createBedAdapter(context, config({ gainDb: -30 }), () => {});
     adapter.setLevel(-24);
     await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 0, 0);
-    expect(gain.gain.value).toBeCloseTo(10 ** (-24 / 20), 10);
+    expect(gain.gain.value).toBeCloseTo(10 ** (-24 / 20), 7);
   });
 
   it("revalidates custody before a resume and keeps a fresh bed", async () => {
@@ -587,7 +587,7 @@ describe("the level the server admits", () => {
     await adapter.attach(master, { contextFrame: 0, contentFrame: 0 }, 3, 1);
     admittedCallbacks[0](-42);
     expect(gain.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(
-      10 ** (-42 / 20), context.currentTime + 0.25);
+      expect.closeTo(10 ** (-42 / 20), 7), context.currentTime + 0.25);
     // The plan's own level is untouched: a bed clamped under this carrier must
     // ask for its own level again under the next, not inherit the reduction.
     expect(stopped).not.toHaveBeenCalled();
@@ -603,7 +603,7 @@ describe("the level the server admits", () => {
     expect(gain.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(0, context.currentTime + 0.25);
     admittedCallbacks[0](-42);
     adapter.setLevel(-6);
-    expect(gain.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(10 ** (-42 / 20), context.currentTime + 0.25);
+    expect(gain.gain.linearRampToValueAtTime).toHaveBeenLastCalledWith(expect.closeTo(10 ** (-42 / 20), 7), context.currentTime + 0.25);
     adapter.dispose();
   });
 

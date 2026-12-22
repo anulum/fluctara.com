@@ -15,6 +15,12 @@
 // The rule this module implements is one-directional, and it is the card's:
 // the carrier is never lowered to make a bed fit. The bed gets whatever
 // headroom the carrier leaves, and is clamped or refused when it wants more.
+//
+// Three statements carry the bound, and the backend repository proves them in
+// `formal/lean/MixPeak.lean`: gain times peak, summed over the scenes, bounds the
+// mix (`mix_peak`); between two knots that sum stays below the larger of its values
+// at the knots (`peak_between_knots`); and a bed whose gain is within the remaining
+// headroom keeps the mix within the ceiling (`bed_fits`).
 
 import { MIN_FADE_S, boundaryCurve, fadeCurveTable, scenesAreCorrelated } from "../crossfade";
 import type { SceneBody, SessionPlan } from "../session-plans";
@@ -165,10 +171,11 @@ function cycleOccurrences(plan: SessionPlan, cycleStartS: number, cycleIndex = 0
  * Worst-case summed sample peak of the carrier, over the whole schedule.
  *
  * Every scheduled gain is a curve *table* that Web Audio interpolates linearly,
- * so the summed envelope is piecewise linear and its maximum can only sit on a
- * table knot. Evaluating the sum at the union of all knots is therefore exact
- * for the schedule, not a sampling of it — no step size to choose and nothing
- * to miss between samples.
+ * so between two knots each gain lies on a line, or below it where two phases
+ * overlap and the larger counts. The maximum of the sum can only sit on a table
+ * knot. Evaluating the sum at the union of all knots is therefore exact for the
+ * schedule, not a sampling of it — no step size to choose and nothing to miss
+ * between samples.
  *
  * A looping plan is walked for three cycles so that the wrap from the last
  * scene into the next cycle's first is surrounded on both sides; every instant
@@ -230,6 +237,20 @@ export function carrierWorstCasePeak(plan: SessionPlan): CarrierPeak {
  */
 export function bedHeadroomLinear(plan: SessionPlan): number {
   return PEAK_SUM_CEILING_LINEAR - carrierWorstCasePeak(plan).linear;
+}
+
+/**
+ * The gain to set for a bed level: the largest float32 that is not above it.
+ *
+ * A Web Audio gain holds a float32 and rounds to the nearest one, which is above
+ * the level about half the time. A bed clamped to the exact headroom could then
+ * pass the ceiling by one rounding step.
+ */
+export function bedGainLinear(gainDb: number): number {
+  const level = 10 ** (gainDb / 20);
+  const float = new Float32Array([level]);
+  if (float[0] > level) new Uint32Array(float.buffer)[0] -= 1;
+  return float[0];
 }
 
 /**

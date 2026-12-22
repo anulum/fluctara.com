@@ -24,6 +24,7 @@ import { createAmbientStream } from "./stream";
 import type { AmbientSource } from "./contracts";
 import { MIN_BED_GAIN_DB } from "./contracts";
 import type { WireCarrier } from "./carrier";
+import { bedGainLinear } from "./headroom";
 
 export { MIN_BED_GAIN_DB };
 
@@ -196,7 +197,7 @@ export function createBedAdapter(
    */
   const rampTo = (gainDb: number, rampS: number): void => {
     if (!gain) return;
-    const target = 10 ** (gainDb / 20);
+    const target = bedGainLinear(gainDb);
     const now = context.currentTime;
     gain.gain.cancelScheduledValues(now);
     gain.gain.setValueAtTime(gain.gain.value, now);
@@ -276,7 +277,7 @@ export function createBedAdapter(
       }
       node = stream;
       gain = context.createGain();
-      const target = carrier === undefined ? 10 ** (config.gainDb / 20) : 0;
+      const target = carrier === undefined ? bedGainLinear(config.gainDb) : 0;
       gain.gain.value = target;
       gain.gain.setValueAtTime(0, context.currentTime);
       gain.gain.linearRampToValueAtTime(target, context.currentTime + LEVEL_RAMP_S);

@@ -6,14 +6,21 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Bed peak-admission tests
 
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { CrossfadeCurve } from "../crossfade";
+import {
+  boundaryCurve,
+  fadeCurveTable,
+  scenesAreCorrelated,
+  type CrossfadeCurve,
+} from "../crossfade";
 import { BUILT_IN_PLANS, type Scene, type SceneBody, type SessionPlan } from "../session-plans";
 import {
   BED_SAMPLE_PEAK_BOUND,
   PEAK_SUM_CEILING_DBFS,
   PEAK_SUM_CEILING_LINEAR,
   admitBed,
+  bedGainLinear,
   bedHeadroomLinear,
   carrierWorstCasePeak,
   maxAdmissibleBedGainDb,
@@ -201,6 +208,86 @@ describe("maxAdmissibleBedGainDb", () => {
   });
 });
 
+describe("bedGainLinear", () => {
+  const level = fc.double({ min: MIN_GAIN_DB, max: 0, noNaN: true });
+
+  it("is the nearest float32 at or below the level", () => {
+    fc.assert(
+      fc.property(level, (gainDb) => {
+        const gain = bedGainLinear(gainDb);
+        expect(Math.fround(gain)).toBe(gain);
+        expect(gain).toBeLessThanOrEqual(10 ** (gainDb / 20));
+        // One rounding step up is already above the level.
+        expect(gain * (1 + 2 ** -23)).toBeGreaterThan(10 ** (gainDb / 20));
+      }),
+    );
+    expect(bedGainLinear(0)).toBe(1);
+  });
+
+  it("keeps a bed clamped to the headroom of any carrier within the ceiling", () => {
+    fc.assert(
+      fc.property(fc.double({ min: 0.01, max: 0.88, noNaN: true }), (amplitude) => {
+        const decision = admitBed(makePlan([makeScene(amplitude, 60_000, 250)]), 0, MIN_GAIN_DB);
+        if (decision.outcome !== "clamped") throw new Error("expected a clamp");
+        expect(decision.carrierPeakLinear + bedGainLinear(decision.gainDb)).toBeLessThanOrEqual(
+          PEAK_SUM_CEILING_LINEAR + Number.EPSILON,
+        );
+      }),
+    );
+  });
+});
+
+/** The gain `elapsed` seconds into `setValueCurveAtTime`, as the Web Audio specification states it. */
+function scheduledGain(curve: Float32Array, elapsed: number, duration: number): number {
+  const x = ((curve.length - 1) * elapsed) / duration;
+  const k = Math.floor(x);
+  return k >= curve.length - 1 ? curve[curve.length - 1] : curve[k] * (k + 1 - x) + curve[k + 1] * (x - k);
+}
+
+describe("the bound against real samples", () => {
+  it("holds for every sample of two crossfaded scenes under a full-scale bed", () => {
+    const amplitude = fc.double({ min: 0.05, max: 0.4, noNaN: true });
+    const phase = fc.double({ min: 0, max: 2 * Math.PI, noNaN: true });
+    const curve = fc.constantFrom<CrossfadeCurve>("raised-cosine", "linear", "logarithmic", "hold");
+    // 200 Hz is the first scene's own carrier, so the crossfade is correlated.
+    const carrier = fc.oneof(fc.constant(200), fc.integer({ min: 100, max: 400 }));
+    fc.assert(
+      fc.property(amplitude, amplitude, phase, curve, carrier, (first, second, shift, shape, hz) => {
+        const plan = makePlan([
+          makeScene(first, 1_000, 250, shape, 200),
+          makeScene(second, 1_000, 500, shape, hz),
+        ]);
+        const { linear } = carrierWorstCasePeak(plan);
+        const decision = admitBed(plan, 0, MIN_GAIN_DB);
+        if (decision.outcome !== "clamped") throw new Error("expected a clamp");
+        const bed = bedGainLinear(decision.gainDb) * BED_SAMPLE_PEAK_BOUND;
+
+        const correlated = scenesAreCorrelated(plan.scenes[0].body, plan.scenes[1].body);
+        const opening = fadeCurveTable(boundaryCurve(shape, false), false);
+        const falling = fadeCurveTable(boundaryCurve(shape, correlated), true);
+        const rising = fadeCurveTable(boundaryCurve(shape, correlated), false);
+        let peak = 0;
+        for (let sample = 0; sample < 8_000; sample++) {
+          const t = sample / 4_000;
+          let g1 = 1;
+          if (t < 0.25) g1 = scheduledGain(opening, t, 0.25);
+          else if (t >= 1) g1 = t <= 1.5 ? scheduledGain(falling, t - 1, 0.5) : 0;
+          const g2 = t < 1 ? 0 : scheduledGain(rising, Math.min(t - 1, 0.5), 0.5);
+          const mix =
+            g1 * first * Math.sin(2 * Math.PI * 200 * t) +
+            g2 * second * Math.sin(2 * Math.PI * hz * t + shift);
+          peak = Math.max(peak, Math.abs(mix));
+        }
+        // The slack covers only the double rounding of this sum.
+        expect(peak).toBeLessThanOrEqual(linear + 1e-12);
+        expect(peak + bed).toBeLessThanOrEqual(PEAK_SUM_CEILING_LINEAR + 1e-12);
+        expect(linear).toBeGreaterThanOrEqual(Math.max(first, second));
+      }),
+      { numRuns: 50 },
+    );
+  });
+});
+
 describe("admitBed", () => {
   const roomy = makePlan([makeScene(0.5, 60_000, 250)]);
 
@@ -220,8 +307,8 @@ describe("admitBed", () => {
     expect(decision.gainDb).toBe(maxAdmissibleBedGainDb(roomy));
     expect(decision.reason).toContain("reduced");
     // The clamped level really does fit: carrier plus bed is under the ceiling.
-    expect(decision.carrierPeakLinear + 10 ** (decision.gainDb / 20)).toBeLessThanOrEqual(
-      PEAK_SUM_CEILING_LINEAR + 1e-12,
+    expect(decision.carrierPeakLinear + bedGainLinear(decision.gainDb)).toBeLessThanOrEqual(
+      PEAK_SUM_CEILING_LINEAR,
     );
   });
 
