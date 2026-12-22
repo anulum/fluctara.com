@@ -201,12 +201,13 @@ it("serialises every transition under one named lock", async () => {
 });
 
 it("tells its own transitions from those of another tab", async () => {
-  const listener = vi.fn(); const unsubscribe = subscribeSessionChanges(listener);
+  const own: boolean[] = [];
+  const unsubscribe = subscribeSessionChanges((local) => { own.push(local); });
   await withSessionLock(async () => undefined, true);
-  expect(listener.mock.calls).toEqual([[true]]);
+  expect(own).toEqual([true]);
   window.dispatchEvent(new StorageEvent("storage", { key: "other" }));
   window.dispatchEvent(new StorageEvent("storage", { key: "fluctara.session-epoch.v1" }));
   window.dispatchEvent(new StorageEvent("storage", { key: null }));
-  expect(listener.mock.calls).toEqual([[true], [false], [false]]);
+  expect(own).toEqual([true, false, false]);
   unsubscribe();
 });
