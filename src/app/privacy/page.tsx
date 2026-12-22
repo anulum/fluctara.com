@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
+import { PoliteMessage } from "@/components/PoliteMessage";
 import {
   api,
   RefusedRequestError,
@@ -241,11 +242,10 @@ function InterruptedErasureResume({
       <AppHeader />
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h1 className="text-2xl font-semibold">Resume incomplete account deletion</h1>
-        {message && (
-          <p className="mt-4 rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-100">
-            {message}
-          </p>
-        )}
+        <PoliteMessage
+          message={message}
+          className="mt-4 rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-sm text-amber-100"
+        />
         {error && (
           <p
             role="alert"
@@ -640,7 +640,7 @@ function PrivacyContent({
             as denied; no browser vendor loads in either state.
           </p>
         )}
-        {message && <p className="mt-4 text-sm text-emerald-400">{message}</p>}
+        <PoliteMessage message={message} className="mt-4 text-sm text-emerald-400" />
         {error && <p role="alert" className="mt-4 text-sm text-red-400">{error}</p>}
 
         <section className="mt-6 rounded-xl border border-border bg-surface p-5">

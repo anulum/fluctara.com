@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
+import { PoliteMessage } from "@/components/PoliteMessage";
 import { useAuth } from "@/lib/auth";
 import { api, type MailPreferences, type OptionalMailPurpose } from "@/lib/api";
 
@@ -199,11 +200,10 @@ function MailPreferencesForm() {
             Retry loading mail preferences
           </button>
         )}
-        {message && (
-          <p className="mt-4 rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-sm text-accent">
-            {message}
-          </p>
-        )}
+        <PoliteMessage
+          message={message}
+          className="mt-4 rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-sm text-accent"
+        />
 
         <section className="mt-6">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-muted">

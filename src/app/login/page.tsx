@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { PoliteMessage } from "@/components/PoliteMessage";
 import { cancelPendingConditionalSignIn, useAuth } from "@/lib/auth";
 import {
   dismissIncompleteCleanupNotice,
@@ -423,7 +424,7 @@ export default function LoginPage() {
                   </button>
                 </div>
               )}
-              {notice && <p className="text-sm text-accent">{notice}</p>}
+              <PoliteMessage message={notice} className="text-sm text-accent" />
               {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
               <button

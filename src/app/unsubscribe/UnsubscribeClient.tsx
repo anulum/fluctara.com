@@ -75,9 +75,9 @@ export default function UnsubscribeClient({ initialToken }: UnsubscribeClientPro
           Optional Fluctara mail can be stopped from a link without signing in. Required account,
           security, billing, and service notices are not controlled by this page.
         </p>
-        <div className="mt-8 rounded-lg border border-border bg-surface p-6">
+        <div role="status" className="mt-8 rounded-lg border border-border bg-surface p-6">
           {state === "checking" && (
-            <p role="status" className="text-sm text-muted">
+            <p className="text-sm text-muted">
               Checking the unsubscribe link...
             </p>
           )}

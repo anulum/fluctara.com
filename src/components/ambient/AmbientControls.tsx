@@ -8,6 +8,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PoliteMessage } from "@/components/PoliteMessage";
 import {
   MIN_BED_GAIN_DB,
   PLAN_AMBIENT_VERSION,
@@ -411,7 +412,7 @@ export function AmbientControls({
         >
           {statusCopy}
         </p>
-        {prefNotice && <p className="mt-1 text-xs text-amber-400">{prefNotice}</p>}
+        <PoliteMessage message={prefNotice} className="mt-1 text-xs text-amber-400" />
       </section>
     );
   }
@@ -536,7 +537,7 @@ export function AmbientControls({
         {statusCopy}
       </p>
 
-      {prefNotice && <p className="mt-1 text-xs text-amber-400">{prefNotice}</p>}
+      <PoliteMessage message={prefNotice} className="mt-1 text-xs text-amber-400" />
 
       {selectedEntry && (
         <p className="mt-1 text-[11px] text-muted">

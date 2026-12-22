@@ -9,6 +9,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { PoliteMessage } from "@/components/PoliteMessage";
 import { api } from "@/lib/api";
 import { createPasskey, passkeysSupported } from "@/lib/webauthn";
 
@@ -165,16 +166,14 @@ export default function ResetPasswordClient({
         )}
 
         <div className="mt-6 space-y-5 rounded-2xl border border-border bg-surface/82 p-6 shadow-2xl shadow-black/30 backdrop-blur-md">
+          <PoliteMessage message={state === "complete" ? message : null} className="text-sm text-accent" />
           {state === "complete" ? (
-            <>
-              {message && <p className="text-sm text-accent">{message}</p>}
-              <Link
-                href="/login"
-                className="inline-flex w-full justify-center rounded-lg bg-gradient-to-r from-accent to-accent-2 px-4 py-3 font-medium text-white"
-              >
-                Sign in
-              </Link>
-            </>
+            <Link
+              href="/login"
+              className="inline-flex w-full justify-center rounded-lg bg-gradient-to-r from-accent to-accent-2 px-4 py-3 font-medium text-white"
+            >
+              Sign in
+            </Link>
           ) : (
             <>
               <label className="block text-sm font-medium text-foreground" htmlFor="reset-email">
@@ -238,7 +237,7 @@ export default function ResetPasswordClient({
                 </>
               )}
 
-              {message && <p className="text-sm text-muted">{message}</p>}
+              <PoliteMessage message={message} className="text-sm text-muted" />
 
               <button
                 type="button"

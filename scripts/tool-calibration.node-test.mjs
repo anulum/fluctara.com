@@ -47,13 +47,14 @@ test("the lint gate refuses an explicit any and accepts the same code typed", { 
   assert.deepEqual(await lint("export function echo(value: string): string {\n  return value;\n}\n"), []);
 });
 
-test("the lint gate refuses an error message that no screen reader hears", { timeout: 60_000 }, async () => {
+test("the lint gate refuses an error message or a confirmation that no screen reader hears", { timeout: 60_000 }, async () => {
   const page = join(projectRoot, "src/app/tool-calibration-probe.tsx");
-  const shown = (element) => `export const Probe = ({ error, busError }: { error: string; busError: Error }) => (\n  ${element}\n);\n`;
+  const shown = (element) => `export const Probe = ({ error, busError, saveNotice, OFFLINE_NOTICE }: { error: string; busError: Error; saveNotice: string; OFFLINE_NOTICE: string }) => (\n  ${element}\n);\n`;
   for (const silent of [
     "<p>{error}</p>",
     '<p className="text-red-400">{busError.message}</p>',
     '<p role="note">{error}</p>',
+    "<p>{saveNotice}</p>",
   ]) {
     assert.deepEqual(await lint(shown(silent), page), ["fluctara/announced-errors"], silent);
   }
@@ -61,7 +62,9 @@ test("the lint gate refuses an error message that no screen reader hears", { tim
     '<p role="alert">{error}</p>',
     '<p role="status">{busError.message}</p>',
     '<div aria-live="polite"><p>{error}</p></div>',
+    '<div aria-live="polite">{saveNotice && <p>{saveNotice}</p>}</div>',
     "<p>{busError.name}</p>",
+    "<p>{OFFLINE_NOTICE}</p>",
   ]) {
     assert.deepEqual(await lint(shown(heard), page), [], heard);
   }

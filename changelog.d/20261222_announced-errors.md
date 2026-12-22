@@ -12,3 +12,4 @@ Fluctara — Changelog fragment
 
 - Screen readers now announce the error messages of 22 more views, among them sign-in, security, privacy and
   devices. They appeared on the page without a word to anyone who cannot see it (WCAG 4.1.3). A lint rule keeps it so.
+- Confirmations in eight views, such as a saved mail choice or a finished password reset, are announced as well.
