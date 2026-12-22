@@ -1,0 +1,20 @@
+{
+  "schema_version": "fluctara.cymatics-export.v1",
+  "model_version": "fluctara.cymatics.v2",
+  "implementation": "rust",
+  "basis": "mathematical_study",
+  "qualified_visual_output": false,
+  "image": {
+    "schema_version": "fluctara.cymatics-image.v1",
+    "study": {
+      "kind": "chladni",
+      "resolution": 128,
+      "m": 3,
+      "n": 5,
+      "frequency": 440
+    },
+    "width": 512,
+    "height": 512,
+    "colour_scheme": "classic"
+  }
+}

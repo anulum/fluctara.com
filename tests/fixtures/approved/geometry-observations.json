@@ -1,0 +1,58 @@
+{
+  "schema_version": "fluctara.ssgf.observation.v1",
+  "basis": "synthetic_geometry_model",
+  "implementation": "compiled-rust",
+  "physiological_measurement": false,
+  "emitted_audio": false,
+  "geometry_persisted": false,
+  "scope": "account-rest",
+  "initialisation": {
+    "schema_version": "fluctara.ssgf.workspace.v1",
+    "n": 16,
+    "lr_z": 0.01,
+    "n_micro": 10,
+    "noise_amp": 0.02,
+    "pgbo_enabled": true,
+    "seed_decimal": "18446744073709551615",
+    "n_outer": 1
+  },
+  "logs": [
+    {
+      "step": 0,
+      "r_global": 0.5,
+      "fiedler_value": 0.75,
+      "spectral_gap": 0.25,
+      "u_total": -1.25,
+      "c_micro": 0.0625,
+      "gate_open": true,
+      "refusal": false,
+      "tcbo_p_h1": 0.125,
+      "tcbo_gate_open": false,
+      "pgbo_u_norm": 1.5,
+      "pgbo_h_frob": 2.5
+    }
+  ],
+  "state": {
+    "r_global": 0.5,
+    "step_count": 1
+  },
+  "audio": {
+    "r_global": 0.5,
+    "entrainment_intensity": 0.5,
+    "beat_hz": 10,
+    "pulse_hz": 2,
+    "spatial_angle_deg": -45,
+    "brainwave_band": "alpha",
+    "fiedler_stability": 0.75,
+    "spectral_gap": 0.25,
+    "geometry_density": 0.5,
+    "l16_gate_open": true,
+    "l16_refusal": false,
+    "tcbo_p_h1": 0.125,
+    "tcbo_gate_open": false,
+    "pgbo_u_norm": 1.5,
+    "pgbo_h_frob": 2.5,
+    "high_coherence_mode": false,
+    "coherence_boost_factor": 1
+  }
+}

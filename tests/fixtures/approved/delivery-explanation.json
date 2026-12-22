@@ -1,0 +1,170 @@
+{
+  "schema": "fluctara.delivery-explanation-export.v1",
+  "generated_at": "2026-08-13T08:00:00Z",
+  "evidence_ceiling": "This record distinguishes requested, compiled, and observed delivery states. It does not infer an outcome or prove benefit.",
+  "request": {
+    "requested_at": "2026-08-13T07:01:00Z",
+    "candidate_id": "candidate.audio",
+    "candidate_display_name": "Calibrated audio",
+    "programme_id": "programme.focus",
+    "programme_version": "1.0.0",
+    "profile_revision": 2,
+    "context_revision": 4,
+    "device_id": "device.audio"
+  },
+  "compile": {
+    "compiled_at": "2026-08-13T07:01:01Z",
+    "selected_candidate_id": "candidate.audio",
+    "programme_id": "programme.focus",
+    "programme_version": "1.0.0",
+    "profile_revision": 2,
+    "context_revision": 4,
+    "capability_id": "device.audio",
+    "capability_revision": 7,
+    "qualification_id": "qualification.audio",
+    "qualification_version": 3,
+    "modalities": [
+      "audio_air"
+    ],
+    "routes": [
+      {
+        "channel_id": "audio.main",
+        "modality_id": "audio_air",
+        "site_id": "ears",
+        "actuator_id": "audio.out",
+        "physical_channel_ids": [
+          "left",
+          "right"
+        ]
+      }
+    ],
+    "substitutions": [
+      "reduced output ceiling"
+    ],
+    "calibration_requirements": [],
+    "warnings": [
+      "limited qualification"
+    ],
+    "explanation": [
+      {
+        "code": "qualification_limit",
+        "source": "setup_qualification",
+        "detail": "The qualified ceiling was applied."
+      }
+    ],
+    "constraint_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "package_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "inputs_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "ir_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "delivery": {
+    "receipt_id": "delivery.1",
+    "ir_id": "ir.audio.1",
+    "ir_digest": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "expected_channel_ids": [
+      "audio.main"
+    ],
+    "event_count": 2,
+    "events": [
+      {
+        "sequence": 1,
+        "received_at": "2026-08-13T07:01:01.200000+00:00",
+        "event_id": "compiled.1",
+        "idempotency_key": "compiled.1",
+        "channel_id": "audio.main",
+        "device_ref": "device.audio",
+        "checkpoint": "compiled",
+        "availability": "declared",
+        "observation_layer": "compiler",
+        "observed_at": {
+          "schema": "fluctara.scientific-time.v1",
+          "role": "utc_wall",
+          "origin": "wall_clock_observed",
+          "domain_id": "browser.wall-clock.ms",
+          "epoch_id": "unix",
+          "ticks": 1786604461000,
+          "sequence": null,
+          "uncertainty_ns": 1000000
+        },
+        "clock_alignment": {
+          "state": "unaligned",
+          "correction_ref": null,
+          "residual_uncertainty_ns": 1000000
+        },
+        "reason_code": null,
+        "delivery_fraction": null,
+        "metadata": {}
+      },
+      {
+        "sequence": 2,
+        "received_at": "2026-08-13T07:06:01.300000+00:00",
+        "event_id": "stopped.1",
+        "idempotency_key": "stopped.1",
+        "channel_id": "audio.main",
+        "device_ref": "device.audio",
+        "checkpoint": "stopped",
+        "availability": "observed",
+        "observation_layer": "executor",
+        "observed_at": {
+          "schema": "fluctara.scientific-time.v1",
+          "role": "utc_wall",
+          "origin": "wall_clock_observed",
+          "domain_id": "browser.wall-clock.ms",
+          "epoch_id": "unix",
+          "ticks": 1786604580000,
+          "sequence": null,
+          "uncertainty_ns": 1000000
+        },
+        "clock_alignment": {
+          "state": "unaligned",
+          "correction_ref": null,
+          "residual_uncertainty_ns": 1000000
+        },
+        "reason_code": "user_local_stop",
+        "delivery_fraction": null,
+        "metadata": {}
+      }
+    ],
+    "reconciliation": {
+      "status": "partial",
+      "channels": [
+        {
+          "channel_id": "audio.main",
+          "latest_observed_checkpoint": "stopped",
+          "latest_declared_checkpoint": "compiled",
+          "delivered_observed": false,
+          "stopped_observed": true,
+          "unavailable_checkpoints": [
+            "delivered"
+          ],
+          "complete": false
+        }
+      ]
+    }
+  },
+  "delivery_limitation": null,
+  "evidence": [
+    {
+      "graph_id": "graph.1",
+      "revision": 2,
+      "recorded_at": "2026-08-13T07:04:00Z",
+      "correction_reason": "outcome_withdrawn",
+      "causal_conclusion": "not_inferred",
+      "revision_digest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "summary": {
+        "graph_id": "graph.1",
+        "revision": 2,
+        "causal_conclusion": "not_inferred",
+        "missing_object_ids": [
+          "measure.1"
+        ],
+        "withdrawn_object_ids": [
+          "outcome.1"
+        ],
+        "contradictory_claim_ids": [
+          "claim.1"
+        ]
+      }
+    }
+  ]
+}

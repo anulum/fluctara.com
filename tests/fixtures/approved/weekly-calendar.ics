@@ -1,0 +1,34 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Fluctara//Personal Audio Schedule//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:2026-12-21:focus@schedule.fluctara.local
+DTSTAMP:20261220T183000Z
+DTSTART:20261221T080000Z
+DTEND:20261221T082500Z
+SUMMARY:Focus audio plan
+DESCRIPTION:Optional personal listening plan. Open Fluctara to start a sess
+ ion.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fluctara audio plan reminder
+TRIGGER:-PT10M
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:2026-12-21:wind-down\, second\; part@schedule.fluctara.local
+DTSTAMP:20261220T183000Z
+DTSTART:20261221T210000Z
+DTEND:20261221T211500Z
+SUMMARY:Wind-down audio plan
+DESCRIPTION:Optional personal listening plan. Open Fluctara to start a sess
+ ion.
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Fluctara audio plan reminder
+TRIGGER:-PT0M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

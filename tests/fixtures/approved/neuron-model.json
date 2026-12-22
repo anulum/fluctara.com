@@ -1,0 +1,77 @@
+{
+  "schema_version": "fluctara.lif.export.v1",
+  "model_version": "fluctara.lif.v1",
+  "basis": "synthetic_single_neuron_model",
+  "physiological_measurement": false,
+  "units": {
+    "potential": "arbitrary_model_units",
+    "drive": "model_units_per_millisecond",
+    "clock": "milliseconds",
+    "frequency": "hertz"
+  },
+  "exported_at": "2026-12-20T18:30:00.000Z",
+  "results": {
+    "sweep": {
+      "controls": {
+        "min_freq": 1,
+        "max_freq": 50,
+        "steps": 10
+      },
+      "response": {
+        "basis": "synthetic_single_neuron_model",
+        "model_version": "fluctara.lif.v1",
+        "implementation": "python-standard-library",
+        "physiological_measurement": false,
+        "frequency_response": [
+          {
+            "frequency_hz": 10,
+            "phase_locking_value": 0.75,
+            "firing_rate_hz": 20,
+            "entrainment_quality": "strong",
+            "plv_status": "available"
+          }
+        ],
+        "optimal_frequency_hz": 10,
+        "peak_plv": 0.75,
+        "model_info": {
+          "tau_mem_ms": 20,
+          "stimulus_amplitude": 0.5,
+          "duration_s": 2,
+          "dt_ms": 0.1,
+          "seed": "18446744073709551615"
+        },
+        "timestamp": "2026-12-20T18:29:58Z"
+      }
+    },
+    "bands": {
+      "basis": "synthetic_single_neuron_model",
+      "model_version": "fluctara.lif.v1",
+      "implementation": "python-standard-library",
+      "physiological_measurement": false,
+      "bands": [
+        {
+          "frequency_hz": 10,
+          "phase_locking_value": 0.75,
+          "firing_rate_hz": 20,
+          "entrainment_quality": "strong",
+          "plv_status": "available",
+          "band": "alpha"
+        }
+      ],
+      "ranking": [
+        {
+          "band": "alpha",
+          "plv": 0.75
+        }
+      ],
+      "model_info": {
+        "tau_mem_ms": 20,
+        "stimulus_amplitude": 0.5,
+        "duration_s": 2,
+        "dt_ms": 0.1,
+        "seed": "18446744073709551615"
+      },
+      "timestamp": "2026-12-20T18:29:59Z"
+    }
+  }
+}

@@ -297,6 +297,13 @@ describe("DeliveryExplanation", () => {
     expect(encoded).not.toContain(evidence.graph.subject_ref);
   });
 
+  it("writes the approved file", async () => {
+    const exported = buildDeliveryExplanationExport(props, "2026-08-13T08:00:00Z");
+    await expect(`${JSON.stringify(exported, null, 2)}\n`).toMatchFileSnapshot(
+      "../../tests/fixtures/approved/delivery-explanation.json",
+    );
+  });
+
   it("states when no evidence graph or delivery receipt exists", () => {
     render(
       <DeliveryExplanation
