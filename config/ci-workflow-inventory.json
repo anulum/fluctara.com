@@ -32,6 +32,16 @@
       "workflow": ".github/workflows/weekly-quality.yml",
       "triggers": {"schedule": [{"cron": "43 4 * * 3"}], "workflow_dispatch": null},
       "jobs": ["mutation-ratchet", "dependency-review", "dependency-canary"]
+    },
+    {
+      "workflow": ".github/workflows/scorecard.yml",
+      "triggers": {
+        "push": {"branches": ["main"]},
+        "schedule": [{"cron": "53 5 * * 1"}],
+        "branch_protection_rule": null,
+        "workflow_dispatch": null
+      },
+      "jobs": ["scorecard"]
     }
   ],
   "categories": [

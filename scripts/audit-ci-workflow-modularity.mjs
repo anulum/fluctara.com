@@ -29,6 +29,10 @@ const NATIVE_SUITES = {
   studio: ["studio-timeline", "studio-exports", "experience-bundles"],
   playback: ["audio", "learn", "visual"],
 };
+/** The only actions scorecard.dev accepts in a job that publishes a result; a shell step is refused. */
+const SCORECARD_STEPS = [
+  "step-security/harden-runner", "actions/checkout", "ossf/scorecard-action", "github/codeql-action/upload-sarif",
+];
 const COORDINATOR_KEYS = new Set(["name", "on", "permissions", "concurrency", "jobs"]);
 const CALLER_KEYS = new Set(["uses", "needs", "with", "secrets", "if", "permissions"]);
 
@@ -114,12 +118,26 @@ function checkWeeklyQuality(workflow, errors) {
   }
 }
 
+/** Require the one job that may sign a rating to run approved actions only and to publish what it found. */
+function checkScorecard(workflow, errors) {
+  const { permissions, steps } = workflow.jobs.scorecard;
+  if (!isDeepStrictEqual(permissions, { contents: "read", "security-events": "write", "id-token": "write" })) {
+    errors.push("scorecard job must hold exactly the permissions to rate, sign and upload");
+  }
+  if (!isDeepStrictEqual(steps.map(stepKey), SCORECARD_STEPS)) errors.push("scorecard job has unexpected steps");
+  const rating = steps.find((step) => step.uses?.startsWith("ossf/scorecard-action@"));
+  if (rating?.with?.publish_results !== true || rating.with.fail_on_publish_error !== true) {
+    errors.push("scorecard must publish its result and fail when the publication is refused");
+  }
+}
+
 /** Keep browser scheduling independent of the release builds, signer and tag caller. */
 function checkStandaloneWorkflows(root, inventory, errors) {
   const workflows = new Map();
   const nightly = ".github/workflows/nightly-browsers.yml";
   const weekly = ".github/workflows/weekly-quality.yml";
-  const expected = [".github/workflows/static-release.yml", ".github/workflows/static-provenance.yml", nightly, weekly];
+  const scorecard = ".github/workflows/scorecard.yml";
+  const expected = [".github/workflows/static-release.yml", ".github/workflows/static-provenance.yml", nightly, weekly, scorecard];
   if (!isDeepStrictEqual(inventory.standalone_workflows.map((item) => item.workflow), expected)) {
     errors.push("static release ownership is incomplete");
     return;
@@ -149,6 +167,7 @@ function checkStandaloneWorkflows(root, inventory, errors) {
     errors.push("nightly browsers require a read-only scheduled build and both engines");
   }
   checkWeeklyQuality(workflows.get(weekly), errors);
+  checkScorecard(workflows.get(scorecard), errors);
   const caller = workflows.get(expected[1]);
   const jobs = builder.jobs;
   const compare = jobs["compare-static"];

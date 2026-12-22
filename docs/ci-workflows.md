@@ -186,6 +186,15 @@ pull requests and the required build gate. Its three jobs are independent:
   no backend and builds the export, which also checks types. New major versions are adopted by
   review.
 
+## Supply-chain scorecard
+
+`scorecard.yml` rates the default branch with [OpenSSF Scorecard](https://scorecard.dev) after
+every push to `main`, at 05:53 UTC on Mondays, when a branch protection rule changes or on manual
+dispatch. It is not part of the required build gate. The result is public at
+<https://scorecard.dev/viewer/?uri=github.com/anulum/fluctara.com> and its findings appear under
+code scanning. The service accepts a result only from a job that consists of approved actions,
+so the job must not gain a shell step. A refused publication fails the run.
+
 ## Static release workflows
 
 The two standalone release workflows have separate ownership from the five required

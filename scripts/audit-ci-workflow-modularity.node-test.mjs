@@ -163,6 +163,17 @@ test("weekly quality jobs keep their schedule and never gain permissions or hide
   expectViolation((root) => edit(root, path, "43 4 * * 3", "43 4 * * 4"), /unexpected release triggers or jobs/);
 });
 
+test("the scorecard job holds only its own permissions, runs no shell and always publishes", () => {
+  const path = ".github/workflows/scorecard.yml";
+  expectViolation((root) => edit(root, path, "      contents: read\n", "      contents: write\n"), /exactly the permissions/);
+  expectViolation((root) => edit(root, path, "      # A rejected", "      - run: echo\n      # A rejected"), /unexpected steps/);
+  expectViolation((root) => edit(root, path, "ossf/scorecard-action@", "ossf/other-action@"), /must publish its result/);
+  for (const key of ["publish_results", "fail_on_publish_error"]) {
+    expectViolation((root) => edit(root, path, `${key}: true`, `${key}: false`), /must publish its result/);
+  }
+  expectViolation((root) => edit(root, path, "53 5 * * 1", "53 5 1 * *"), /unexpected release triggers or jobs/);
+});
+
 test("the static signer verifies the isolated handoff and attests the same files it signs", () => {
   const workflow = parse(readFileSync(join(projectRoot, ".github/workflows/static-release.yml"), "utf8"));
   const steps = workflow.jobs["sign-static"].steps;
