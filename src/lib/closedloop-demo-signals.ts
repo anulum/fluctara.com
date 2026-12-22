@@ -21,7 +21,12 @@ export interface ClosedLoopDemoStep {
   /** The simulated R-R interval in milliseconds this tick produced, or `null`. */
   readonly rrMs: number | null;
   /** Safety inputs of this tick. The interval is a heart signal and never an EEG peak. */
-  readonly safety: { readonly hrBpm: number | null; readonly eegPeakUv: number | null };
+  readonly safety: {
+    /** Heart rate in beats per minute, or `null` when this tick has none. */
+    readonly hrBpm: number | null;
+    /** Largest EEG magnitude in microvolts, or `null` when this tick has none. */
+    readonly eegPeakUv: number | null;
+  };
   /** Sample cursor to pass to the next tick. */
   readonly cursor: number;
 }

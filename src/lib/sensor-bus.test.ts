@@ -700,6 +700,17 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
         sequence: 1,
       }),
     ).toThrow(/sample array/);
+    // JSON has no NaN, so a device writes a missing sample as null; it is never a measured zero.
+    for (const missing of [null, "", true, "12"]) {
+      expect(() =>
+        parseSerialSensorLine(JSON.stringify({ channels: [[1, missing]] }), {
+          streamId: "d",
+          sourceId: "s",
+          epochId: "e",
+          sequence: 1,
+        }),
+      ).toThrow(/finite numbers/);
+    }
   });
 
   it("streams Web Serial NDJSON chunks, reports parse/read errors, and closes cleanly", async () => {

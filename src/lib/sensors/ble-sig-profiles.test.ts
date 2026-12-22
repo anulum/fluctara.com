@@ -169,6 +169,7 @@ describe("PLX 0x1822, Health Thermometer 0x1809, Battery 0x180F, and DIS 0x180A 
 
     expect(parseBleDisText(new Uint8Array([...new TextEncoder().encode("Nonin"), 0, 0]))).toBe("Nonin");
     expect(() => parseBleDisText(new Uint8Array([0, 0]))).toThrow(/Invalid DIS/);
+    expect(() => parseBleDisText(new Uint8Array([0x80]))).toThrow(/not valid UTF-8/);
     expect(() => parseBleDisText(new Uint8Array([65, 7, 66]))).toThrow(/Invalid DIS/);
 
     const plxFrame = blePlxToSignalFrame(

@@ -337,7 +337,12 @@ export function parseBleDisText(payload: Uint8Array | DataView): string {
   const raw = toU8(payload);
   let end = raw.byteLength;
   while (end > 0 && raw[end - 1] === 0) end -= 1;
-  const text = new TextDecoder("utf-8", { fatal: true }).decode(raw.subarray(0, end)).trim();
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(raw.subarray(0, end)).trim();
+  } catch {
+    return fail("DIS text is not valid UTF-8");
+  }
   if (!text || text.length > 256 || /[\x00-\x1f\x7f-\x9f]/.test(text)) fail("Invalid DIS text");
   return text;
 }

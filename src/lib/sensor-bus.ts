@@ -454,7 +454,11 @@ export function parseSerialSensorLine(
     if (!Array.isArray(ch)) {
       throw new Error("Each channel in a compact serial frame must be a sample array");
     }
-    return ch.map((v) => Number(v));
+    // `Number(null)` is 0, so converting would turn a missing sample into a measured zero.
+    if (!ch.every((value): value is number => Number.isFinite(value))) {
+      throw new Error("Serial compact frame sample values must be finite numbers");
+    }
+    return ch;
   });
   const descriptors: SignalChannelDescriptor[] = channelValues.map((_, idx) => ({
     index: idx,
