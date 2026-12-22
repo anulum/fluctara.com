@@ -101,4 +101,28 @@ describe("tonal phase custody", () => {
     const inTail = phaseAtSceneOffset(p, mapped, 0, 1_550, 48_000);
     expect(inTail).not.toEqual(atBoundary);
   });
+
+  it("refuses a seek without a usable rate or into a scene without a tone", () => {
+    const p = plan();
+    const mapped = buildCyclePhaseMap(p, { ...ZERO_PHASE_CURSOR }, 48_000);
+    for (const rate of [0, -48_000, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => phaseAtSceneOffset(p, mapped, 0, 0, rate)).toThrow("sampleRate must be positive and finite");
+    }
+    expect(() => phaseAtSceneOffset(p, mapped, 1, 0, 48_000)).toThrow("scene 1 is not tonal");
+    expect(() => phaseAtSceneOffset(p, mapped, 3, 0, 48_000)).toThrow("scene 3 is not tonal");
+  });
+
+  it("starts at the scene when the seek is negative or not a number", () => {
+    const p = plan();
+    const mapped = buildCyclePhaseMap(p, { ...ZERO_PHASE_CURSOR }, 48_000);
+    for (const offset of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(phaseAtSceneOffset(p, mapped, 2, offset, 48_000)).toEqual(mapped.starts[2]);
+    }
+  });
+
+  it("wraps a phase that is still negative after the scene into one turn", () => {
+    // The first scene lasts 300.375 turns of the left ear, so 301 turns back leave -0.625 of a turn.
+    const { starts } = buildCyclePhaseMap(plan(), { ...ZERO_PHASE_CURSOR, leftRad: -301 * 2 * Math.PI }, 48_000);
+    expect(starts[1].leftRad).toBeCloseTo(0.375 * 2 * Math.PI);
+  });
 });
