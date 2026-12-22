@@ -19,6 +19,7 @@ Fluctara — Web application README
 [![Docs](https://img.shields.io/badge/docs-guides-blue)][guides]
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara.com)](https://api.reuse.software/info/github.com/anulum/fluctara.com)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24985464.svg)](https://doi.org/10.5281/zenodo.24985464)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)](https://nextjs.org/)
 [![Node 26+](https://img.shields.io/badge/node-26%2B-green?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-anulum-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/anulum)
@@ -227,6 +228,10 @@ The PROTOSCIENCE and ANULUM marks in `docs/assets/brand/` are owner-supplied bra
 
 See [CITATION.cff](CITATION.cff) for the machine-readable citation of this repository; the engine's
 [citation](https://github.com/anulum/fluctara#citation) covers the engine.
+
+Zenodo archives every release since 0.3.2. The DOI
+[10.5281/zenodo.24985464](https://doi.org/10.5281/zenodo.24985464) always leads to the newest version. Its
+page lists the DOI of each single version; cite that one to name exactly the code you used.
 
 ## Disclaimer
 
