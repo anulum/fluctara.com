@@ -349,6 +349,47 @@ test("inventory refuses a missing, invented or duplicate tool and disabled workf
   assert.throws(() => verifyInventory(tools, jobs), /Bandit/);
 });
 
+test("NOTICE.md credits exactly the files that REUSE.toml places under the licences of others", () => {
+  const own = new Set(["AGPL-3.0-or-later", "LicenseRef-Owner-Supplied-Emblem"]);
+  const add = (map, path, licence) => map.set(path, [...(map.get(path) ?? []), licence].sort());
+  const credited = new Map();
+  for (const line of text("NOTICE.md").split("\n")) {
+    const row = /^\| [^|]+ \| [^|]+ \| ([\w.-]+) \| (`[^|]+`) \|$/.exec(line);
+    for (const [, path] of row?.[2].matchAll(/`([^`]+)`/g) ?? []) add(credited, path, row[1]);
+  }
+  const declared = new Map();
+  for (const table of text("REUSE.toml").split("[[annotations]]").slice(1)) {
+    const licences = /^SPDX-License-Identifier = "(.+)"$/m.exec(table)[1].split(" AND ").filter((id) => !own.has(id));
+    for (const [, path] of /^path = (.+?)(?=^\w|^#)/ms.exec(table)[1].matchAll(/"([^"]+)"/g)) {
+      for (const licence of licences) add(declared, path, licence);
+    }
+  }
+  const sidecars = execFileSync("git", ["ls-files", "tests/fixtures/*.license"], { cwd: ROOT }).toString("utf8").trim().split("\n");
+  for (const path of sidecars) {
+    for (const licence of new RegExp("SPDX-" + "License-Identifier: (.+)").exec(text(path))[1].split(" AND ")) {
+      if (!own.has(licence)) add(declared, path.replace(/\.license$/, ""), licence);
+    }
+  }
+  assert.ok(credited.size > 0);
+  assert.deepEqual([...credited].sort(), [...declared].sort());
+  for (const [path, licences] of credited) {
+    assert.ok(existsSync(join(ROOT, path)), path);
+    for (const licence of licences) assert.ok(existsSync(join(ROOT, "LICENSES", `${licence}.txt`)), licence);
+  }
+});
+
+test("every atlas page that embeds adapted data is credited with its sources", () => {
+  const notice = text("NOTICE.md");
+  const pages = execFileSync("git", ["ls-files", "public/human-holonomic-atlas"], { cwd: ROOT }).toString("utf8").trim().split("\n");
+  const adapted = pages.filter((path) => /(?:adapted|Data) under CC BY|Reference sections adapted from/.test(text(path)));
+  assert.ok(adapted.length > 0);
+  for (const path of adapted) {
+    assert.ok(notice.includes(`\`${path}\``), path);
+    const header = text(path).slice(0, 1200);
+    for (const [doi] of header.matchAll(/\b10\.\d{4,}\/[\w./-]*\w/g)) assert.ok(notice.includes(doi), `${path} ${doi}`);
+  }
+});
+
 test("MAINTAINERS.md states the bus factor, matches CODEOWNERS and links only existing files", () => {
   const rows = maintainers.split("\n").filter((line) => line.startsWith("| ") && line.includes("ORCID"));
   assert.equal(rows.length, 1);
