@@ -70,6 +70,12 @@ test("the lint gate refuses an error message or a confirmation that no screen re
   }
 });
 
+test("the lint gate refuses a property whose result nobody waits for", { timeout: 60_000 }, async () => {
+  const property = "fc.assert(fc.property(fc.boolean(), (value) => value || !value));\n";
+  assert.deepEqual(await lint(`import fc from "fast-check";\n${property}`), ["no-restricted-syntax"]);
+  assert.deepEqual(await lint(`import fc from "fast-check";\nawait ${property}`), []);
+});
+
 test("the type check is strict and refuses an assignment of the wrong type", { timeout: 60_000 }, () => {
   const refused = typeCheck('export const count: number = "seven";\n');
   assert.equal(refused.strict, true);

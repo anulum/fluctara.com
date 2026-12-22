@@ -103,7 +103,7 @@ describe("binary sensor decoders", () => {
     ["Cyton auxiliary", packets({ min: 7, max: 7 }, [0xc0, 0xc3, 0xc4]), (b) =>
       parseOpenBciAux(b[0] ?? 0, b.subarray(1))],
   ])("%s: finite numbers or a refusal", (_name, bytes, decode) => {
-    fc.assert(
+    return fc.assert(
       fc.property(bytes, (packet) => decodesOrRefuses(() => decode(placed(packet)))),
       RUNS,
     );
@@ -111,7 +111,7 @@ describe("binary sensor decoders", () => {
 
   it("the Cyton stream parser survives any split of any bytes", () => {
     const chunk = fc.uint8Array({ maxLength: 80 });
-    fc.assert(
+    return fc.assert(
       fc.property(fc.array(chunk, { maxLength: 6 }), (chunks) => {
         const parser = new OpenBciCytonParser();
         for (const part of chunks) decodesOrRefuses(() => parser.push(placed(part)));
@@ -136,7 +136,7 @@ describe("text and message decoders", () => {
       parseMyowareSerialLine(text, 2)],
     ["bed sensor reply", line, (text) => parseLocalBcgPayload(text)],
   ])("%s: finite numbers or a refusal", (_name, text, decode) => {
-    fc.assert(
+    return fc.assert(
       fc.property(text, (value) => decodesOrRefuses(() => decode(value))),
       RUNS,
     );
@@ -156,7 +156,7 @@ describe("text and message decoders", () => {
       },
       { requiredKeys: ["channels"] },
     );
-    fc.assert(
+    return fc.assert(
       fc.property(fc.oneof(compact.map((value) => JSON.stringify(value)), line), (text) => {
         let parsed: unknown;
         try {
@@ -182,7 +182,7 @@ describe("text and message decoders", () => {
   });
 
   it("the audio thread's messages decode to finite numbers or to nothing", () => {
-    fc.assert(
+    return fc.assert(
       fc.property(fc.anything(), (message) => {
         decodesOrRefuses(() => parseBreathWorkletMessage(message));
         decodesOrRefuses(() => parseVocalTelemetry(message));

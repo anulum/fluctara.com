@@ -14,7 +14,7 @@ const seconds = fc.double({ min: 1, max: 43_200, noNaN: true });
 
 describe("acoustic dose projection properties", () => {
   it("doubles the dose when the time doubles or the level rises by 10*log10(2) dB", () => {
-    fc.assert(fc.property(level, seconds, (dba, elapsed) => {
+    return fc.assert(fc.property(level, seconds, (dba, elapsed) => {
       const dose = projectAcousticDose(dba, elapsed).dose_percent_80dba_8h;
       const longer = projectAcousticDose(dba, 2 * elapsed).dose_percent_80dba_8h;
       const louder = projectAcousticDose(dba + 10 * Math.log10(2), elapsed).dose_percent_80dba_8h;
@@ -25,7 +25,7 @@ describe("acoustic dose projection properties", () => {
 
   it("never lowers the advisory status for a louder or longer exposure", () => {
     const severity = { nominal: 0, caution: 1, exceeded: 2 } as const;
-    fc.assert(fc.property(level, level, seconds, seconds, (a, b, s, t) => {
+    return fc.assert(fc.property(level, level, seconds, seconds, (a, b, s, t) => {
       const low = projectAcousticDose(Math.min(a, b), Math.min(s, t)).status;
       const high = projectAcousticDose(Math.max(a, b), Math.max(s, t)).status;
       expect(severity[high]).toBeGreaterThanOrEqual(severity[low]);
@@ -88,7 +88,7 @@ const commands = [
 
 describe("acoustic dose tracker state machine", () => {
   it("depends only on the accepted samples since the last reset, not on how they were split", () => {
-    fc.assert(
+    return fc.assert(
       fc.property(fc.commands(commands, { maxCommands: 40 }), (sequence) => {
         fc.modelRun(() => ({ model: { left: [], right: [] }, real: new AcousticDoseTracker(RATE_HZ) }), sequence);
       }),

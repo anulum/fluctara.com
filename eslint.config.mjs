@@ -27,6 +27,10 @@ const eslintConfig = defineConfig([
           selector: 'MemberExpression:matches([object.property.name="AbortSignal"], [object.property.value="AbortSignal"]):matches([property.name="any"], [property.value="any"])',
           message: "Use src/lib/abort-signals.ts for browser compatibility.",
         },
+        {
+          selector: 'ExpressionStatement > CallExpression[callee.object.name="fc"][callee.property.name=/^(assert|check)$/]',
+          message: "Return or await the property: its result is a promise, and the test would pass without it.",
+        },
       ],
     },
   },

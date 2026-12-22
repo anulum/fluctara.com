@@ -212,7 +212,7 @@ describe("bedGainLinear", () => {
   const level = fc.double({ min: MIN_GAIN_DB, max: 0, noNaN: true });
 
   it("is the nearest float32 at or below the level", () => {
-    fc.assert(
+    return fc.assert(
       fc.property(level, (gainDb) => {
         const gain = bedGainLinear(gainDb);
         expect(Math.fround(gain)).toBe(gain);
@@ -225,7 +225,7 @@ describe("bedGainLinear", () => {
   });
 
   it("keeps a bed clamped to the headroom of any carrier within the ceiling", () => {
-    fc.assert(
+    return fc.assert(
       fc.property(fc.double({ min: 0.01, max: 0.88, noNaN: true }), (amplitude) => {
         const decision = admitBed(makePlan([makeScene(amplitude, 60_000, 250)]), 0, MIN_GAIN_DB);
         if (decision.outcome !== "clamped") throw new Error("expected a clamp");
@@ -251,7 +251,7 @@ describe("the bound against real samples", () => {
     const curve = fc.constantFrom<CrossfadeCurve>("raised-cosine", "linear", "logarithmic", "hold");
     // 200 Hz is the first scene's own carrier, so the crossfade is correlated.
     const carrier = fc.oneof(fc.constant(200), fc.integer({ min: 100, max: 400 }));
-    fc.assert(
+    return fc.assert(
       fc.property(amplitude, amplitude, phase, curve, carrier, (first, second, shift, shape, hz) => {
         const plan = makePlan([
           makeScene(first, 1_000, 250, shape, 200),

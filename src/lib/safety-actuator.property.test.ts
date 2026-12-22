@@ -26,7 +26,7 @@ function opensslSha256(bytes: Uint8Array): Uint8Array {
 
 describe("safety dose properties", () => {
   it("never leaves 0..1 and never exceeds the supervisor's scale while a run is engaged", () => {
-    fc.assert(fc.property(sample, sample, sample, (optical, firstDecisionMs, nowMs) => {
+    return fc.assert(fc.property(sample, sample, sample, (optical, firstDecisionMs, nowMs) => {
       const dose = safetyDoseDecision({ engaged: true, optical, firstDecisionMs, nowMs });
       const permitted = optical !== null && Number.isFinite(optical) ? Math.min(1, Math.max(0, optical)) : 0;
       expect(dose.opticalScale).toBeGreaterThanOrEqual(0);
@@ -37,14 +37,14 @@ describe("safety dose properties", () => {
 
   it("only rises with time after the first decision", () => {
     const clock = fc.double({ min: 0, max: 1e9, noNaN: true });
-    fc.assert(fc.property(fc.double({ min: 0, max: 1, noNaN: true }), clock, clock, clock, (optical, start, a, b) => {
+    return fc.assert(fc.property(fc.double({ min: 0, max: 1, noNaN: true }), clock, clock, clock, (optical, start, a, b) => {
       const at = (nowMs: number) => safetyDoseDecision({ engaged: true, optical, firstDecisionMs: start, nowMs }).opticalScale;
       expect(at(Math.min(a, b))).toBeLessThanOrEqual(at(Math.max(a, b)));
     }));
   });
 
   it("never raises a haptic amplitude, whatever the scale", () => {
-    fc.assert(fc.property(fc.double(), fc.double(), (amplitude, scale) => {
+    return fc.assert(fc.property(fc.double(), fc.double(), (amplitude, scale) => {
       const scaled = scaleHapticAmplitude(amplitude, scale);
       expect(scaled).toBeGreaterThanOrEqual(0);
       expect(scaled).toBeLessThanOrEqual(Number.isFinite(amplitude) ? Math.max(0, amplitude) : 0);
@@ -52,7 +52,7 @@ describe("safety dose properties", () => {
   });
 
   it("reports the largest magnitude of a finite block and never hides a non-finite sample", () => {
-    fc.assert(fc.property(fc.array(fc.double(), { minLength: 1, maxLength: 64 }), (values) => {
+    return fc.assert(fc.property(fc.array(fc.double(), { minLength: 1, maxLength: 64 }), (values) => {
       const peak = safetyPeakSample(values)!;
       if (values.every(Number.isFinite)) expect(peak).toBe(Math.max(...values.map(Math.abs)));
       else expect(Number.isFinite(peak)).toBe(false);
@@ -62,7 +62,7 @@ describe("safety dose properties", () => {
 
 describe("flight hash properties", () => {
   it("matches OpenSSL for any message, padding boundaries included", () => {
-    fc.assert(
+    return fc.assert(
       fc.property(fc.uint8Array({ maxLength: 200 }), (message) => {
         expect(safetySha256(message)).toEqual(opensslSha256(message));
       }),
@@ -73,7 +73,7 @@ describe("flight hash properties", () => {
   it("covers every field of the entry and the previous hash", () => {
     const byte = fc.integer({ min: 0, max: 255 });
     const prev = fc.uint8Array({ minLength: 32, maxLength: 32 });
-    fc.assert(fc.property(fc.double(), byte, byte, fc.double(), fc.double(), fc.double(), prev, (ts, state, reason, optical, audio, haptic, previous) => {
+    return fc.assert(fc.property(fc.double(), byte, byte, fc.double(), fc.double(), fc.double(), prev, (ts, state, reason, optical, audio, haptic, previous) => {
       const layout = Buffer.alloc(66);
       layout.writeDoubleLE(ts, 0);
       layout[8] = state;
