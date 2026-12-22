@@ -16,7 +16,7 @@ Fluctara — Web application README
 
 [![CI](https://github.com/anulum/fluctara.com/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara.com/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/anulum/fluctara.com/branch/main/graph/badge.svg?precision=2)](https://codecov.io/gh/anulum/fluctara.com)
-[![Version](https://img.shields.io/badge/version-0.3.3-blue)](https://github.com/anulum/fluctara.com/releases)
+[![Version](https://img.shields.io/badge/version-0.4.0-blue)](https://github.com/anulum/fluctara.com/releases)
 [![Docs](https://img.shields.io/badge/docs-guides-blue)][guides]
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara.com)](https://api.reuse.software/info/github.com/anulum/fluctara.com)

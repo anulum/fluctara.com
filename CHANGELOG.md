@@ -14,6 +14,674 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-22
+
+A sensory atlas, privacy and audio release. The body map opens in three dimensions and compares devices,
+reference sections and local scans. The study builder offers a double-blind comparison of a beat with a
+matched sham. Tactile output follows a profile of the transducer and a limit on the vibration dose. Tonal
+playback keeps its phase when the browser skips frames.
+
+### Before you upgrade
+
+- This release needs version 0.4.0 of the backend. Release the backend first.
+- A person who has not given the biometric choice sees a notice with a link to Privacy where the backend
+  now asks for that choice: personal study records, EVS, calibration, sleep, mood and tracker entries.
+- A choice made under an earlier notice must be made again.
+- A sensor that sends only a breath signal no longer keeps a closed-loop session running.
+
+### Fixed (2026-12-22 — Test order with a real backend)
+
+- Unit tests that share one real backend run in their written order, because later
+  tests use the records that earlier ones create. All other tests stay in random
+  order.
+
+### Fixed (2026-12-22 — Bed gain rounding)
+
+- The gain of a sound bed is rounded down to a value that the audio engine can store. Rounding to
+  the nearest value could raise a bed at the limit above the peak ceiling by one rounding step.
+
+### Added (2026-12-22 — Benchmark uncertainty)
+
+- Every benchmark reports the mean of its repeated timings with its uncertainty at 95 % coverage.
+
+### Changed (2026-12-22 — Breath-only serial sensors)
+
+- A serial sensor that sends only a breath signal gives the supervisor no safety input, so the
+  session stops after the three-second signal hold. A frame that grades its own signal quality keeps
+  the session running.
+
+### Fixed (2026-12-22 — Sensor channels by quantity and unit)
+
+- The local closed loop no longer treats every sensor channel as EEG. A heart rate, an oxygen value
+  or a battery level used to reach the EEG control slot. Each channel now goes to a slot only when
+  its measure and its declared unit fit that slot.
+- The safety supervisor no longer reads other signals as an EEG peak. A beat interval of 900 ms
+  counted as 900 µV, so the 0.1 Hz RSA demonstration stopped by itself after three seconds. Serial
+  heart data now gives the supervisor a heart rate and an RMSSD.
+- EEG that a serial sensor declares in volts, millivolts or nanovolts is converted to microvolts, and
+  beat intervals in seconds to milliseconds. An EEG of 0.5 mV used to count as 0.5 µV and could not
+  stop a session.
+- A serial line must name its unit for every measure except EEG and heart rate, and a unit that does
+  not fit the measure is refused before the frame is sent on. A full serial frame with missing,
+  miscounted or non-finite samples is refused too.
+
+### Fixed (2026-12-22 — Console warnings in tests)
+
+- The vagal rhythms page gave its allowance and its player the same React key,
+  so React could duplicate or drop one of them.
+- An emptied number field of the tinnitus and protocol sound forms is empty
+  instead of holding an invalid number.
+- The studio editor keeps an optional generator setting editable when a saved
+  project does not contain it.
+- A console warning now fails the unit test that causes it, including the
+  message about updates outside act(). The tests that caused that message
+  now wait for the page to settle.
+
+### Added (2026-12-22 — coverage badge)
+
+- The README shows the coverage of the main unit suite that CI publishes on Codecov.
+
+### Fixed (2026-12-22 — Dependency canary selection)
+
+- The weekly dependency canary runs only the unit tests that need no backend.
+  Vitest ignored the exclusions it was given, so the canary failed on tests that
+  could not start one.
+
+### Added (2026-12-22 — Guide index, public coverage and FAIR record)
+
+- The built documentation site holds an `llms.txt` with the title, the first
+  sentence and the page of every guide, and the link check refuses a site
+  whose index does not match its guides.
+- CI publishes the line coverage of the main unit suite on Codecov after its
+  own thresholds pass.
+- `docs/fair4rs.md` compares the repository with the FAIR principles for
+  research software and names the gaps.
+
+### Fixed (2026-12-22 — Licence of JSON files)
+
+- Every JSON file added since 2026-10-01 has its licence and copyright in a
+  file beside it, because JSON has no comments.
+
+### Fixed (2026-12-22 — Missing sensor samples)
+
+- A serial sensor line with a missing sample is refused. The app read `null`, an empty text and
+  `true` as the numbers 0, 0 and 1.
+- A device name that is not valid UTF-8 is refused with a clear message.
+
+### Added (2026-12-22 — DOI of the archived releases)
+
+- The README and the citation file name the DOI under which Zenodo archives the releases since 0.3.2.
+
+### Security (2026-12-22 — Semgrep scan of the sources)
+
+- CI scans the TypeScript, JavaScript and Python sources with the public Semgrep rule packs.
+  A finding fails the run unless `config/semgrep-reviewed.json` lists it with the reason why
+  it is safe.
+
+### Added (2026-12-22 — supply-chain scorecard)
+
+- OpenSSF Scorecard rates the default branch after every push and weekly, and publishes the result.
+
+### Fixed (2026-12-22 — credits for adapted data)
+
+- `NOTICE.md` names the source, holder, licence and files of all adapted anatomy and study
+  data. `REUSE.toml` now states the CC BY and CC BY-SA parts of the atlas pages, which it had
+  listed as AGPL only.
+- Five unused icons of the framework's project template are gone from `public/`. They had been
+  recorded as Fluctara's own work.
+
+### Changed (2026-12-21 — Import layers)
+
+- ESLint now enforces the import layers: route modules may use components
+  and the library, components may use the library, and the library uses
+  neither at run time. The room sharing scopes moved into the library, which
+  had imported them from a component.
+
+### Changed (2026-12-21 — Random test order)
+
+- Unit tests now run in random order inside every file. A failure prints the
+  seed that repeats it with `vitest run --sequence.seed=<seed>`. Three test
+  files that relied on an earlier test's state now start from their own.
+
+### Changed (2026-12-21 — browser engine rebuilt after lint attributes)
+
+- Rebuilt the browser WebAssembly module after Rust lint attributes moved
+  source lines that its panic locations name. Behaviour, size, bindings and
+  the audio worklet module are unchanged.
+
+### Added (2026-12-21 — Weekly quality checks)
+
+- Generated-input tests hold the browser safety dose, the haptic scale, the
+  flight-record hash and the acoustic dose to their rules. A state machine
+  checks that the dose meter does not depend on how audio is split.
+- A weekly workflow mutates the safety, session and consent modules, reports
+  unused code and undeclared dependencies for review, and tries the newest
+  dependency versions within their declared majors.
+- The session tests now cover lineage comparison, failed token rotation and
+  every route that changes the sign-in cookie.
+
+### Added (2026-12-20 — Account changes in the sensory map)
+
+- Test that signing in from a second tab closes the first account’s 3D scene
+  and clears the device inspection and pending synthetic rate.
+
+### Fixed (2026-12-20 — Ambient playback clock)
+
+- Ambient playback continues from the next unplayed sample if the browser
+  reports a repeated or earlier audio frame. Progress continues to the end
+  of the track even if the reported clock stalls.
+
+### Added (2026-12-20 — Anatomy delivery)
+
+- Account for anatomy downloads from JavaScript in the API inventory.
+- Check server pack availability and local scan isolation across account changes.
+
+### Added (2026-12-20 — coverage checks)
+
+- Run `node scripts/coverage-ratchet.mjs` on a clean checkout of the latest
+  successful main push with authenticated GitHub CLI access. Review the
+  resulting diff before applying it. Existing coverage floors never decrease.
+
+### Fixed (2026-12-20 — Whole-body projection orientation)
+
+- Align whole-body rotation with the Sensory camera. Choose the front, right,
+  back or left view without rotating the transverse section. Anatomical
+  side labels stay fixed on the section in the web and offline viewers.
+- Repeat the live scale bar length as readable text below the section.
+
+### Changed (2026-12-20 — Human Holonomic Atlas)
+
+- Link the research tools from the atlas overview and share their visual
+  theme offline. Choose a forearm section in the anatomical overview and
+  switch between depth shading and the original whole-body contours.
+
+### Fixed (2026-12-20 — Microphone recovery)
+
+- A damaged microphone sample no longer prevents later breathing estimates.
+  The app discards the affected interval and waits for fresh input before
+  reporting a valid estimate again.
+
+### Fixed (2026-12-20 — browser export size)
+
+- Shared medium-sized modules across browser routes and limited utility CSS
+  generation to production JSX and TSX views. The atlas fits the existing
+  JavaScript and stylesheet budgets without changing the audio worklets.
+
+### Added (2026-12-20 — Reference calibration interoperability)
+
+- Verify that the body map imports and re-exports all 19 sensor positions
+  on each of three reference surfaces without changing their coordinates.
+
+### Fixed (2026-12-20 — Catalogue camera focus)
+
+- Apply the selected catalogue location when the map opens, without waiting
+  for a timer. Later device updates preserve manual camera adjustments.
+
+### Changed (2026-12-20 — Landmark comparison view)
+
+- Show the reason for each rejected scan pair, the number of held-out
+  matches used and signed changes on a shared scale. Explore a labelled
+  synthetic example without loading a report. Keep each pair together
+  on narrow screens and distinguish small changes from ties.
+
+### Added (2026-12-20 — function complexity checks)
+
+- CI and local preflight now check cyclomatic complexity in application code,
+  browser worklets and build scripts. New functions may score at most 10.
+  Existing functions above 10 may only keep or reduce their score.
+- Run `pnpm complexity` to check the limits. After simplifying a function,
+  run `pnpm complexity --update` and include the reduced limits in the change.
+
+### Changed (2026-12-20 — Vitest coverage thresholds)
+
+- The main test suite now requires 95.69 % statement coverage, 93.93 % branch coverage,
+  95.51 % function coverage and 96.85 % line coverage. These thresholds use the
+  exact counts from run 50564051487 at `3f69edf`, rounded down to two decimal places.
+
+### Added (2026-12-20 — Declared landmark cohorts)
+
+- Show scan modalities and the declared fit protocol in the Atlas cohort viewer. Keep older reports readable and flag missing participant grouping.
+
+### Added (2026-12-20 — Device site mapping)
+
+- Explore 46 catalogue associations in the 2D and 3D body map. Switch between
+  sites, identify related feedback loops and return to the same catalogue card
+  without selecting a device for connection or changing a live stream.
+
+### Fixed (2026-12-20 — account email change links)
+
+- The release checks now require the email change confirmation page in the
+  local export and the staged release. Public verification also checks the
+  link after activation and restores the previous release if the check fails.
+
+### Added (2026-12-20 — Expanded sensory anatomy)
+
+- Expand the live 3D view to the viewport. Keep the selected sensor, camera,
+  anatomy, depth probe and cut when returning to the map.
+
+### Changed (2026-12-20 — Expanded sensory feedback)
+
+- Follow sensor inputs, the controller and outputs inside expanded 3D anatomy.
+  Selecting a phase pauses the illustration and keeps the inline view in sync.
+  A closed decision gate disables stepping and identifies the blocked output.
+
+### Fixed (2026-12-20 — Devices anatomy viewport)
+
+- Show the whole 3D canvas when opening the Sensory volume on phones and
+  desktops. Open with the keyboard to rotate immediately with the arrow keys.
+  A delayed load respects navigation to another section.
+
+### Added (2026-12-20 — Catalogue inspection)
+
+- Document account scoping, device and site selection, and focus return
+  for catalogue navigation in the sensory body map.
+- Describe the geometry, layer controls and camera state of the 3D viewer.
+
+### Changed (2026-12-20 — JavaScript budget for the audio worklet fixes)
+
+- `config/web-baseline.json` raises the `javascriptBytes` budget by 64 KiB, from 2,457,600 B to
+  2,523,136 B (owner decision 2026-12-20). `totalBytes`, the CSS, the largest-asset and the HTML
+  ceilings are unchanged.
+- The eight real-time audio fixes of 2026-12-20 (output delay and route refusal, sensor rate
+  validation, ambient clock, tonal ramps and phase bounds, loopback gap check, breath recovery)
+  add 1,391 B to the export: 2,456,391 B before them and 2,457,782 B after them, measured on local
+  builds. That was 182 B over the old budget, which had 1,209 B of headroom.
+- The raise is larger than this batch needs because the application and the landing page are
+  still growing; it leaves about 64 KB of headroom after the fixes.
+
+### Fixed (2026-12-20 — Sensory reference navigation)
+
+- Follow updated Sensory links and browser history in the open atlas.
+  Show the vertical offset from the original site on the same reference.
+  Switching specimens suppresses the comparison until the reference matches.
+
+### Changed (2026-12-20 — Feedback path layout)
+
+- Keep the controller on the same side of the anatomy as the camera turns.
+  Separate nearby signal paths and label visible endpoints on wider screens.
+
+### Fixed (2026-12-20 — Loopback timing)
+
+- Loopback calibration now distinguishes a change in audio block size
+  from a gap or overlap in the recording.
+
+### Fixed (2026-12-20 — mail preference editing)
+
+- Wait for account loading to finish before fetching mail preferences.
+  Refreshing the same profile preserves unsaved choices. Switching accounts
+  clears the draft and locks the form until the new choices arrive.
+
+### Added (2026-12-20 — Application API methods)
+
+- Resolve the methods used by Studio, audio and geometry clients. Index
+  TypeScript references once per extraction and distinguish session
+  comparisons from actual sends.
+
+### Changed (2026-12-20 — Nerve detail in the anatomy viewer)
+
+- Refine fine branches in nerve and eye views after movement stops.
+  The viewer keeps the same source meshes, sensor positions and depth
+  controls. Hardware without compatible multisampling uses the existing
+  single-sample renderer.
+
+### Changed (2026-12-20 — Output route coverage)
+
+- The main test suite now requires 95.71 % statement coverage, 93.95 % branch coverage,
+  95.52 % function coverage and 96.86 % line coverage. These thresholds use the
+  exact counts from run 50593146330 at `d7e31e1`, rounded down to two decimal places.
+
+### Changed (2026-12-20 — Compact reference sections)
+
+- Reduce the size of the whole-body viewer by 888 bytes while retaining
+  every section and contour in both reference models.
+
+### Fixed (2026-12-20 — Study playback receipts)
+
+- Moving the audio slider in a blinded study no longer counts the skipped
+  interval as playback or unlocks confirmation before playback begins.
+
+### Fixed (2026-12-20 — route measurements)
+
+- Discard numeric loopback measurements when the output changes or disappears.
+  A new device needs its own calibration. Invalid sensor delays now block
+  Tier-1 admission even when the audio output has a valid calibration.
+
+### Fixed (2026-12-20 — audio route latency)
+
+- A manual latency override can no longer shorten a measured output delay and
+  admit a route over the Tier-1 limit at startup or after a route change.
+
+### Fixed (2026-12-20 — Output route refusal)
+
+- Closed-loop audio now refuses invalid output delays at startup and when
+  switching devices. A rejected update can no longer reuse the previous
+  device’s measured latency.
+
+### Fixed (2026-12-20 — changing audio outputs)
+
+- Switching outputs clears the previous device’s transport and numeric delay.
+  Tier-1 playback waits for fresh evidence, even if an earlier device request
+  completes late. The session shows the current route refusal while telemetry catches up.
+  Changes during audio startup invalidate the old measurement before playback.
+  A default selection cannot qualify a different device still reported by the browser.
+
+### Fixed (2026-12-20 — Bilateral scan orientation)
+
+- Reject reversed or indistinguishable lung and kidney surface centres in
+  registered scans and predicted phases. Preserve the current model and
+  its layer selection when an import fails. A single organ remains usable
+  without inventing the opposite side.
+
+### Added (2026-12-20 — Sensory reference sections)
+
+- Open the closest sampled section of the same female or male reference
+  in a separate Atlas tab. Show the distance to the selected plane and
+  keep local scans and personal adjustments out of the link.
+
+### Changed (2026-12-20 — Whole-body sections)
+
+- Show which sampled sections contain the selected structure and navigate
+  directly between them. Keep the full section slider, improve mobile
+  projection layout and limit contour selection to the visible area.
+
+### Changed (2026-12-20 — security metadata)
+
+- Recorded Bandit and the public CodeQL and dependency review checks in the
+  Security Insights inventory.
+
+### Fixed (2026-12-20 — Sensor packet rates)
+
+- Closed-loop audio now rejects sensor packets with a missing, zero or
+  invalid sampling rate on both transports. The message port previously
+  treated some of these packets as 250 Hz data.
+
+### Fixed (2026-12-20 — Local calibration)
+
+- Keep the latest placement, reset or file choice when calibration reads
+  overlap. Reject unexpected profile fields without replacing existing sites.
+
+### Added (2026-12-20 — Sensory catalogue contract)
+
+- Check the public sensory directory against the real device API, map
+  controls and feedback routes during browser integration tests.
+
+### Changed (2026-12-20 — Sensory utility sources)
+
+- Build the anatomy control styles directly from the two viewer modules.
+  Skip unused styles triggered by source text and identifiers.
+
+### Added (2026-12-20 — Reference site height)
+
+- Keep the original Sensory height visible on the body and section strip
+  while browsing other planes. Hide the markers on a different reference.
+
+### Fixed (2026-12-20 — sleep journal requests)
+
+- Keep smaller modules with their browser routes so the sleep journal loads
+  within the existing request limit while larger shared modules stay deduplicated.
+
+### Added (2026-12-20 — Expanded camera controls)
+
+- Switch anatomical viewpoints, read yaw and tilt and adjust atlas zoom
+  in the expanded view. Keep the same camera and magnification on return.
+
+### Added (2026-12-20 — Local Atlas imports)
+
+- Reject ambiguous JSON keys and malformed UTF-8 in local reports and
+  sensor calibration files. Preserve existing placements on refusal.
+- Show extreme cohort errors with a warning when a fit moves a point
+  beyond the original coordinate range.
+
+### Fixed (2026-12-20 — Experiment Studio)
+
+- Keep an open study and its playback session when the same account's
+  profile refreshes. Clear the workspace immediately on account change.
+
+### Fixed (2026-12-20 — worklet monitoring)
+
+- Closed-loop monitoring clears unreadable measurements and recovers when a
+  valid report arrives. Sleep gate refusals now display a pause notice.
+
+### Fixed (2026-12-20 — Tonal playback through frame gaps)
+
+- Tonal playback now finishes a mute or pitch change on schedule when the
+  browser skips audio frames. Both channels resume at the expected phase.
+
+### Fixed (2026-12-20 — Tonal start phase)
+
+- Tonal playback rejects invalid starting phases before they can produce
+  nonfinite audio samples. A scheduled source keeps the phase values it
+  validated even when the caller later edits the original settings.
+
+### Changed (2026-12-20 — browser engine rebuild)
+
+- Rebuilt the browser and audio worklet WebAssembly modules from the reorganised
+  Rust sources. The JavaScript bindings, TypeScript declarations and exported
+  interface remain unchanged. The audio worklet binary remains 118,523 bytes.
+
+### Changed (2026-12-20 — deterministic browser sampling)
+
+- Rebuilt the browser and audio worklet WebAssembly modules with the shared
+  random number generator. The JavaScript bindings, TypeScript declarations
+  and exported interfaces are unchanged. The worklet now uses 118,926 bytes.
+
+### Fixed (2026-12-20 — worklet documentation audit)
+
+- The documentation audit now measures each original worklet once, even after a local
+  development build creates content-hashed copies. New source files still start with a
+  zero allowance for undocumented exports.
+
+### Changed (2026-12-20 — closed-loop worklet)
+
+- Separated sensor packets, telemetry, route checks and module loading from audio session management.
+  The public worklet imports, shared buffer layouts and route refusal order are unchanged.
+
+### Added (2026-12-19 — lint every tracked Dockerfile)
+
+- CI and local preflight run Hadolint 2.16.1 on all tracked Dockerfiles, including the development container.
+  Run `pnpm lint:dockerfiles` to reproduce the check locally.
+
+### Added (2026-12-19 — strict Python checks for frontend tooling)
+
+- CI and preflight check all tracked Python files against the backend used to render audio fixtures.
+  The noise generator now uses the backend's five allowed noise colours at both sample rates.
+
+### Added (2026-12-19 — interactive sensory atlas)
+
+- Trace feedback paths on a rotatable body map. The view marks blocked paths
+  and distinguishes illustrative pulse timing from estimates based on recent
+  R–R intervals. The two-dimensional diagram remains available without WebGL.
+
+### Changed (2026-12-18 — the app ships the closed-loop engine rebuilt from its reorganised sources)
+
+- The app's `fluctara_wasm_bg.wasm` and `fluctara_worklet_wasm_bg.wasm` are the engines rebuilt from the server's reorganised closed-loop sources, and `config/wasm-provenance.json` records them. They render the same audio bit for bit; the worklet engine stays under its 120,000-byte budget at 118,523 bytes.
+
+### Fixed (2026-12-18 — mail preferences stay locked when they cannot load)
+
+- When your saved mail choices cannot be loaded, the mail preferences page now keeps every switch locked and offers a retry, instead of showing default choices that a save would have written over your real ones. The message no longer repeats the raw technical error.
+
+### Fixed (2026-12-18 — mail preferences keep your changes)
+
+- The mail preferences page now waits until your saved choices have loaded before you can change them, so a slow load can no longer undo a box you had just ticked.
+
+### Changed (2026-12-18 — the Vitest coverage floors rise to the last green measurement)
+
+- The main Vitest coverage thresholds rise from 95.53/93.58/95.39/96.73 to 95.66/93.82/95.48/96.82 (statements/branches/functions/lines). These are the totals the green CI run 50255191940 measured at eecef29, floored to two decimals.
+
+### Added (2026-12-17 — Bandit for the frontend's Python tooling)
+
+- `pnpm lint:python-security` runs Bandit 1.9.4 over every tracked Python file. Today these are the changelog renderer and the ambient fixture builder.
+  - It runs at medium severity, the level the backend gate uses.
+  - It runs in preflight and in the static-analysis job.
+- Bandit comes from a new hash-locked set, `requirements-ci-bandit.txt`.
+  - Its shared dependencies are constrained to the versions of the audit and lint sets.
+  - `pnpm audit:python` audits it in a second pip-audit call, because pip-audit refuses a package listed in two files of one call.
+  - The development container installs it too.
+- Both files pass. The two Low findings in the renderer are its list-form subprocess call to Scriv.
+
+### Added (2026-12-17 — the development container is built and checked in CI)
+
+- A new CI job, `development-container`, uses the container the way an editor does:
+  - it builds the image from `.devcontainer` with its pinned base images;
+  - it runs the post-create command as the container's `node` user over the checkout;
+  - it then runs `.devcontainer/check-environment.sh`, which CONTRIBUTING now names. The script prints the Node.js, pnpm and Python versions, checks the changelog preview and type-checks the app.
+- `pnpm lint:shell` now takes every tracked shell script from git, so the `.devcontainer` scripts are checked too.
+- A test keeps the job, `devcontainer.json`, the Dockerfile and CONTRIBUTING in step.
+
+### Changed (2026-12-17 — JavaScript budget for the tactile transducer unit)
+
+- `config/web-baseline.json` raises the `javascriptBytes` budget by 32 KiB, from 2,424,832 B to
+  2,457,600 B (owner decision 2026-12-17). `totalBytes`, the CSS, the largest-asset and the HTML
+  ceilings are unchanged.
+- The tactile transducer unit added 16,166 B to the export: 2,420,605 B before it, 2,436,771 B
+  after it, measured on local builds. That covers the 17-profile transducer catalogue with its
+  citations, the Shokz air+bone routing, the controllers' dose-limiter wiring, and the 2,974 B
+  dose worklet. The budget had 4,227 B of headroom before the unit and has about 21 KB after it.
+- `config/wasm-provenance.json` matches the backend record again. The backend refreshed only the
+  input fingerprint; the shipped bytes are unchanged.
+
+### Security (2026-12-17 — the accepted minimatch advisories reviewed again)
+
+- GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4 were reviewed again on their due date. typedoc
+  0.28.20 is still the latest release and still requires `minimatch ^10.2.5`; its 1.0.0 dev
+  builds are older and require `^3.0.0`. Both advisories are still active and fixed only in
+  minimatch 11. The path stays documentation tooling, absent from the production dependency
+  tree. The next review is due 2026-12-31 in `osv-scanner.toml` and `pnpm-workspace.yaml`.
+
+### Added (2026-12-17 — tactile transducer profiles and the in-graph vibration-dose limiter)
+
+- The tactile stem ships 17 primary-source transducer calibration profiles and Shokz air+bone
+  routing, inside `[25, 80] Hz` and at or below `-12 dBFS`.
+- The vibration dose is now limited on the output the transducer receives. The new
+  `fluctara-tactile-dose-v1` `AudioWorklet` (`public/tactile-dose-worklet.js`) sits between the
+  ceiling and the transducer. It runs the Rust ISO 2631-1 / ISO 5349-1 limiter of the worklet
+  engine, which counts every sample and scales it by a taper that never rises and ends in
+  silence at the exposure limit value.
+- `createTactileDoseLimiter` verifies the worklet and the engine against the runtime module
+  manifest. Tactile output refuses to start without a running limiter, and the discrete
+  multichannel attach requires one.
+- `setDoseTaperGain` now only caps the limiter's gain. A caller may lower the digital proxy
+  limits, never raise them.
+- The controller status carries the limiter's last dose report. A profile switch that would
+  count dose differently needs a restart.
+- Removed: the TypeScript dose tracker, which only the tests used. The browser proof now
+  renders the production graph: the gain of a strict-limit render against a default render of
+  the same stem starts at 1, never rises, and ends in exact silence. Headphone channels stay
+  bit-exact.
+- The worklet is compacted and listed in the runtime module manifest like the other worklets,
+  and `pnpm test:tactile-dose-worklet` covers it in full.
+
+### Added (2026-12-16 — double-blind beat versus sham studies)
+
+- The study builder offers a double-blind comparison of a binaural beat with
+  its matched sham: carrier, beat (0.5 Hz steps) and session minutes, with no
+  programmes. Without two qualified programmes it is the only design offered.
+- The workspace plays today's concealed session: it loads an opaque ticket and
+  the loop, counts the seconds actually played across loop restarts, and
+  confirms the session; the period's record unlocks only after that.
+- Once the study ends, the workspace lists the revealed arms and checks them
+  against the commitment fixed when the study was created.
+
+### Added (2026-12-16 — interactive cognitive tasks on the gamma page)
+
+- The gamma page runs three short browser-timed tasks, a 2-back memory task, a
+  Stroop colour task and trail making A, from material drawn with a fresh seed,
+  and has the server score and keep each result. It shows the score, the change
+  from the first result and the server's note, framed as personal tracking, not
+  a diagnosis or a screening.
+- When the cognitive results choice is not given, nothing is kept and the page
+  points to Privacy.
+
+### Changed (2026-12-16 — personal study records ask for the biometric choice)
+
+- The study workspace shows a notice with a link to Privacy when the server
+  refuses a period record, a deviation or adverse-event details because the
+  biometric choice is not given, instead of the raw refusal. It explains that a
+  stop is still recorded as a fixed note.
+- When another tab withdraws the biometric choice, the workspace reloads the
+  study, whose health records the server has deleted.
+
+### Changed (2026-12-15 — CI follows the backend after its store and scan corrections)
+
+- The CI backend pin moves to the backend main that carries the account-store and input-scan corrections of 2026-12-14 and 2026-12-15.
+
+### Changed (2026-12-15 — EVS consent in the discovery panel)
+
+- The habituation check clears refused EVS inputs and stale results, links to privacy choices and resets the form on account changes.
+- The calibration passport distinguishes biometric and personalisation consent when saving an alpha frequency.
+
+### Changed (2026-12-15 — choices are recorded under each purpose's notice version)
+
+- The privacy page and onboarding send the notice version of the purpose being decided, read from the registry, instead of the version of the whole registry. A registry that does not publish per-purpose versions is still served by its registry version.
+
+### Changed (2026-12-15 — Python 3.14 for the repository checks)
+
+- CI, the development container and the contributor setup use Python 3.14.10
+  for the repository checks and for the backend runtime of the end-to-end and
+  model qualification jobs, which install the backend's Python 3.14 lock. The
+  locked tools are recompiled for Python 3.14; REUSE moves to 6.3.0, which
+  ships a wheel, so the development container no longer builds it from source
+  and its separate build-backend lock is gone.
+
+### Changed (2026-12-14 — CI follows the backend with strict request contracts)
+
+- The CI backend pin moves to the backend main that enforces strict request contracts on the session, intelligence, protocol, hub and knowledge routes.
+
+### Changed (2026-12-14 — CI follows the current backend)
+
+- The CI backend pin moves to `23d5a015`, the backend that clears the mood journal and tracker when the biometric choice is withdrawn.
+
+### Changed (2026-12-14 — Pull-request real browser suites and backend-pin modularity audit)
+
+- `.github/workflows/ci-product-validation.yml` now runs the real-backend Playwright suites on non-Dependabot same-repository pull requests as well as pushes against the pinned backend checkout, routing fork and Dependabot pull requests (which do not receive Actions secrets) to the synthetic `--grep-invert` fallback while keeping cost benchmarks push-only.
+- `scripts/audit-ci-workflow-modularity.mjs` now requires all three backend qualification checkouts across `ci-unit-quality.yml` and `ci-product-validation.yml` to share one full 40-character commit SHA, requires non-Dependabot same-repository pull-request execution for the real-backend browser steps, and restricts the synthetic fallback to fork and Dependabot pull requests.
+
+### Changed (2026-12-13 — dependency and toolchain refresh)
+
+- The app builds with Node.js 26.15.0 and pnpm 12.29.0, in CI and in the development container.
+- jsdom 31.2.0, Geist 1.10.0 and the newest patch releases of the test and type packages are in the lock; the PostCSS and Browserslist overrides move to 8.5.35 and 4.29.6.
+- The WebAssembly engine is rebuilt from the refreshed Rust lock of the backend.
+- ESLint stays at 9, TypeScript at 6, Vite at 8.3.8 and Playwright at 1.65.2.
+
+### Added (2026-12-12 — Nightly browser smoke)
+
+- Verify sign-in, registration and recovery navigation in Firefox and WebKit over local HTTPS each night.
+
+### Changed (2026-12-12 — Browser engine provenance)
+
+- Updated the browser engine record after validation changed in the
+  shared EEG processor. Both browser binaries are byte-identical.
+
+### Added (2026-12-12 — Release evidence)
+
+- Identify the application by package URL in the runtime inventory and include the inventory digest in the signed release subjects.
+
+### Fixed (2026-12-12 — SCPN calibration privacy)
+
+- Check the biometric choice before sending typed frequencies. Show how to manage consent or continue without personal inputs.
+- Clear the SCPN view and pending input when the browser reports withdrawal from another tab.
+
+### Added (2026-12-12 — static release archive)
+
+- Compare complete same-origin exports from two independent builds, including the service worker and per-route browser policies.
+- Sign the matching archive and checksum manifest for public version tags and retain their build provenance.
+
+### Fixed (2026-12-12 — mood journal and questionnaire choices)
+
+- The mood journal checks consent before sending your ratings. Manage this choice in Privacy.
+- Withdrawing consent clears your draft and the weekly summary. The tracker refreshes its day and trends without diary entries.
+
+### Fixed (2026-12-12 — tracker self-reports)
+
+- The tracker checks your choice before sending a value or note. You can still view permitted imports when recording is paused.
+- Withdrawing permission clears your draft and refreshes the tracker and weekly plan in other open tabs.
+
+### Added (2026-12-10 — a reproducible frontend development environment)
+
+- Open the frontend in a development container with pinned Node.js, pnpm and Python, and install the application from its dependency lock.
+- Start development with the Webpack configuration used by the application build.
+- Preview dated changelog fragments in the existing Unreleased section before preparing a release.
+
 ### Fixed (2026-12-12 — Web Serial)
 
 - Compact and full serial frames now interpret a missing `cardiac.hr` unit as
