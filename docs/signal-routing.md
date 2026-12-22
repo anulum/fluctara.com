@@ -115,6 +115,22 @@ Single-scene starts were slower in both corrected runs. At 64 scenes the
 varied across runs. These measurements do not isolate the cost of a clock
 gap. All runs retained the same node counts and reported no browser errors.
 
+The comparison was repeated on 2026-12-22 with 40 runs on the same shared
+host and Chrome version, in blocks of old, new, new, old. The one-minute load
+was between 27 and 37 on 12 threads. Each cell shows the median of the 20 run
+medians for the start, and the median difference between neighbouring runs
+with its 95 % bootstrap interval, all in milliseconds.
+
+| Rate (Hz) | Scenes | 3eed2dd | Corrected | Difference | Slower pairs |
+| ---: | ---: | ---: | ---: | --- | ---: |
+| 44100 | 1 | 19.9 | 19.5 | -0.1 (-6.3 to 8.3) | 10 of 20 |
+| 44100 | 64 | 32.3 | 25.9 | -2.0 (-19.9 to 4.7) | 10 of 20 |
+| 48000 | 1 | 18.5 | 11.3 | -0.6 (-4.3 to 1.0) | 7 of 20 |
+| 48000 | 64 | 40.4 | 25.2 | -7.6 (-15.6 to 0.2) | 6 of 20 |
+
+The slower single-scene starts of 2026-12-20 did not recur. The host was not
+isolated, so the intervals show how much of a difference this load could hide.
+
 ### Tonal playback through a clock gap
 
 A live frequency, pulse or level change glides over 12 ms. If the browser
