@@ -11,21 +11,31 @@ import { randomUUID } from "node:crypto";
 import { createWriteStream, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
+import { configure, getConfig } from "@testing-library/react";
 
 interface Session { token: string; csrf: string; password?: string; user: { id: string; email: string; display_name: string } }
 const originalFetch = globalThis.fetch.bind(globalThis);
+const defaultWait = getConfig().asyncUtilTimeout;
+/** How long a page may wait for an answer: a real server on a busy host needs more than the default second. */
+const SERVER_WAIT = 15_000;
 const pendingResponses = new Set<Promise<void>>();
 let origin = "";
 let processHandle: ChildProcess | null = null;
 let sessions: Session[] = [];
 let selected: Session | null = null;
-let followsIssuedSession = false;
+let cookieJar: Map<string, string> | null = null;
 
 /** Select a real disposable account; null sends an anonymous actual request. */
 export function selectAccount(index: number | null): void {
   selected = index === null ? null : sessions[index];
   if (selected) document.cookie = `fl_csrf=${selected.csrf}; path=/`;
   else document.cookie = "fl_csrf=; max-age=0; path=/";
+  if (cookieJar) cookieJar = sessionCookies();
+}
+
+/** The cookies of the selected account as its fixture issued them. */
+function sessionCookies(): Map<string, string> {
+  return new Map(selected ? [["fl_access", selected.token], ["fl_csrf", selected.csrf]] : []);
 }
 
 /** The generated password of the selected account, for the fixtures that write one. */
@@ -34,19 +44,19 @@ export function accountPassword(): string {
   return selected.password;
 }
 
-/** From now on keep the session that an answer issues for the selected account, as a browser keeps its cookies. */
-export function followIssuedSession(): void { followsIssuedSession = true; }
+/** From now on keep every cookie that an answer sets or deletes, as a browser does. */
+export function keepIssuedCookies(): void { cookieJar = sessionCookies(); }
 
-/** Take the access and CSRF cookies of one answer over into the selected account. */
-function keepIssuedSession(response: Response): void {
-  const issued = new Map(response.headers.getSetCookie().map((cookie) => {
-    const [name, value] = cookie.split(";", 1)[0].split("=", 2);
-    return [name, value];
-  }));
-  const [token, csrf] = [issued.get("fl_access"), issued.get("fl_csrf")];
-  if (!selected || !token || !csrf) return;
-  selected = { ...selected, token, csrf };
-  document.cookie = `fl_csrf=${csrf}; path=/`;
+/** Take the cookies of one answer over; the page itself can read only the CSRF cookie. */
+function storeIssuedCookies(jar: Map<string, string>, response: Response): void {
+  for (const cookie of response.headers.getSetCookie()) {
+    const [pair, ...attributes] = cookie.split(";").map((part) => part.trim());
+    const [name, value] = [pair.slice(0, pair.indexOf("=")), pair.slice(pair.indexOf("=") + 1)];
+    if (attributes.some((attribute) => attribute.toLowerCase() === "max-age=0")) jar.delete(name);
+    else jar.set(name, value);
+  }
+  const csrf = jar.get("fl_csrf");
+  document.cookie = csrf ? `fl_csrf=${csrf}; path=/` : "fl_csrf=; max-age=0; path=/";
 }
 
 /** Route API calls to the owned loopback fixture and forward its real cookies. */
@@ -57,12 +67,14 @@ export async function runtimeFetch(input: RequestInfo | URL, init: RequestInit =
   const target = new URL(`${url.pathname}${url.search}`, origin);
   const request = new Request(input instanceof Request ? input : target, init);
   const headers = new Headers(request.headers);
-  if (selected) headers.set("Cookie", `fl_access=${selected.token}; fl_csrf=${selected.csrf}`);
+  const jar = cookieJar;
+  const cookies = [...(jar ?? sessionCookies())].map(([name, value]) => `${name}=${value}`).join("; ");
+  if (cookies) headers.set("Cookie", cookies);
   const response = (async () => originalFetch(target, {
     method: request.method, headers, signal: request.signal, redirect: request.redirect,
     body: request.body === null ? undefined : await request.arrayBuffer(),
   }))();
-  if (followsIssuedSession) keepIssuedSession(await response);
+  if (jar) storeIssuedCookies(jar, await response);
   const completed = response.then(async value => { await value.clone().arrayBuffer(); }).catch(() => {});
   pendingResponses.add(completed);
   void completed.then(() => pendingResponses.delete(completed));
@@ -124,7 +136,10 @@ export async function startRuntime(runtimeScript = "tests/e2e/serve_lif_runtime.
         selectAccount(0);
         const identity = await runtimeFetch("/api/v1/auth/me", { signal: AbortSignal.timeout(1000) });
         const user = await identity.json() as { id?: string };
-        if (identity.ok && user.id === selected!.user.id) { globalThis.fetch = runtimeFetch; return; }
+        if (identity.ok && user.id === selected!.user.id) {
+          globalThis.fetch = runtimeFetch; configure({ asyncUtilTimeout: SERVER_WAIT });
+          return;
+        }
       }
     } catch { /* Owned server registration is still running. */ }
     await new Promise((done) => setTimeout(done, 250));
@@ -135,8 +150,8 @@ export async function startRuntime(runtimeScript = "tests/e2e/serve_lif_runtime.
 
 /** Stop only the subprocess this module started and restore the original transport. */
 export async function stopRuntime(): Promise<void> {
-  globalThis.fetch = originalFetch;
-  selectAccount(null); sessions = []; origin = ""; followsIssuedSession = false;
+  globalThis.fetch = originalFetch; configure({ asyncUtilTimeout: defaultWait });
+  selectAccount(null); sessions = []; origin = ""; cookieJar = null;
   const child = processHandle; processHandle = null;
   if (!child || child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise<void>((done) => child.once("exit", () => done()));
