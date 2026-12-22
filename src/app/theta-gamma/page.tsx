@@ -42,6 +42,9 @@ function couplingBand(mi: number): { label: string; colorClass: string } {
   return { label: "Near noise floor", colorClass: "text-muted" };
 }
 
+/** How long the coupling control must rest before its new value is measured. */
+const COUPLING_REST_MS = 300;
+
 export default function ThetaGammaPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
@@ -54,6 +57,8 @@ export default function ThetaGammaPage() {
   const [measuring, setMeasuring] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const couplingRef = useRef(coupling);
+  const restTimer = useRef<number | undefined>(undefined);
+  const latestMeasurement = useRef(0);
 
   useEffect(() => {
     couplingRef.current = coupling;
@@ -65,18 +70,24 @@ export default function ThetaGammaPage() {
 
   const measure = useCallback(
     async (theta: number, gamma: number) => {
+      window.clearTimeout(restTimer.current);
+      const measurement = ++latestMeasurement.current;
       setError(null);
       setMeasuring(true);
+      let answer: PACResult | null = null;
+      let failure: string | null = null;
       try {
         // The server makes the coupled demo signal and measures it with bands wide enough for
         // the theta-spaced sidebands; only the frequencies and the coupling are sent.
-        const r = await api.measureDemoPac(theta, gamma, couplingRef.current);
-        setResult(r);
+        answer = await api.measureDemoPac(theta, gamma, couplingRef.current);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Measurement failed");
-      } finally {
-        setMeasuring(false);
+        failure = e instanceof Error ? e.message : "Measurement failed";
       }
+      // A late answer to an earlier setting must not replace the one to the present setting.
+      if (measurement !== latestMeasurement.current) return;
+      if (answer) setResult(answer);
+      setError(failure);
+      setMeasuring(false);
     },
     [],
   );
@@ -103,6 +114,15 @@ export default function ThetaGammaPage() {
       active = false;
     };
   }, [user, measure]);
+
+  useEffect(() => () => window.clearTimeout(restTimer.current), []);
+
+  // A pointer, the keyboard and assistive technology all end in a change event, so one rule serves them.
+  const moveCoupling = (value: number) => {
+    setCoupling(value);
+    window.clearTimeout(restTimer.current);
+    restTimer.current = window.setTimeout(() => void measure(thetaHz, gammaHz), COUPLING_REST_MS);
+  };
 
   const selectMode = (key: string) => {
     const m = modes[key];
@@ -231,9 +251,7 @@ export default function ThetaGammaPage() {
               max={1}
               step={0.01}
               value={coupling}
-              onChange={(e) => setCoupling(Number(e.target.value))}
-              onMouseUp={() => void measure(thetaHz, gammaHz)}
-              onTouchEnd={() => void measure(thetaHz, gammaHz)}
+              onChange={(e) => moveCoupling(Number(e.target.value))}
               aria-label="Coupling drive"
               className="flex-1 accent-accent"
             />
