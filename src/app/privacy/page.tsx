@@ -641,7 +641,7 @@ function PrivacyContent({
           </p>
         )}
         {message && <p className="mt-4 text-sm text-emerald-400">{message}</p>}
-        {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
+        {error && <p role="alert" className="mt-4 text-sm text-red-400">{error}</p>}
 
         <section className="mt-6 rounded-xl border border-border bg-surface p-5">
           <label className="text-sm font-semibold" htmlFor="privacy-region">

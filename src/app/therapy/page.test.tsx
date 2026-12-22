@@ -334,7 +334,10 @@ describe("TherapyPage", () => {
 
     rejectExercises(new Error("library unavailable"));
     expect(await screen.findByText("library unavailable")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("crisis offline");
+    const [crisisAlert, libraryAlert, ...others] = screen.getAllByRole("alert");
+    expect(crisisAlert).toHaveTextContent("crisis offline");
+    expect(libraryAlert).toHaveTextContent("library unavailable");
+    expect(others).toEqual([]);
   });
 
   it("discards stale crisis and library responses and rejections after switching accounts", async () => {

@@ -8,6 +8,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { announcedErrors } from "./scripts/eslint-announced-errors.mjs";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -28,6 +29,12 @@ const eslintConfig = defineConfig([
         },
       ],
     },
+  },
+  {
+    files: ["src/**/*.tsx"],
+    ignores: ["src/**/*.test.tsx"],
+    plugins: { fluctara: { rules: { "announced-errors": announcedErrors } } },
+    rules: { "fluctara/announced-errors": "error" },
   },
   // Import layers: app may use components and lib, components may use lib, and lib uses
   // neither at run time. Type-only imports from components into lib are allowed because

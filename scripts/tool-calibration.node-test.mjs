@@ -16,9 +16,9 @@ const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // A path inside src/ that no file occupies, so the repository's own rules and ignores apply.
 const probePath = join(projectRoot, "src/lib/tool-calibration-probe.ts");
 
-/** Lint one source text as if it were the probe file, with the repository's ESLint configuration. */
-async function lint(source) {
-  const [result] = await new ESLint({ cwd: projectRoot }).lintText(source, { filePath: probePath });
+/** Lint one source text as if it were the given file, with the repository's ESLint configuration. */
+async function lint(source, filePath = probePath) {
+  const [result] = await new ESLint({ cwd: projectRoot }).lintText(source, { filePath });
   return result.messages.filter((message) => message.severity === 2).map((message) => message.ruleId);
 }
 
@@ -45,6 +45,26 @@ test("the lint gate refuses an explicit any and accepts the same code typed", { 
     "@typescript-eslint/no-explicit-any",
   ]);
   assert.deepEqual(await lint("export function echo(value: string): string {\n  return value;\n}\n"), []);
+});
+
+test("the lint gate refuses an error message that no screen reader hears", { timeout: 60_000 }, async () => {
+  const page = join(projectRoot, "src/app/tool-calibration-probe.tsx");
+  const shown = (element) => `export const Probe = ({ error, busError }: { error: string; busError: Error }) => (\n  ${element}\n);\n`;
+  for (const silent of [
+    "<p>{error}</p>",
+    '<p className="text-red-400">{busError.message}</p>',
+    '<p role="note">{error}</p>',
+  ]) {
+    assert.deepEqual(await lint(shown(silent), page), ["fluctara/announced-errors"], silent);
+  }
+  for (const heard of [
+    '<p role="alert">{error}</p>',
+    '<p role="status">{busError.message}</p>',
+    '<div aria-live="polite"><p>{error}</p></div>',
+    "<p>{busError.name}</p>",
+  ]) {
+    assert.deepEqual(await lint(shown(heard), page), [], heard);
+  }
 });
 
 test("the type check is strict and refuses an assignment of the wrong type", { timeout: 60_000 }, () => {

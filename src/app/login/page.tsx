@@ -424,7 +424,7 @@ export default function LoginPage() {
                 </div>
               )}
               {notice && <p className="text-sm text-accent">{notice}</p>}
-              {error && <p className="text-sm text-red-400">{error}</p>}
+              {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
 
               <button
                 type="submit"
