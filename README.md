@@ -35,7 +35,8 @@ Studio and account privacy, in English and Slovak. It is the front end of the
 Python orchestration, and it is served at **[app.fluctara.com](https://app.fluctara.com)**.
 
 **[Open the app](https://app.fluctara.com)** · **[Website](https://fluctara.com)** ·
-[Engine repository](https://github.com/anulum/fluctara) · [System map](https://github.com/anulum/fluctara/blob/main/ECOSYSTEM.md) ·
+[Engine repository](https://github.com/anulum/fluctara) · [Engine manual](https://fluctara.com/manual/) ·
+[System map](https://github.com/anulum/fluctara/blob/main/ECOSYSTEM.md) ·
 [Workspace guide](docs/workspaces.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 > **In production.** `app.fluctara.com` runs this repository's tagged releases, paired with the engine's
