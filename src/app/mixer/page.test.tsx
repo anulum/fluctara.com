@@ -57,6 +57,16 @@ afterEach(() => {
   genMock.generateAudio.mockReset();
 });
 
+/**
+ * The arguments of the one render request, read once its audio is in the player. The page
+ * fingerprints a request asynchronously, so it can leave after the click has resolved.
+ */
+const renderRequest = async () => {
+  await screen.findByTestId("player");
+  expect(genMock.generateAudio).toHaveBeenCalledTimes(1);
+  return genMock.generateAudio.mock.calls[0];
+};
+
 describe("MixerPage", () => {
   it("redirects to /login when there is no user", () => {
     authState.user = null;
@@ -103,7 +113,7 @@ describe("MixerPage", () => {
     await user.selectOptions(screen.getByLabelText("Quality"), "Studio");
     fireEvent.change(screen.getByLabelText("Quality"), { target: { value: "Unknown" } });
     await user.click(screen.getByRole("button", { name: "Render mix" }));
-    const body = genMock.generateAudio.mock.calls[0][1];
+    const [, body] = await renderRequest();
     expect(body).toMatchObject({ duration_s: 90, sample_rate: 44100, bit_depth: 16 });
   });
 
@@ -180,7 +190,7 @@ describe("MixerPage", () => {
     // Flip the first (binaural) carrier to isochronic.
     await user.selectOptions(screen.getByLabelText("Carrier 1 type"), "isochronic");
     await user.click(screen.getByRole("button", { name: "Render mix" }));
-    const body = genMock.generateAudio.mock.calls[0][1];
+    const [, body] = await renderRequest();
     const first = (body.carriers as Record<string, unknown>[])[0];
     expect(first.type).toBe("isochronic");
     expect(first).toHaveProperty("duty_cycle");
@@ -222,7 +232,7 @@ describe("MixerPage", () => {
     await user.selectOptions(screen.getByLabelText("Quality"), "Studio");
 
     await user.click(screen.getByRole("button", { name: "Render mix" }));
-    const body = genMock.generateAudio.mock.calls[0][1];
+    const [, body] = await renderRequest();
     const first = (body.carriers as Record<string, unknown>[])[0];
     expect(first).toEqual({ type: "binaural", carrier_hz: 528, beat_hz: 7, amplitude: 0.4 });
     const second = (body.carriers as Record<string, unknown>[])[1];
@@ -242,7 +252,8 @@ describe("MixerPage", () => {
     const duration = screen.getByLabelText("Duration (s)");
     await user.clear(duration);
     await user.click(screen.getByRole("button", { name: "Render mix" }));
-    expect(genMock.generateAudio.mock.calls[0][1]).toMatchObject({ duration_s: 1 });
+    const [, body] = await renderRequest();
+    expect(body).toMatchObject({ duration_s: 1 });
   });
 
   it("shows an error when the multichannel render fails", async () => {
@@ -285,7 +296,8 @@ describe("MixerPage", () => {
     await user.click(screen.getByRole("button", { name: "Render mix" }));
     expect(await screen.findByTestId("player")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Render mix" }));
-    expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:mix");
+    await waitFor(() => expect(global.URL.revokeObjectURL).toHaveBeenCalledWith("blob:mix"));
+    expect(await screen.findByRole("button", { name: "Render mix" })).toBeEnabled();
   });
 
   it("shows progress while a multichannel render is in flight", async () => {

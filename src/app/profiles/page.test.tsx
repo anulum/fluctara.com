@@ -170,6 +170,8 @@ describe("SoundPresetsPage", () => {
     render(<SoundPresetsPage />);
     await screen.findByText("Focus");
     await user.click(screen.getByRole("button", { name: "Preview Focus" }));
+    // The page fingerprints the request asynchronously, so it can leave after the click.
+    expect(await screen.findByTestId("player")).toHaveTextContent("blob:preview");
     expect(genMock.generateAudio).toHaveBeenCalledWith(
       "binaural",
       expect.objectContaining({ carrier_hz: 440, beat_hz: 14, duration_s: 30 }),
@@ -178,7 +180,6 @@ describe("SoundPresetsPage", () => {
       "1",
       expect.any(Function),
     );
-    expect(await screen.findByTestId("player")).toHaveTextContent("blob:preview");
   });
 
   it("shows that an accepted preview is rendering on the server until its audio arrives", async () => {
