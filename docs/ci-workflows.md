@@ -40,6 +40,8 @@ The two jobs have separate filesystems and backend processes. Coverage threshold
 each suite as before. No percentage averaging or report merging is needed. After its
 thresholds pass on a push, the `main` runner sends its line report to
 [Codecov](https://codecov.io/gh/anulum/fluctara.com), which only displays it.
+Codecov counts a line with an untaken branch as not covered, so the badge in the README shows a
+lower figure than the line coverage of the run.
 
 The build job archives the gated `out/` directory, including its hidden CSP manifest.
 Browser runners download the artifact by ID, verify its SHA-256 before extraction and check
