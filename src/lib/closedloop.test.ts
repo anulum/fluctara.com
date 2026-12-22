@@ -5,26 +5,30 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the closed-loop protocol + simulated source
-import { describe, expect, it } from "vitest";
-import {
-  closedLoopUrl,
-  simulateRrInterval,
-} from "./closedloop";
-import { API_BASE } from "./config";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { simulateRrInterval } from "./closedloop";
+
+/** Load the module as a build with this API base contains it. */
+async function urlForBase(base: string): Promise<string> {
+  vi.resetModules();
+  vi.stubEnv("NEXT_PUBLIC_API_BASE", base);
+  return (await import("./closedloop")).closedLoopUrl();
+}
 
 describe("closedLoopUrl", () => {
-  it("derives a ws URL from the API base, with no token in the URL", () => {
-    const url = closedLoopUrl();
-    // With no API base the socket is opened on the page's own origin, as production serves it.
-    const expectedBase = (API_BASE || window.location.origin).replace(/^http/, "ws");
-    expect(url).toBe(`${expectedBase}/ws/closedloop`);
-    expect(url).not.toContain("token");
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
   });
 
-  it("turns https into wss", () => {
-    // The replace only rewrites the leading scheme; an https base becomes wss.
-    const https = "https://x".replace(/^http/, "ws");
-    expect(https).toBe("wss://x");
+  it("opens the socket on the page's own origin, as production serves it", async () => {
+    expect(window.location.origin).toMatch(/^http:/);
+    expect(await urlForBase("")).toBe(`ws://${window.location.host}/ws/closedloop`);
+  });
+
+  it("follows a configured base and keeps its encryption", async () => {
+    expect(await urlForBase("https://api.example.test/")).toBe("wss://api.example.test/ws/closedloop");
+    expect(await urlForBase("http://127.0.0.1:8000")).toBe("ws://127.0.0.1:8000/ws/closedloop");
   });
 });
 
