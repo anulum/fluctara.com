@@ -637,7 +637,7 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await track.press("End");
   await expect(page.locator("#wi")).toHaveText("Section 63 / 123");
   await expect(page.locator("#wlater")).toBeDisabled();
-  await page.getByRole("link", { name: "Forearm and tissue studies" }).click();
+  await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.locator("#voxel")).toContainText("Right flexor");
   await page.getByRole("link", { name: "Hydration and temperature" }).click();
   await expect(page.locator("#fitValue")).toHaveText("96.176 %");
@@ -712,6 +712,7 @@ test("review a local surface report without replacing the selected device site",
   await map.getByRole("button", { name: "Review CT surfaces" }).click();
   const review = await opened;
   await expect(review).toHaveURL(/\/human-holonomic-atlas\/review\.html$/);
+  await expect(review.getByRole("link", { name: "Overview" })).toBeVisible();
   expect(await review.evaluate(() => window.opener === null)).toBe(true);
   const file = review.getByLabel("Surface map HTML");
   const point = Buffer.alloc(10).toString("base64");
@@ -738,7 +739,7 @@ test("review a local surface report without replacing the selected device site",
 
 test("compare visible phase boundaries offline", async ({ page }) => {
   await page.goto("/human-holonomic-atlas/motion.html");
-  await page.getByRole("link", { name: "Compare phase masks" }).click();
+  await page.getByRole("link", { name: "Motion against phase masks" }).click();
   const boundary = { faces: 24, scored: 21, touches_edge: true };
   const model = (n: number) => ({
     forward: { mean_mm: n, p95_mm: n },
@@ -787,7 +788,7 @@ test("explore and clear the synthetic scan comparison on narrow screens", async 
 
 test("review a landmark cohort", async ({ page }) => {
   await page.goto("/human-holonomic-atlas/validation.html");
-  await page.getByRole("link", { name: "Compare scan pairs" }).click();
+  await page.getByRole("link", { name: "Landmark error by scan pair" }).click();
   const rigid = { mean: 2, rms: 3, p95: 4, max: 5 };
   const report = {
     schema: "fluctara.motion.cohort.v1",
