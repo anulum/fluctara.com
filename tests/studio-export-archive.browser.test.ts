@@ -5,6 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Actual audiovisual archive and corruption refusal
+import * as fc from "fast-check";
 import { beforeAll, expect, it, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { readStudioAudiovisualPreview } from "../src/lib/studio-export-archive";
@@ -179,7 +180,8 @@ it("refuses foreign job declarations and a cancelled or incomplete Blob read", a
   finally { fault.mockRestore(); }
 });
 
-it("preserves both preview assets across blob boundaries and rejects incomplete downloads", async () => {
+/** Locate both preview payloads independently of the browser reader. */
+function previewPayloads() {
   const listing = entries();
   /** Read original asset bytes directly from the stored entry. */
   const originalBytes = (name: string) => {
@@ -188,13 +190,38 @@ it("preserves both preview assets across blob boundaries and rejects incomplete 
   };
   const poster = originalBytes("poster.png");
   const video = originalBytes("preview.mp4");
+  return { poster, video };
+}
+
+/** Compare decoded assets against the original stored bytes after a transfer. */
+async function checkPreview(restored: Blob, poster: Uint8Array, video: Uint8Array) {
+  const preview = await readStudioAudiovisualPreview(restored, job, signal());
+  expect(new Uint8Array(await preview.poster.arrayBuffer())).toEqual(poster);
+  expect(new Uint8Array(await preview.video.arrayBuffer())).toEqual(video);
+}
+
+it("preserves both preview assets across blob boundaries and rejects incomplete downloads", async () => {
+  const { poster, video } = previewPayloads();
   const cuts = [1, poster.byteOffset + 1, video.byteOffset + 1, central, original.size - 1];
   for (const cut of cuts) {
     const prefix = original.slice(0, cut);
     const restored = new Blob([prefix, original.slice(cut)], { type: original.type });
-    const preview = await readStudioAudiovisualPreview(restored, job, signal());
-    expect(new Uint8Array(await preview.poster.arrayBuffer())).toEqual(poster);
-    expect(new Uint8Array(await preview.video.arrayBuffer())).toEqual(video);
+    await checkPreview(restored, poster, video);
     await expect(readStudioAudiovisualPreview(prefix, job, signal())).rejects.toThrow(/completed audiovisual package/);
   }
+});
+
+it("reassembles multipart downloads and refuses any missing part", async () => {
+  const { poster, video } = previewPayloads();
+  const boundaries = fc.uniqueArray(fc.integer({ min: 1, max: original.size - 1 }), { minLength: 2, maxLength: 8 });
+  await fc.assert(fc.asyncProperty(boundaries, async cuts => {
+    const offsets = [0, ...cuts.toSorted((a, b) => a - b), original.size];
+    const parts = offsets.slice(1).map((end, i) => original.slice(offsets[i], end));
+    const restored = new Blob(parts, { type: original.type });
+    await checkPreview(restored, poster, video);
+    for (const missing of parts.keys()) {
+      const incomplete = new Blob(parts.filter((_, i) => i !== missing), { type: original.type });
+      await expect(readStudioAudiovisualPreview(incomplete, job, signal())).rejects.toThrow(/completed audiovisual package/);
+    }
+  }), { numRuns: 8 });
 });
