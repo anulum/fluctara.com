@@ -80,6 +80,7 @@ export default function ThetaGammaPage() {
         if (!active) return;
         setModes(m);
         const first = Object.keys(m)[0];
+        /* v8 ignore else -- @preserve The modes endpoint lists every member of the nonempty CouplingMode enum. */
         if (first) {
           setMode(first);
           setThetaHz(m[first].theta_hz);
@@ -104,9 +105,7 @@ export default function ThetaGammaPage() {
     restTimer.current = window.setTimeout(() => void measure(thetaHz, gammaHz), COUPLING_REST_MS);
   };
 
-  const selectMode = (key: string) => {
-    const m = modes[key];
-    if (!m) return;
+  const selectMode = (key: string, m: ThetaGammaMode) => {
     setMode(key);
     setThetaHz(m.theta_hz);
     setGammaHz(m.gamma_hz);
@@ -149,7 +148,7 @@ export default function ThetaGammaPage() {
             {Object.entries(modes).map(([key, m]) => (
               <button
                 key={key}
-                onClick={() => selectMode(key)}
+                onClick={() => selectMode(key, m)}
                 className={`rounded-xl border p-3 text-left ${
                   mode === key ? "border-accent bg-accent/10" : "border-border bg-surface"
                 }`}

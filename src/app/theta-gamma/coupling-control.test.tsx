@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — The coupling control measures its new value however it was moved, on the real application
 import { locks } from "node:worker_threads";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
@@ -161,6 +161,48 @@ it("shows the catalogue fallback if the current reply is interrupted without an 
   try {
     await openPage();
     expect(await screen.findByText("Could not load modes")).toBeVisible();
+  } finally {
+    globalThis.fetch = direct;
+  }
+}, 60_000);
+
+it("offers every CouplingMode from the live catalogue and measures the frequencies on its button", async () => {
+  selectAccount(0);
+  const { modes } = await api.thetaGammaModes();
+  const labels = {
+    memory_encoding: "Memory Encoding",
+    memory_retrieval: "Memory Retrieval",
+    working_memory: "Working Memory",
+    attention: "Attention",
+    creativity: "Creativity",
+  };
+  expect(Object.keys(modes).sort()).toEqual(Object.keys(labels).sort());
+  await openPage();
+  await screen.findByText("Raw MVL (Canolty)");
+  const section = screen.getByRole("heading", { name: "Coupling modes" }).closest("section")!;
+  const buttons = within(section).getAllByRole("button");
+  expect(buttons).toHaveLength(Object.keys(modes).length);
+
+  const direct = globalThis.fetch;
+  const requests: unknown[] = [];
+  globalThis.fetch = async (input, init) => {
+    const answer = await direct(input, init);
+    if (answer.ok && new URL(answer.url).pathname === "/api/v1/protocols/theta-gamma/demo/pac") {
+      requests.push(JSON.parse(String(init?.body)));
+    }
+    return answer;
+  };
+  try {
+    for (const [key, name] of Object.entries(labels)) {
+      const { theta_hz, gamma_hz } = modes[key];
+      const button = within(section).getByRole("button", { name: new RegExp("^" + name + " ") });
+      await act(async () => {
+        fireEvent.click(button);
+        await waitForRuntimeRequests();
+      });
+      await waitFor(() => expect(requests).toEqual([expect.objectContaining({ theta_hz, gamma_hz })]));
+      requests.length = 0;
+    }
   } finally {
     globalThis.fetch = direct;
   }
