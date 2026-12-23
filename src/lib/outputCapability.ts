@@ -24,8 +24,20 @@ interface OutputDeviceObservation {
   label: string;
 }
 
+/** The names under which a runtime offers its devices and its audio engine; a server may have none. */
+export interface ConsumerOutputPage {
+  /** The browser's own description and its list of devices. */
+  navigator?: Pick<Navigator, "mediaDevices" | "userAgent" | "platform">;
+  /** The audio engine under its standard name. */
+  AudioContext?: typeof AudioContext;
+  /** The audio engine as Safari named it before version 14.1. */
+  webkitAudioContext?: typeof AudioContext;
+}
+
 /** Injectable browser seams used to observe an output route without model-name assumptions. */
 export interface ConsumerOutputEnvironment {
+  /** Where the browser's own names are read; the running page when omitted. */
+  page?: ConsumerOutputPage;
   enumerateDevices?: () => Promise<OutputDeviceObservation[]>;
   createAudioContext?: () => AudioContextObservation;
   digest?: (value: string) => Promise<string>;
@@ -62,13 +74,10 @@ function identifier(value: string): string {
 export async function observeConsumerOutput(
   environment: ConsumerOutputEnvironment = {},
 ): Promise<ConsumerOutputObservation> {
-  const nativeMedia = typeof navigator !== "undefined" ? navigator.mediaDevices : undefined;
+  const page: ConsumerOutputPage = environment.page ?? globalThis;
+  const nativeMedia = page.navigator?.mediaDevices;
   const enumerate = environment.enumerateDevices ?? nativeMedia?.enumerateDevices?.bind(nativeMedia);
-  const NativeAudioContext =
-    typeof window !== "undefined"
-      ? window.AudioContext ??
-        (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      : undefined;
+  const NativeAudioContext = page.AudioContext ?? page.webkitAudioContext;
   const createAudio =
     environment.createAudioContext ?? (NativeAudioContext ? () => new NativeAudioContext() : undefined);
 
@@ -113,8 +122,8 @@ export async function observeConsumerOutput(
   const routeFingerprint = await digest(fingerprintInput);
   const now = environment.now ?? Date.now;
   const randomId = environment.randomId ?? (() => crypto.randomUUID());
-  const userAgent = environment.userAgent ?? (typeof navigator !== "undefined" ? navigator.userAgent : "");
-  const platform = environment.platform ?? (typeof navigator !== "undefined" ? navigator.platform : "");
+  const userAgent = environment.userAgent ?? page.navigator?.userAgent;
+  const platform = environment.platform ?? page.navigator?.platform;
   const build = environment.buildId ?? process.env.NEXT_PUBLIC_BUILD_ID ?? "web.unknown";
 
   return {

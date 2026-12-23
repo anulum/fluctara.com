@@ -5,6 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Consumer output observation tests
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import type { ConsumerOutputProfile } from "./api";
 import {
@@ -62,7 +63,7 @@ describe("observeConsumerOutput", () => {
       platform_family: "linux",
       browser_family: "firefox",
     });
-    expect(fingerprintInput).toContain("output-secret");
+    expect(JSON.parse(fingerprintInput)).toEqual({ routes: ["output-secret"], sampleRate: 96_000, channels: 8 });
     expect(JSON.stringify(result)).not.toContain("output-secret");
     expect(JSON.stringify(result)).not.toContain("External DAC");
     expect(JSON.stringify(result)).not.toContain("microphone-secret");
@@ -78,6 +79,12 @@ describe("observeConsumerOutput", () => {
     );
     expect(result.permission).toBe("prompt_required");
     expect(result.route_state).toBe("active");
+  });
+
+  it("takes no microphone for an output", async () => {
+    const microphone = { kind: "audioinput", deviceId: "microphone-secret", label: "Mic" };
+    const result = await observeConsumerOutput(environment({ enumerateDevices: async () => [microphone], createAudioContext: undefined }));
+    expect(result).toMatchObject({ route_state: "unknown", permission: "prompt_required" });
   });
 
   it("represents permission denial and unavailable audio facts without guessing", async () => {
@@ -100,6 +107,16 @@ describe("observeConsumerOutput", () => {
     });
   });
 
+  it("reads the base latency of an engine that reports no output latency, and no route from an empty list", async () => {
+    const engine = { sampleRate: 48_000, destination: { maxChannelCount: 2 }, close: async () => undefined };
+    const base = await observeConsumerOutput(environment({
+      enumerateDevices: async () => [], createAudioContext: () => ({ ...engine, baseLatency: 0.005 }),
+    }));
+    expect(base).toMatchObject({ output_latency_s: 0.005, route_state: "active", permission: "prompt_required" });
+    const silent = await observeConsumerOutput(environment({ createAudioContext: () => engine }));
+    expect(silent).toMatchObject({ output_latency_s: null, sample_rate_hz: 48_000 });
+  });
+
   it("does not trust non-finite platform numbers", async () => {
     const result = await observeConsumerOutput(
       environment({
@@ -114,6 +131,42 @@ describe("observeConsumerOutput", () => {
     expect(result.sample_rate_hz).toBeNull();
     expect(result.max_channel_count).toBeNull();
     expect(result.output_latency_s).toBeNull();
+  });
+});
+
+describe("observeConsumerOutput in this runtime", () => {
+  it("states what the runtime reports and hashes exactly those facts", async () => {
+    expect(navigator.mediaDevices).toBeUndefined();
+    expect(window.AudioContext).toBeUndefined();
+    const before = Date.now();
+    const result = await observeConsumerOutput();
+    const facts = JSON.stringify({ routes: [], sampleRate: null, channels: null });
+    expect(result).toMatchObject({
+      route_fingerprint: createHash("sha256").update(facts).digest("hex"),
+      build_id: "web.unknown", route_state: "unknown", permission: "unavailable",
+      sample_rate_hz: null, max_channel_count: null, output_latency_s: null, browser_family: "other",
+    });
+    expect(result.observation_id).toMatch(/^obs\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+    expect(result.observed_at_ms).toBeGreaterThanOrEqual(before);
+    expect(result.observed_at_ms).toBeLessThanOrEqual(Date.now());
+    expect((await observeConsumerOutput()).observation_id).not.toBe(result.observation_id);
+  });
+
+  it("orders the routes before it hashes them", async () => {
+    const routes = ["b", "a"].map((deviceId) => ({ kind: "audiooutput", deviceId, label: "" }));
+    const fingerprint = async (devices: typeof routes) =>
+      (await observeConsumerOutput(environment({ digest: undefined, enumerateDevices: async () => devices }))).route_fingerprint;
+    expect(await fingerprint(routes)).toBe(await fingerprint([...routes].reverse()));
+  });
+
+  it("names a failed device list unavailable and an identifier without a usable start unknown", async () => {
+    const result = await observeConsumerOutput(environment({
+      enumerateDevices: async () => { throw new Error("no device service"); },
+      createAudioContext: undefined, buildId: "+", platform: "PlayStation", userAgent: "",
+    }));
+    expect(result).toMatchObject({
+      permission: "unavailable", route_state: "unknown", build_id: "unknown", platform_family: "other", browser_family: null,
+    });
   });
 });
 
@@ -136,6 +189,7 @@ describe("consumer output profile storage", () => {
     persistConsumerOutputProfile(profile);
     expect(readConsumerOutputProfile(200)).toBeNull();
     expect(localStorage.getItem(CONSUMER_OUTPUT_PROFILE_KEY)).toBeNull();
+    expect(readConsumerOutputProfile()).toBeNull();
     localStorage.setItem(CONSUMER_OUTPUT_PROFILE_KEY, "not-json");
     expect(readConsumerOutputProfile(1)).toBeNull();
     expect(localStorage.getItem(CONSUMER_OUTPUT_PROFILE_KEY)).toBeNull();
