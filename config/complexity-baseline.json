@@ -151,7 +151,7 @@
   "src/components/devices/sensory-volume.js:drawPaths": 51,
   "src/components/devices/sensory-volume.js:mountVolume.openAtlas": 32,
   "src/components/devices/sensory-volume.js:mountVolume.overlay.onpointerup.=>": 14,
-  "src/components/devices/sensory-volume.js:mountVolume.paint": 79,
+  "src/components/devices/sensory-volume.js:mountVolume.paint": 76,
   "src/components/devices/sensory-volume.js:mountVolume.update": 17,
   "src/components/devices/sensory-volume.js:nerveTarget.prepare": 13,
   "src/components/devices/sensory-volume.js:projectedSites": 14,

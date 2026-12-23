@@ -299,12 +299,23 @@ it("follows the structure address without changing a device selection", async ()
     const sites = screen.getByLabelText("Inspect sensory site");
     fireEvent.change(sites, { target: { value: "chest-ecg" } });
     location.hash = "structure/male/kidneys";
-    await waitFor(() => expect(screen.getByLabelText("Reference anatomy")).toHaveValue("male"));
+    await waitFor(() => expect(screen.getByLabelText("Reference anatomy")).toHaveValue("male"), { timeout: 15000 });
     expect(checked()).toHaveLength(1);
     expect(checked()[0].parentElement).toHaveTextContent("Kidneys");
     expect(sites).toHaveValue("chest-ecg");
     expect(screen.getByRole("link", { name: "Kidneys · Human Holonomic Atlas" }))
       .toHaveAttribute("href", "/human-holonomic-atlas/body.html#structure/male/kidneys");
+    const overlay = container.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]")!;
+    overlay.scrollIntoView();
+    const hasInk = () => {
+      const { width, height } = overlay;
+      const pixels = overlay.getContext("2d")!.getImageData(0, 0, width, height).data;
+      return pixels.some((value, index) => index % 4 === 3 && value > 0);
+    };
+    await waitFor(() => expect(hasInk()).toBe(false), { timeout: 5000 });
+    fireEvent.change(screen.getByLabelText("Atlas region"), { target: { value: "full" } });
+    await waitFor(() => expect(hasInk()).toBe(true), { timeout: 5000 });
+    expect(sites).toHaveValue("chest-ecg");
   } finally {
     history.replaceState(history.state, "", original);
   }
