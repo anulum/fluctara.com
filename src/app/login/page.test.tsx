@@ -81,6 +81,7 @@ beforeEach(() => {
   } as unknown as CanvasRenderingContext2D);
 });
 afterEach(() => {
+  history.replaceState(history.state, "", "/");
   cleanup();
   vi.restoreAllMocks();
   sessionStorage.clear();
@@ -224,16 +225,24 @@ describe("signing in with a passkey", () => {
     expect(router.replace).toHaveBeenCalledWith("/session");
   });
 
-  it("signs in discoverably without requiring an email", async () => {
+  it.each([
+    ["", "/session"],
+    ["#structure/female/brain", "/devices#structure/female/brain"],
+  ])("signs in discoverably without requiring an email %s", async (fragment, target) => {
+    history.replaceState(history.state, "", "/login" + fragment);
     const user = userEvent.setup();
     authApi.signInWithPasskey.mockResolvedValue(undefined);
     render(<LoginPage />);
     await user.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
     expect(authApi.signInWithPasskey).toHaveBeenCalledWith(undefined);
-    expect(router.replace).toHaveBeenCalledWith("/session");
+    expect(router.replace).toHaveBeenCalledWith(target);
   });
 
-  it("starts conditional mediation when available and ignores abort errors", async () => {
+  it.each([
+    ["", "/session"],
+    ["#structure/female/brain", "/devices#structure/female/brain"],
+  ])("starts conditional mediation when available and ignores abort errors %s", async (fragment, target) => {
+    history.replaceState(history.state, "", "/login" + fragment);
     webauthn.conditionalMediationSupported.mockResolvedValue(true);
     authApi.signInWithPasskey.mockResolvedValue(undefined);
     render(<LoginPage />);
@@ -244,7 +253,7 @@ describe("signing in with a passkey", () => {
       undefined,
       expect.objectContaining({ mediation: "conditional" }),
     );
-    expect(router.replace).toHaveBeenCalledWith("/session");
+    expect(router.replace).toHaveBeenCalledWith(target);
   });
 
   it("supports passwordless signup with a passkey in register mode", async () => {

@@ -7,6 +7,7 @@
 // Fluctara — Login / register screen
 "use client";
 
+import { structureFragment } from "@/lib/structure-fragment";
 import { failureText } from "@/lib/failure-text";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
@@ -110,7 +111,8 @@ export default function LoginPage() {
 
   const enterSession = () => {
     dismissIncompleteCleanupNotice();
-    let target = "/session";
+    const fragment = structureFragment(window.location.hash);
+    let target = fragment ? "/devices" + fragment : "/session";
     try {
       const next = window.sessionStorage.getItem("fluctara.post-login-return.v1");
       if (next === "/security") {
@@ -317,7 +319,7 @@ export default function LoginPage() {
             <div className="mt-8 grid gap-3 text-sm text-muted sm:grid-cols-3">
               <div className="border-l border-accent/50 pl-3">
                 <p className="font-medium text-foreground">Real sessions</p>
-                <p className="mt-1">Open /session after sign-in.</p>
+                <p className="mt-1">Sign in to start a session or return to a linked structure.</p>
               </div>
               <div className="border-l border-accent/50 pl-3">
                 <p className="font-medium text-foreground">Billing ready</p>

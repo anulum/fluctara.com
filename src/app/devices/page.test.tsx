@@ -104,6 +104,23 @@ describe("DevicesPage", () => {
     expect(router.replace).toHaveBeenCalledWith("/login");
   });
 
+  it.each([
+    ["#structure/female/uterus", "/login#structure/female/uterus"],
+    ["#structure/male/kidneys", "/login#structure/male/kidneys"],
+    ["#structure/male/https://example.org", "/login"],
+    ["#structure/female/brain?next=//example.org", "/login"],
+  ])("forwards only an atlas fragment to sign-in for %s", (fragment, target) => {
+    const original = location.href;
+    try {
+      history.replaceState(history.state, "", "/devices" + fragment);
+      authState.user = null;
+      render(<DevicesPage />);
+      expect(router.replace).toHaveBeenCalledWith(target);
+    } finally {
+      history.replaceState(history.state, "", original);
+    }
+  });
+
   it("waits for hydration", () => {
     authState.user = null;
     authState.hydrated = false;

@@ -38,6 +38,7 @@ afterEach(async () => {
   await act(waitForRuntimeRequests);
   cleanup();
   visited.length = 0;
+  history.replaceState(history.state, "", "/");
   sessionStorage.removeItem("fluctara.post-login-return.v1");
 });
 
@@ -50,6 +51,7 @@ async function press(name: string): Promise<void> {
 }
 
 it("asks for the password and then for a code, and lets the person go back in between", async () => {
+  history.replaceState(history.state, "", "/login#structure/female/uterus");
   selectAccount(0);
   const { email } = await api.me();
   const password = accountPassword();
@@ -80,9 +82,28 @@ it("asks for the password and then for a code, and lets the person go back in be
   expect(visited).toEqual([]);
   fill(screen.getByLabelText("Authentication code"), authenticatorCode(secret, step));
   await press("Verify");
-  await waitFor(() => expect(visited).toEqual(["/session"]));
+  await waitFor(() => expect(visited).toEqual(["/devices#structure/female/uterus"]));
   await waitFor(() => expect(screen.getByRole("button", { name: "Verify" })).toBeEnabled());
   // The page reads the account once more after the sign-in; that answer belongs to the page, not to the next call.
+  await act(waitForRuntimeRequests);
+  expect((await api.me()).email).toBe(email);
+}, 120_000);
+
+it.each([
+  ["#structure/male/kidneys", "/devices#structure/male/kidneys"],
+  ["#structure/male/https://example.org", "/session"],
+])("checks the structure fragment again after password sign-in for %s", async (fragment, target) => {
+  history.replaceState(history.state, "", "/login" + fragment);
+  selectAccount(1);
+  const { email } = await api.me();
+  const password = accountPassword();
+  selectAccount(null);
+  render(<AppRouterContext value={router}><LoginPage /></AppRouterContext>);
+  await act(waitForRuntimeRequests);
+  fill(screen.getByPlaceholderText("Email"), email);
+  fill(screen.getByPlaceholderText(/^Password/), password);
+  await press("Sign in");
+  await waitFor(() => expect(visited).toEqual([target]));
   await act(waitForRuntimeRequests);
   expect((await api.me()).email).toBe(email);
 }, 120_000);

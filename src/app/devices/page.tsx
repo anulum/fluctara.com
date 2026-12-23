@@ -9,6 +9,7 @@
 // physical device where an adapter exists, and watch samples arrive live.
 "use client";
 
+import { structureFragment } from "@/lib/structure-fragment";
 import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -75,7 +76,7 @@ export default function DevicesPage() {
   const { user, hydrated } = useAuth();
   const router = useRouter();
   useEffect(() => {
-    if (hydrated && !user) router.replace("/login");
+    if (hydrated && !user) router.replace("/login" + structureFragment(window.location.hash));
   }, [hydrated, user, router]);
 
   if (!hydrated || !user) {
