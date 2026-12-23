@@ -14,6 +14,212 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-23
+
+An atlas and accessibility release. The Human Holonomic Atlas starts with the two reference bodies, and
+each of its structures opens on the 3D body of the Devices page and leads back to its card. Screen readers
+announce the error messages of 22 more views. An address with a final slash leads to its page.
+
+### Before you upgrade
+
+- Release version 0.4.2 of the backend first. The tests of this release run against it.
+- Install the web server file `operations/caddy/fluctara.caddy` together with this release. It holds the
+  rule for addresses with a final slash.
+
+### Fixed (2026-12-23 — Links between the atlas and the application)
+
+- Each structure card of the atlas leads to the same structure on the
+  3D body of the Devices page.
+- The link from the atlas overview back to the application works again;
+  it led to a missing page.
+- The atlas says when the chosen body lacks the linked structure.
+
+### Changed (2026-12-23 — atlas research tools)
+
+- The menu of the Human Holonomic Atlas names the four tools that open a report of the reader as a group, "Research tools".
+- Each of these tools opens with a synthetic example. Three examples are new and come out of the published exporters, run on invented shapes and landmarks. "Clear and restore example" removes an opened report.
+- The CT surface review can be saved for use without a network, like the other viewers.
+
+### Fixed (2026-12-23 — links to a body section)
+
+- A link to a body section or to a structure in the Human Holonomic Atlas moves the page to the
+  picture of that section when it lies outside the screen, as on a phone. The note about the
+  origin of a linked section stands beside the picture.
+
+### Added (2026-12-23 — atlas structures)
+
+- The Human Holonomic Atlas starts with the female and the male reference body. A click on an organ, or on one of 18 names, opens its card.
+- The card states where the structure lies and how large it is, which measured values the atlas holds, their source, licence and uncertainty, and where nothing is known.
+- The page with the whole-body sections holds the same contours in fewer bytes.
+
+### Fixed (2026-12-23 — expiry of a claim)
+
+- Correcting or reviewing a claim keeps its expiry. The form mixed UTC with the reader's local time and moved an untouched expiry by the difference.
+
+### Changed (2026-12-23 — claim review tests)
+
+- The claims page now tests evidence submission, corrections, revocations and
+  human review against a local server. The session, plans and closed-loop
+  pages request disclosures from the same application used in production.
+
+### Changed (2026-12-23 — sky calculations)
+
+- The web tests now request sky positions, natal charts, transits and lunar
+  phases from a local server. They check the observation times and longitudes
+  against the records returned with the positions.
+
+### Changed (2026-12-23 — audio and delivery checks)
+
+- Test manual stops at different sample rates and block sizes, and check that interrupted
+  downloads preserve the original data when reassembled.
+- Check that each privacy notice keeps its own version and membership decisions match the current tier.
+
+### Fixed (2026-12-23 — evidence map comparisons)
+
+- Switching graphs during a comparison or export no longer leaves the Compare revisions button disabled on the new graph.
+
+### Fixed (2026-12-23 — Addresses with a final slash)
+
+- An address such as `/devices/` or `/login/` now leads to its page.
+  Before, only the address without the final slash worked, and links
+  with the slash ended on the page for missing addresses.
+
+### Changed (2026-12-23 — Learn library tests)
+
+- The Learn tests now search the running server's catalogue, follow a learning
+  path and check that selecting Planets hides entries from other topics.
+
+### Fixed (2026-12-23 — Sensory feedback curves)
+
+- Separate the paths from the scalp and ear to the controller on wide
+  screens. When a depth cut leaves one sensor on the body and two in
+  the top row, route the outer connections around the middle one.
+
+### Fixed (2026-12-23 — Sensory feedback paths)
+
+- Keep feedback paths in screen order when the depth cut places several
+  sensors in one row. Selecting a different sensor keeps its connection
+  on the same controller port. Leave space under dimmed markers so
+  a line underneath cannot light up an unrelated sensor.
+
+### Fixed (2026-12-23 — Sensory reference lighting)
+
+- Light the edges of translucent reference skin so fingers and limbs
+  stand out against the grid. Preserve the opacity setting and the
+  lighting of the internal structures.
+
+### Fixed (2026-12-23 — Sensory display density)
+
+- The 3D annotations in Devices now redraw when the window
+  moves between displays with different pixel densities.
+
+### Fixed (2026-12-23 — Sensory touch controls)
+
+- Keep the original drag active when another finger lifts from the 3D
+  view. Stop rotation or probe movement when the original contact is
+  cancelled.
+
+### Fixed (2026-12-23 — Sensory 3D selection)
+
+- Mark the selected sensor with an inner ring during feedback paths.
+  Select an endpoint outside the cut by tapping its label or marker.
+
+### Fixed (2026-12-23 — Isolated structures)
+
+- When a link frames a single structure, unrelated sensor markers and
+  feedback paths stay out of the view. Choose a body region to see them
+  again with the same sensor selected.
+
+### Fixed (2026-12-23 — Keyboard focus after an atlas link)
+
+- After following a structure link and switching to the 2D atlas,
+  reopen the 3D volume with Enter to focus the model again.
+- Align the return link with the anatomical layer controls.
+
+### Fixed (2026-12-23 — Sensory volume detail)
+
+- Keep more detail while rotating the 3D body on wide displays by
+  leaving transparent side margins out of the volume render. Keep the
+  sensor overlay and reference anatomy at full width.
+
+### Fixed (2026-12-23 — Sensory 3D captions)
+
+- Wrap long sensor names in the 3D cut view so the letters stay readable
+  on narrow screens. Keep the route markers in their original positions.
+
+### Fixed (2026-12-23 — Returning to an anatomical detail)
+
+- Choose the linked organ again after viewing the whole body to see
+  just that organ. Adding another layer by hand adjusts the view to
+  show both structures.
+
+### Added (2026-12-23 — Sensory structure links)
+
+- Open one structure from a female or male reference in the 3D view.
+  The camera fits the structure to the screen. Follow the link beside
+  the layer controls to see its Human Holonomic Atlas card.
+- If the reference lacks the requested structure, the current view stays
+  in place. A change of view cancels a pending request.
+
+### Fixed (2026-12-23 — Sensory wrist views)
+
+- Keep the fingertips in view when rotating either wrist at default zoom
+  on the female, male and BodyParts3D reference models.
+
+### Fixed (2026-12-23 — Structure links through sign-in)
+
+- Open a Devices structure link while signed out and return to the
+  requested structure after signing in on the same page.
+
+### Changed (2026-12-23 — Studio downloads)
+
+- Check that Studio reads the original poster and video after a download in several parts
+  and refuses the archive if any part is missing.
+
+### Changed (2026-12-23 — test configuration)
+
+- Playwright and Vitest suites now live in `config/test/`. The default
+  commands and package scripts still work from the repository root. When
+  passing a named configuration directly, include the new directory in its
+  path, for example `--config config/test/playwright.nightly.config.ts`.
+
+### Fixed (2026-12-23 — theta–gamma measurements)
+
+- A late error from an earlier mode request no longer appears over a new measurement after the account refreshes.
+
+### Fixed (2026-12-22 — error messages for screen readers)
+
+- Screen readers now announce the error messages of 22 more views, among them sign-in, security, privacy and
+  devices. They appeared on the page without a word to anyone who cannot see it (WCAG 4.1.3). A lint rule keeps it so.
+- Confirmations in eight views, such as a saved mail choice or a finished password reset, are announced as well.
+
+### Changed (2026-12-22 — Human Holonomic Atlas)
+
+- Every page of the atlas has the same menu, which marks the open page. The surface review had no link back.
+- The first page introduces each page in one sentence and separates the reference data from the tools that need a report of your own.
+- Links and pages carry the same names. Text no longer touches the controls below it.
+
+### Fixed (2026-12-22 — theta–gamma coupling control)
+
+- The coupling control measures its new value also when it is moved by the keyboard or by assistive technology.
+  Only a mouse or a touch started the measurement; the page showed the result of the former setting.
+- A late answer to an earlier setting no longer replaces the result of the present one.
+
+### Fixed (2026-12-22 — resuming an account deletion)
+
+- When the time to resume an interrupted account deletion has ended, the page now says so and offers the way
+  to sign-in. It showed "Not authenticated" and kept offering a retry that could not succeed.
+
+### Fixed (2026-12-22 — eye tracker records)
+
+- An eye tracker record with a pupil diameter too large to convert to millimetres is refused. It gave an infinite diameter.
+
+### Changed (2026-12-20 — Sensory rendering)
+
+- Soften the illustrative body's silhouette and improve the separation
+  of anatomical layers with directional lighting. Refine stationary
+  views while keeping the interactive pixel limits during rotation.
+
 ## [0.4.0] — 2026-12-22
 
 A sensory atlas, privacy and audio release. The body map opens in three dimensions and compares devices,
