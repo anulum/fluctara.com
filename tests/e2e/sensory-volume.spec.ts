@@ -603,7 +603,7 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await expect(page.locator("#mtValues tr")).toHaveCount(5);
   await expect(page.getByRole("navigation").getByText("FLUCTARA")).toHaveAttribute(
     "href",
-    "/devices/",
+    "/devices",
   );
   await page.getByRole("link", { name: "Whole-body sections" }).click();
   await expect(page.locator("#wi")).toContainText("/ 112");
@@ -1092,6 +1092,18 @@ test("open a link to a body section with that section on the screen of a phone",
       );
     });
   }
+});
+
+test("lead from a body section to the same structure on the 3D body", async ({ page }) => {
+  await page.goto("/human-holonomic-atlas/body.html#structure/female/uterus");
+  const model = page.getByRole("link", { name: "Show it on the 3D body" });
+  await expect(model).toHaveAttribute("href", /:\/\/[^/]+\/devices#structure\/female\/uterus$/);
+  await expect(page.locator("#wmissing")).toBeEmpty();
+  await page.locator("#ws").selectOption("male");
+  await expect(page.locator("#wmissing")).toHaveText(
+    "The male reference has no structure “Uterus and cervix”. Shown: Heart, male reference.",
+  );
+  await expect(model).toHaveAttribute("href", /:\/\/[^/]+\/devices#structure\/male\/heart$/);
 });
 
 test("open the card of an organ from the bodies on the atlas overview", async ({ page }) => {
