@@ -9,6 +9,7 @@
 // physical device where an adapter exists, and watch samples arrive live.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -160,7 +161,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
         if (accountEpochRef.current !== accountEpoch) return;
         setCatalog([]);
         setCatalogState("error");
-        setError(e instanceof Error ? e.message : "Could not load devices");
+        setError(failureText(e, "Could not load devices"));
       });
     return () => {
       accountEpochRef.current += 1;
@@ -206,7 +207,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
         if (active) setDescriptors(items);
       })
       .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : "Could not load discovered devices");
+        if (active) setError(failureText(e, "Could not load discovered devices"));
       });
     return () => {
       active = false;
@@ -224,7 +225,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
       await refresh();
     } catch (e) {
       if (accountEpochRef.current !== accountEpoch) return;
-      setError(e instanceof Error ? e.message : "Could not connect");
+      setError(failureText(e, "Could not connect"));
     } finally {
       if (accountEpochRef.current === accountEpoch) {
         setBusy(false);
@@ -243,7 +244,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
         await refresh();
       } catch (e) {
         if (accountEpochRef.current !== accountEpoch) return;
-        setError(e instanceof Error ? e.message : "Could not disconnect");
+        setError(failureText(e, "Could not disconnect"));
       }
     },
     [refresh],
