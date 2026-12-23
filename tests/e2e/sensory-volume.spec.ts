@@ -1077,6 +1077,23 @@ test("keep the stock site marker separate from the section on the bundled body",
   expect(await marker()).toEqual(pink);
 });
 
+test("open a link to a body section with that section on the screen of a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const link of ["#hra1/male/4000", "#structure/female/bladder"]) {
+    await page.goto("about:blank");
+    await page.goto(`/human-holonomic-atlas/body.html${link}`);
+    // The browser scrolls by whole pixels, so a part of one may stay outside.
+    await page.waitForFunction(() => {
+      const picture = document.getElementById("wx")!.getBoundingClientRect();
+      return (
+        document.getElementById("wi")!.textContent !== "" &&
+        picture.top >= 0 &&
+        picture.bottom < window.innerHeight + 1
+      );
+    });
+  }
+});
+
 test("open the card of an organ from the bodies on the atlas overview", async ({ page }) => {
   await page.goto("/human-holonomic-atlas/index.html");
   const caption = page.locator("#structureName");
