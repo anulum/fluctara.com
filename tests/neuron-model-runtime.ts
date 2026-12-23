@@ -135,7 +135,8 @@ export async function startRuntime(runtimeScript = "tests/e2e/serve_lif_runtime.
     try {
       const health = await originalFetch(`${origin}/health`, { signal: AbortSignal.timeout(1000) });
       if (health.ok) {
-        sessions = JSON.parse(readFileSync(state, "utf8")) as Session[];
+        const accounts = JSON.parse(readFileSync(state, "utf8")) as Session[] | { listener: Session; bystander: Session };
+        sessions = Array.isArray(accounts) ? accounts : [accounts.listener, accounts.bystander];
         selectAccount(0);
         const identity = await runtimeFetch("/api/v1/auth/me", { signal: AbortSignal.timeout(1000) });
         const user = await identity.json() as { id?: string };
