@@ -20,9 +20,14 @@ const props = {
 function click(name: string | RegExp) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
+let originalFetch: typeof fetch | undefined;
 afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
+  try {
+    cleanup();
+  } finally {
+    if (originalFetch) globalThis.fetch = originalFetch;
+    originalFetch = undefined;
+  }
 });
 
 it("keeps one GPU context across live updates and disposes it on return to the atlas", async () => {
@@ -133,12 +138,19 @@ it("distinguishes fresh device cadence from synthetic, invalid and stale frames"
   }
 });
 
+function serveReferenceFiles() {
+  originalFetch = globalThis.fetch;
+  const network = originalFetch.bind(globalThis);
+  globalThis.fetch = (input, init) => {
+    const pack = typeof input === "string"
+      ? input.match(/\/catalogue\/anatomy\/(female|male|thorax|head|body)\?/)
+      : null;
+    return network(pack ? "/tests/fixtures/sensory/" + pack[1] + ".bin" : input, init);
+  };
+}
+
 it("keeps fresh cadence on reference changes and suspends it away from the heart", async () => {
-  const network = window.fetch.bind(window);
-  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
-    const pack = String(url).match(/\/catalogue\/anatomy\/(female|male|thorax|head|body)\?/);
-    return network(pack ? "/tests/fixtures/sensory/" + pack[1] + ".bin" : url, init);
-  });
+  serveReferenceFiles();
   const { container, rerender } = render(<SensoryBodyMap {...props} />);
   click("3D volume");
   const ref = await screen.findByLabelText("Reference anatomy");
@@ -295,3 +307,35 @@ it("centres the volume in a wide scene without narrowing the sensor plane", asyn
   fireEvent.change(framing, { target: { value: "head" } });
   await waitFor(() => expect(body.getBoundingClientRect().width).toBe(960));
 });
+
+it("frames both hands through rotation on the female and male references", async () => {
+  serveReferenceFiles();
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const ref = await screen.findByLabelText("Reference anatomy");
+  const canvas = container.querySelector<HTMLCanvasElement>(".volume-scene canvas")!;
+  const gl = canvas.getContext("webgl2")!;
+  for (const [variant, tips] of [
+    ["female", [[41.406, 50.319, 4.675], [-42.838, 50.162, 4.538]]],
+    ["male", [[44.819, 52.919, 4.281], [-44.731, 52.206, 3.769]]],
+  ] as const) {
+    fireEvent.change(ref, { target: { value: variant } });
+    await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+    expect(ref).toHaveValue(variant);
+    for (const [i, side] of ["left", "right"].entries()) {
+      fireEvent.change(screen.getByLabelText("Atlas region"), { target: { value: side } });
+      canvas.scrollIntoView();
+      await waitFor(() => {
+        const program = gl.getParameter(gl.CURRENT_PROGRAM);
+        const uniform = (key: string) => gl.getUniform(program, gl.getUniformLocation(program, key)!);
+        const centre = uniform("origin");
+        const scale = uniform("scale");
+        // The distal skin vertex must fit even when rotating onto the shorter axis.
+        const radius = Math.hypot(...tips[i].map((v, j) => v - centre[j]));
+        const extent = radius * Math.max(Math.abs(scale[0]), Math.abs(scale[1]));
+        expect(extent).toBeGreaterThan(0.5);
+        expect(extent).toBeLessThan(0.95);
+      }, { timeout: 5000 });
+    }
+  }
+}, 30000);
