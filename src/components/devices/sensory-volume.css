@@ -25,9 +25,9 @@
 .sv input { accent-color: #67dce7; }
 .sv :focus-visible { outline: 2px solid #70ecff; outline-offset: -2px; }
 .sv p { color: #aac7cf; }
-.volume-scene { height: clamp(410px, 64vh, 710px); }
+.volume-scene { position: relative; height: clamp(410px, 64vh, 710px); }
 .sv > .volume-scene { max-height: max(150px, 100svh - 80px); }
-.sv canvas { position: absolute; }
+.sv .volume-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sv canvas:last-child { touch-action: none; cursor: grab; }
 .sv [aria-pressed="true"] { background: #17615e; }
 .sv summary, .sv a { color: #9df4ed; }

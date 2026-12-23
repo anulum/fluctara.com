@@ -273,3 +273,25 @@ it("moves the selection ring between clipped route markers without changing dept
     }, { timeout: 5000 });
   }
 });
+
+it("centres the volume in a wide scene without narrowing the sensor plane", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const framing = await screen.findByLabelText("Volume framing");
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  const [body, overlay] = scene.querySelectorAll("canvas");
+  scene.style.width = "960px";
+  scene.style.height = "480px";
+  scene.scrollIntoView();
+  await waitFor(() => {
+    const view = body.getBoundingClientRect();
+    const plane = overlay.getBoundingClientRect();
+    expect(plane.width).toBe(960);
+    expect(view.width).toBeGreaterThan(220);
+    expect(view.width).toBeLessThan(260);
+    expect(view.left + view.right).toBeCloseTo(plane.left + plane.right, 1);
+    expect(body.height).toBeGreaterThan(480);
+  }, { timeout: 5000 });
+  fireEvent.change(framing, { target: { value: "head" } });
+  await waitFor(() => expect(body.getBoundingClientRect().width).toBe(960));
+});
