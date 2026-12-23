@@ -7,6 +7,7 @@
 // Fluctara — Progressive, skippable calibration-first onboarding
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
@@ -413,7 +414,7 @@ function OnboardingContent({
       .catch((reason: unknown) => {
         if (!activeRef.current) return;
         setDraft(initialDraft);
-        setError(reason instanceof Error ? reason.message : "Could not load onboarding");
+        setError(failureText(reason, "Could not load onboarding"));
       });
     return () => {
       activeRef.current = false;
@@ -510,7 +511,7 @@ function OnboardingContent({
       setPreviousFields(revision.fields);
     } catch (reason: unknown) {
       if (!activeRef.current) return;
-      setError(reason instanceof Error ? reason.message : "Could not save calibration");
+      setError(failureText(reason, "Could not save calibration"));
     } finally {
       if (activeRef.current) {
         setSubmitting(false);
@@ -539,7 +540,7 @@ function OnboardingContent({
         }
       } catch (reason: unknown) {
         if (activeRef.current) {
-          const detail = reason instanceof Error ? reason.message : "deletion failed";
+          const detail = failureText(reason, "deletion failed");
           setError(
             `Personalisation permission was withdrawn, but the saved fields still need deletion: ${detail}. Open Privacy to retry against current data.`,
           );
@@ -560,7 +561,7 @@ function OnboardingContent({
       }
     } catch (reason: unknown) {
       if (!activeRef.current) return;
-      setError(reason instanceof Error ? reason.message : "Could not revoke calibration");
+      setError(failureText(reason, "Could not revoke calibration"));
     } finally {
       if (activeRef.current) {
         setRevoking(false);
