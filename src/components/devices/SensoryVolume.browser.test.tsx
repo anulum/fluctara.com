@@ -244,3 +244,32 @@ it("wraps cut route captions on a narrow canvas and restores one line on resize"
     }, { timeout: 5000 });
   }
 });
+
+it("moves the selection ring between clipped route markers without changing depth", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click(/0.1 Hz RSA/);
+  click("3D volume");
+  const cut = await screen.findByLabelText("Cut depth from the front");
+  fireEvent.input(cut, { target: { value: "-18" } });
+  const sites = screen.getByLabelText("Inspect sensory site");
+  const canvas = container.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]")!;
+  canvas.scrollIntoView();
+  for (const id of ["torso-tactile", "ears-audio", "chest-ecg"]) {
+    fireEvent.change(sites, { target: { value: id } });
+    await waitFor(() => {
+      expect(sites).toHaveValue(id);
+      expect(cut).toHaveValue("-18");
+      const scale = canvas.width / canvas.clientWidth;
+      const ctx = canvas.getContext("2d")!;
+      const order = ["ears-audio", "chest-ecg", "torso-tactile"];
+      order.forEach((site, i) => {
+        const x = canvas.width * (i + 0.5) / order.length;
+        const pixels = ctx.getImageData(x - 7 * scale, 32 * scale, 14 * scale, 14 * scale).data;
+        const ring = pixels.some((r, j) =>
+          j % 4 === 0 && r > 220 && pixels[j + 1] > 220 && pixels[j + 2] > 220 && pixels[j + 3] > 160,
+        );
+        expect(ring).toBe(site === id);
+      });
+    }, { timeout: 5000 });
+  }
+});
