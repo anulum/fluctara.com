@@ -7,6 +7,7 @@
 // Fluctara — Account-scoped Studio render lifecycle
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { failureText } from "@/lib/failure-text";
 import { AudioGeneration } from "@/lib/audio-generation";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { GENERATORS, QUALITY_PRESETS, defaultParams, type Quality } from "@/lib/generators";
@@ -51,7 +52,7 @@ export function StudioWorkspace({ owner, iaf = null, onApplyIaf }: {
     void loadGeneratorConstraints(request.signal).then((value) => {
       if (!request.signal.aborted) { setConstraints(value); setSchemaError(null); }
     }).catch((failure: unknown) => {
-      if (!request.signal.aborted) setSchemaError(failure instanceof Error ? failure.message : "Generator settings are unavailable.");
+      if (!request.signal.aborted) setSchemaError(failureText(failure, "Generator settings are unavailable."));
     });
     return () => request.abort();
   }, [schemaRevision]);
@@ -85,7 +86,7 @@ export function StudioWorkspace({ owner, iaf = null, onApplyIaf }: {
       setStatus(`Ready: ${request.generator} · revision ${request.revision}. Press Play to listen.`);
     } catch (failure) {
       if (!attempt.signal.aborted) {
-        setError(failure instanceof Error ? failure.message : "Generation failed.");
+        setError(failureText(failure, "Generation failed."));
         setStatus("Generation failed. Check settings and try Generate again.");
       }
     } finally {

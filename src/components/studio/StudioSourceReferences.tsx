@@ -7,6 +7,7 @@
 // Fluctara — Saved project source inspection
 "use client";
 import { useEffect, useState } from "react";
+import { failureText } from "@/lib/failure-text";
 import { resolveWorkspaceReference } from "@/lib/workspace-reference-client";
 import type { WorkspaceReference } from "@/lib/workspace-reference";
 
@@ -18,7 +19,7 @@ function SourceReference({ reference }: { reference: WorkspaceReference }) {
       if (!request.signal.aborted) setResult({ available: true, detail: "Exact saved version is available." });
     }).catch((failure: unknown) => {
       if (!request.signal.aborted) setResult({ available: false,
-        detail: failure instanceof Error ? failure.message : "Source could not be verified." });
+        detail: failureText(failure, "Source could not be verified.") });
     });
     return () => request.abort();
   }, [reference]);

@@ -7,6 +7,7 @@
 // Fluctara — StudioRevisionAudio
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { failureText } from "@/lib/failure-text";
 import { AudioGeneration } from "@/lib/audio-generation";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { GENERATORS } from "@/lib/generators";
@@ -42,7 +43,7 @@ export function StudioRevisionAudio({ revision, disabled, owner }: { owner?: str
       const audio=await inspectStudioAudio(blob,request);controller.signal.throwIfAborted();
       const src=URL.createObjectURL(blob);if(url.current)URL.revokeObjectURL(url.current);url.current=src;
       setResult({src,request,audio,title:saved.content.title});
-    }catch(failure){if(!controller.signal.aborted)setError(failure instanceof Error?failure.message:"Render failed.");}
+    }catch(failure){if(!controller.signal.aborted)setError(failureText(failure, "Render failed."));}
     finally {if(pending.current===controller){pending.current=null;if(!controller.signal.aborted){setBusy(false);setProgress(null);}}}
   };
   return <section className="mt-6">

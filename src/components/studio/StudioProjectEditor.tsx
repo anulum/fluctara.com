@@ -7,6 +7,7 @@
 // Fluctara — StudioProjectEditor
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { failureText } from "@/lib/failure-text";
 import { defaultParams, GENERATORS } from "@/lib/generators";
 import type { StudioParameter, StudioProjectContent, StudioProjectRevision } from "@/lib/studio-projects";
 import { checkStudioParameters, loadGeneratorConstraints, type GeneratorConstraints } from "@/lib/studio-request";
@@ -51,7 +52,7 @@ export function StudioProjectEditor({ initial, onSaved, onPhase, onExport, onDup
     void loadGeneratorConstraints(request.signal).then(value=>{
       if(!request.signal.aborted){setConstraints(value);setSchemaError(null);}
     }).catch((failure:unknown)=>{
-      if(!request.signal.aborted)setSchemaError(failure instanceof Error?failure.message:"Generator settings are unavailable.");
+      if(!request.signal.aborted)setSchemaError(failureText(failure, "Generator settings are unavailable."));
     });
     return ()=>request.abort();
   },[schemaRevision]);
