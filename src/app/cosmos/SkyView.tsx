@@ -7,6 +7,7 @@
 // Fluctara — "Sky now": live chart wheel, positions, aspects, moon and ephemeris provenance.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cosmicSkyApi,
@@ -101,7 +102,7 @@ export function SkyView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
       if (request === latestRequest.current) setSnapshot(answer);
     } catch (reason) {
       if (request === latestRequest.current) {
-        setError(reason instanceof Error ? reason.message : "Could not load the sky");
+        setError(failureText(reason, "Could not load the sky"));
       }
     } finally {
       if (request === latestRequest.current) setLoading(false);

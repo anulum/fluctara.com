@@ -8,6 +8,7 @@
 // catalogue with typed evidence layers, source custody and explicit unavailable states.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -149,7 +150,7 @@ export default function CosmosPage() {
   }, [urlReady, view]);
 
   const fail = useCallback((reason: unknown) => {
-    setError(reason instanceof Error ? reason.message : "Could not load COSMIC data");
+    setError(failureText(reason, "Could not load COSMIC data"));
   }, []);
 
   const loadOverview = useCallback(

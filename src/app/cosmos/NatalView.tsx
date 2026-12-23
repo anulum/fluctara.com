@@ -7,6 +7,7 @@
 // Fluctara — Natal chart and transits from a birth moment, its time zone and a birthplace.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { type FormEvent, useRef, useState } from "react";
 import {
   cosmicSkyApi,
@@ -44,10 +45,6 @@ const NATURE_TEXT = {
   conjunction: "text-foreground",
   minor: "text-muted",
 } as const;
-
-function errorText(reason: unknown, fallback: string): string {
-  return reason instanceof Error ? reason.message : fallback;
-}
 
 /** Birth-data form, natal chart panels and a transit calculator for the same chart. */
 export function NatalView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
@@ -102,7 +99,7 @@ export function NatalView({ onLearn }: { onLearn?: (id: string) => void } = {}) 
       );
       setSelected(null);
     } catch (reason) {
-      setError(errorText(reason, "Could not cast the chart"));
+      setError(failureText(reason, "Could not cast the chart"));
     } finally {
       setBusy(false);
     }
@@ -123,7 +120,7 @@ export function NatalView({ onLearn }: { onLearn?: (id: string) => void } = {}) 
       if (request === latestTransits.current) setTransits(answer);
     } catch (reason) {
       if (request === latestTransits.current) {
-        setTransitError(errorText(reason, "Could not calculate transits"));
+        setTransitError(failureText(reason, "Could not calculate transits"));
       }
     }
   };

@@ -7,6 +7,7 @@
 // Fluctara — Moon: the current phase and a calendar of exact new, quarter and full moons.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   cosmicSkyApi,
@@ -67,7 +68,7 @@ export function MoonView({ onLearn }: { onLearn?: (id: string) => void } = {}) {
       setCalendar(lunations);
     } catch (reason) {
       if (request === latestRequest.current) {
-        setError(reason instanceof Error ? reason.message : "Could not load the Moon");
+        setError(failureText(reason, "Could not load the Moon"));
       }
     }
   }, [days]);
