@@ -9,6 +9,7 @@
 // rise over baseline, and the end-of-session A–F grade.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -122,7 +123,7 @@ function EVSContent() {
       }
     } catch (e) {
       if (epoch !== runEpochRef.current) return;
-      setError(e instanceof Error ? e.message : "Sample failed");
+      setError(failureText(e, "Sample failed"));
     } finally {
       if (epoch === runEpochRef.current) {
         busyRef.current = false;
@@ -148,7 +149,7 @@ function EVSContent() {
       timerRef.current = setInterval(() => void tick(), TICK_MS);
     } catch (e) {
       if (epoch !== runEpochRef.current) return;
-      setError(e instanceof Error ? e.message : "Could not start session");
+      setError(failureText(e, "Could not start session"));
     } finally {
       if (epoch === runEpochRef.current) {
         setStarting(false);
@@ -168,7 +169,7 @@ function EVSContent() {
       setSummary(s);
     } catch (e) {
       if (stopEpoch !== runEpochRef.current) return;
-      setError(e instanceof Error ? e.message : "Could not stop session");
+      setError(failureText(e, "Could not stop session"));
     } finally {
       if (stopEpoch === runEpochRef.current) {
         setStopping(false);
