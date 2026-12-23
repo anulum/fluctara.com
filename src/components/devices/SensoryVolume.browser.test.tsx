@@ -139,14 +139,14 @@ it("distinguishes fresh device cadence from synthetic, invalid and stale frames"
   }
 });
 
-function serveReferenceFiles() {
+function serveReferenceFiles(only?: string) {
   originalFetch = globalThis.fetch;
   const network = originalFetch.bind(globalThis);
   globalThis.fetch = (input, init) => {
     const pack = typeof input === "string"
       ? input.match(/\/catalogue\/anatomy\/(female|male|thorax|head|body)\?/)
       : null;
-    return network(pack ? "/tests/fixtures/sensory/" + pack[1] + ".bin" : input, init);
+    return network(pack ? "/tests/fixtures/sensory/" + (only ?? pack[1]) + ".bin" : input, init);
   };
 }
 
@@ -302,6 +302,46 @@ it("returns to the linked layer after a change of region or manual layering", as
     choose("structure");
     expect(active()).toHaveLength(1);
     expect(active()[0].parentElement).toHaveTextContent("Uterus");
+  } finally {
+    history.replaceState(history.state, "", original);
+  }
+}, 45000);
+
+it("leaves the view alone when the person acts before the structure has loaded", async () => {
+  serveReferenceFiles();
+  const original = location.href;
+  const address = "#structure/female/uterus";
+  try {
+    history.replaceState(history.state, "", address);
+    render(<SensoryBodyMap {...props} />);
+    fireEvent.pointerDown(screen.getByRole("group", { name: /Anatomical anterior/ }));
+    // A second download of the same structure ends after the one that the action stopped.
+    const { loadStructure } = await import("./sensory-thorax.js");
+    expect(await loadStructure(address, new AbortController().signal, new Map())).not.toBeNull();
+    expect(screen.getByRole("button", { name: "3D volume" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByLabelText("Reference anatomy")).toBeNull();
+    expect(screen.queryByText(/The view is unchanged/)).toBeNull();
+  } finally {
+    history.replaceState(history.state, "", original);
+  }
+}, 45000);
+
+it("says that the anatomy is unavailable when the download is not the named body", async () => {
+  await caches.delete("fluctara-anatomy-v1");
+  serveReferenceFiles("male");
+  const original = location.href;
+  try {
+    history.replaceState(history.state, "", "#structure/female/uterus");
+    render(<SensoryBodyMap {...props} />);
+    expect(
+      await screen.findByText(
+        "Reference anatomy unavailable. The view is unchanged.",
+        {},
+        { timeout: 15000 },
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("group", { name: /Anatomical anterior/ })).toBeVisible();
+    expect(screen.queryByLabelText("Reference anatomy")).toBeNull();
   } finally {
     history.replaceState(history.state, "", original);
   }
