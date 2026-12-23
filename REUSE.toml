@@ -140,7 +140,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 # The atlas pages embed adapted study data and anatomy beside Fluctara's own code. Each file
 # keeps its own header; these entries add the holders and licences of the adapted parts.
 [[annotations]]
-path = ["public/human-holonomic-atlas/body.html"]
+path = ["public/human-holonomic-atlas/body.html", "public/human-holonomic-atlas/body-sections.js"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Kristen Browne and Heidi Schlehlein, HuBMAP"
 SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"

@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — GPU rendering and recovery in the device manager
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -1065,11 +1066,11 @@ test("keep the stock site marker separate from the section on the bundled body",
   await page.goto("/human-holonomic-atlas/body.html#hra1/female/4252");
   await expect(page.locator("#woriginText")).toContainText("pink triangles");
   const marker = () => page.locator("#wtrack").evaluate((strip: HTMLCanvasElement) =>
-    Array.from(strip.getContext("2d")!.getImageData(367, 91, 1, 1).data),
+    Array.from(strip.getContext("2d")!.getImageData(362, 91, 1, 1).data),
   );
   const pink = [255, 159, 207, 255];
   await page.locator("#wl").press("End");
-  await expect(page.locator("#wi")).toHaveText("Section 112 / 112");
+  await expect(page.locator("#wi")).toHaveText("Section 165 / 165");
   expect(await marker()).toEqual(pink);
   await page.locator("#ws").selectOption("male");
   expect(await marker()).not.toEqual(pink);
@@ -1104,6 +1105,30 @@ test("lead from a body section to the same structure on the 3D body", async ({ p
     "The male reference has no structure “Uterus and cervix”. Shown: Heart, male reference.",
   );
   await expect(model).toHaveAttribute("href", /:\/\/[^/]+\/devices#structure\/male\/heart$/);
+  await page.locator("#wo").selectOption("liver");
+  await expect(page.locator("#wname")).toHaveText("Liver · what this atlas holds");
+  await expect(model).toBeHidden();
+});
+
+test("save the body sections as one page that opens without the application", async ({ context, page }, info) => {
+  await page.goto("/human-holonomic-atlas/body.html#structure/male/liver");
+  await expect(page.locator("#wi")).toContainText("/ 182");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Save sections offline" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("body.html");
+  const saved = info.outputPath("body.html");
+  await download.saveAs(saved);
+  await context.setOffline(true);
+  const problems: string[] = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+  page.on("request", (request) => request.url().startsWith("file:") || problems.push(request.url()));
+  await page.goto(pathToFileURL(saved).href + "#structure/female/breasts");
+  await expect(page.locator("#wname")).toHaveText("Breasts · what this atlas holds");
+  await expect(page.locator("#wi")).toContainText("/ 165");
+  expect(problems).toEqual([]);
 });
 
 test("open the card of an organ from the bodies on the atlas overview", async ({ page }) => {
@@ -1118,7 +1143,7 @@ test("open the card of an organ from the bodies on the atlas overview", async ({
   await page.mouse.click(x, y);
   await expect(page).toHaveURL(/\/human-holonomic-atlas\/body\.html#structure\/male\/kidneys$/);
   await expect(page.locator("#wname")).toHaveText("Kidneys · what this atlas holds");
-  await expect(page.locator("#wshape")).toContainText("In 9 of 123 sections");
+  await expect(page.locator("#wshape")).toContainText("In 13 of 182 sections");
   await page.locator("#wo").selectOption("vessels");
   await page.getByRole("link", { name: "pig blood" }).click();
   await expect(page.locator("#fitLabel")).toHaveText("Blood · Conductivity");
@@ -1127,22 +1152,22 @@ test("open the card of an organ from the bodies on the atlas overview", async ({
 test("follow Sensory section history without reloading the atlas", async ({ page }) => {
   await page.goto("/human-holonomic-atlas/body.html#hra1/female/4252");
   const height = page.locator("#wd");
-  await expect(height).toContainText("3.8 mm above site");
+  await expect(height).toContainText("4.8 mm below site");
   await page.locator("#wnext").click();
-  await expect(height).toContainText("11.2 mm below site");
+  await expect(height).toContainText("14.8 mm below site");
   await page.locator("#ws").selectOption("male");
   await expect(height).toContainText("Different reference");
   await page.locator("#wreturn").click();
-  await expect(height).toContainText("3.8 mm above site");
+  await expect(height).toContainText("4.8 mm below site");
   await page.evaluate(() => {
     location.hash = "hra1/male/4451";
   });
   await expect(page.locator("#ws")).toHaveValue("male");
-  await expect(height).toContainText("6.3 mm below site");
+  await expect(height).toContainText("4.9 mm below site");
   await page.goBack();
-  await expect(height).toContainText("3.8 mm above site");
+  await expect(height).toContainText("4.8 mm below site");
   await page.goForward();
-  await expect(height).toContainText("6.3 mm below site");
+  await expect(height).toContainText("4.9 mm below site");
   await page.evaluate(() => {
     location.hash = "hra1/scan/1";
   });
