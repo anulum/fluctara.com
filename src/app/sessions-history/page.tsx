@@ -10,6 +10,7 @@
 // a session with no recording says so rather than drawing an empty graph.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onWithdrawal } from "@/lib/privacy-choice";
@@ -152,7 +153,7 @@ function AccountHistory() {
       })
       .catch((e) => {
         if (loadEpochRef.current !== epoch) return;
-        setError(e instanceof Error ? e.message : "Could not load sessions");
+        setError(failureText(e, "Could not load sessions"));
       });
   }, []);
 
@@ -177,7 +178,7 @@ function AccountHistory() {
       setRecording(rec);
     } catch (e) {
       if (replayEpochRef.current !== epoch) return;
-      setError(e instanceof Error ? e.message : "Could not load the recording");
+      setError(failureText(e, "Could not load the recording"));
     } finally {
       if (replayEpochRef.current === epoch) {
         setLoadingRec(false);
@@ -197,7 +198,7 @@ function AccountHistory() {
         setLoadingRec(false);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not delete the session");
+      setError(failureText(e, "Could not delete the session"));
     }
   };
 
