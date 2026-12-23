@@ -258,6 +258,38 @@ it("wraps cut route captions on a narrow canvas and restores one line on resize"
   }
 });
 
+it("follows the structure address without changing a device selection", async () => {
+  serveReferenceFiles();
+  const original = location.href;
+  try {
+    history.replaceState(history.state, "", "#structure/female/uterus");
+    const { container } = render(<SensoryBodyMap {...props} />);
+    const checked = () => container.querySelectorAll(".thorax-layers input[type=checkbox]:checked");
+    await waitFor(() => expect(checked()).toHaveLength(1), { timeout: 15000 });
+    expect(screen.getByLabelText("Atlas region")).toHaveValue("structure");
+    expect(checked()[0].parentElement).toHaveTextContent("Uterus");
+    location.hash = "structure/male/uterus";
+    await screen.findByText(
+      "The male reference has no structure “Uterus and cervix”. Shown: Uterus and cervix, female reference.",
+      {},
+      { timeout: 15000 },
+    );
+    expect(screen.getByLabelText("Reference anatomy")).toHaveValue("female");
+    expect(checked()[0].parentElement).toHaveTextContent("Uterus");
+    const sites = screen.getByLabelText("Inspect sensory site");
+    fireEvent.change(sites, { target: { value: "chest-ecg" } });
+    location.hash = "structure/male/kidneys";
+    await waitFor(() => expect(screen.getByLabelText("Reference anatomy")).toHaveValue("male"));
+    expect(checked()).toHaveLength(1);
+    expect(checked()[0].parentElement).toHaveTextContent("Kidneys");
+    expect(sites).toHaveValue("chest-ecg");
+    expect(screen.getByRole("link", { name: "Kidneys · Human Holonomic Atlas" }))
+      .toHaveAttribute("href", "/human-holonomic-atlas/body.html#structure/male/kidneys");
+  } finally {
+    history.replaceState(history.state, "", original);
+  }
+}, 45000);
+
 it("keeps wide feedback bends in controller port order for scalp and ear", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
   click("3D volume");

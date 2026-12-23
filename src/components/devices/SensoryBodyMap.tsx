@@ -8,7 +8,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { SensoryVolume } from "./SensoryVolume";
+import { SensoryVolume, useStructureAddress } from "./SensoryVolume";
 import { SensoryPathway, SensoryRelief } from "./SensoryPathway";
 import styles from "./Atlas.module.css";
 import type { DeviceCatalogEntry, DeviceConnection, DeviceData } from "@/lib/api";
@@ -213,6 +213,7 @@ export function SensoryBodyMap({
   const [stepping, setStepping] = useState(false);
   const [internal, setInternal] = useState(true);
   const [volume, setVolume] = useState<"off" | "on" | "failed">("off");
+  const { structure, notice } = useStructureAddress(setVolume);
   const [zoom, setZoom] = useState(false);
   const routeSites = activeLoop
     ? derivedSites.filter(({ spec }) =>
@@ -489,6 +490,7 @@ export function SensoryBodyMap({
                 </button>
               </>
             )}
+            <span role="status" hidden={!notice}>{notice}</span>
             {volume === "failed" && (
               <span role="status">3D unavailable. The 2D atlas is active.</span>
             )}
@@ -538,6 +540,7 @@ export function SensoryBodyMap({
           )}
           {volume === "on" ? (
             <SensoryVolume
+              structure={structure}
               connections={connections}
               frame={busSnapshot?.busError ? null : deviceData}
               sites={visibleSites}

@@ -7,7 +7,7 @@
 // Fluctara — Device manager bridge to the on-demand sensory volume
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DerivedSensorySite } from "@/lib/sensory-body-map";
 import type { DeviceConnection, DeviceData } from "@/lib/api";
 import type { BodyView } from "@/lib/sensory-body-map-data";
@@ -15,7 +15,53 @@ import "./sensory-volume.css";
 
 type Viewer = ReturnType<typeof import("./sensory-volume.js").mountVolume>;
 
+type Structure = Awaited<ReturnType<typeof import("./sensory-thorax.js").loadStructure>>;
+
+/** Only an explicit reference address may open an anatomical layer. */
+export function useStructureAddress(open: (mode: "on") => void) {
+  const [structure, setStructure] = useState<Structure>(null);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    const cache = new Map();
+    let pending: AbortController | undefined;
+    const cancel = () => pending?.abort();
+    async function follow() {
+      cancel();
+      setNotice("");
+      setStructure(null);
+      const hash = location.hash;
+      if (!/^#structure(?:\/|$)/.test(hash)) return;
+      pending = new AbortController();
+      const { signal } = pending;
+      for (const action of ["pointerdown", "input", "change", "keydown", "click"])
+        window.addEventListener(action, cancel, { capture: true, signal });
+      try {
+        const { loadStructure, structureNotice } = await import("./sensory-thorax.js");
+        const request = await loadStructure(hash, signal, cache);
+        if (signal.aborted || hash !== location.hash) return;
+        if (!request) {
+          setNotice(structureNotice(hash));
+          return;
+        }
+        setStructure(request);
+        open("on");
+      } catch {
+        if (!signal.aborted) setNotice("Reference anatomy unavailable. The view is unchanged.");
+      }
+    }
+    window.addEventListener("hashchange", follow);
+    void follow();
+    return () => {
+      cancel();
+      cache.clear();
+      window.removeEventListener("hashchange", follow);
+    };
+  }, [open]);
+  return { structure, notice };
+}
+
 interface VolumeProps {
+  structure?: Structure;
   connections: Readonly<Record<string, DeviceConnection>>;
   frame: DeviceData | null;
   sites: readonly DerivedSensorySite[];
@@ -92,6 +138,10 @@ export function SensoryVolume(props: VolumeProps) {
   }, [props]);
 
   useEffect(() => {
+    if (props.structure) viewer.current?.showStructure(props.structure);
+  }, [props.structure]);
+
+  useEffect(() => {
     let cancelled = false;
     const trigger = document.activeElement;
     const keyboard = trigger?.matches("button:focus-visible");
@@ -108,6 +158,10 @@ export function SensoryVolume(props: VolumeProps) {
           fail,
         );
         pushState(viewer.current, latest.current);
+        if (latest.current.structure) {
+          viewer.current.showStructure(latest.current.structure);
+          return;
+        }
         // The module can arrive after the reader scrolls or moves to a different control.
         if (document.activeElement !== trigger || host.current.getBoundingClientRect().top !== start) return;
         const canvas = host.current.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]");
