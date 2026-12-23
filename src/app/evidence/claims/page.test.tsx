@@ -166,6 +166,10 @@ describe("ClaimReviewPage", () => {
       action: "correct", intended_use: "evidence_statement", statement: "Corrected evidence statement",
     });
     expect(screen.getByRole("heading", { name: sibling.statement })).toBeInTheDocument();
+    const corrected = screen.getByRole("heading", { name: "Corrected evidence statement" }).closest("article")!;
+    await user.click(within(corrected).getByRole("button", { name: "History" }));
+    const revision = (await screen.findByText("Revision 2: correct")).closest("li")!;
+    expect(revision).toHaveTextContent("speculative · New source version");
 
     const culturalArticle = screen.getByRole("heading", { name: cultural.statement }).closest("article")!;
     await user.click(within(culturalArticle).getByRole("button", { name: "Correct" }));
