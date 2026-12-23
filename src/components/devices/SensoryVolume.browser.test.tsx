@@ -258,6 +258,26 @@ it("wraps cut route captions on a narrow canvas and restores one line on resize"
   }
 });
 
+it("restores keyboard focus when reopening a linked structure", async () => {
+  serveReferenceFiles();
+  const original = location.href;
+  try {
+    history.replaceState(history.state, "", "#structure/female/uterus");
+    const { container } = render(<SensoryBodyMap {...props} />);
+    await waitFor(() => {
+      expect(container.querySelector(".thorax-layers input:checked")?.parentElement)
+        .toHaveTextContent("Uterus");
+    }, { timeout: 15000 });
+    await userEvent.click(screen.getByRole("button", { name: "2D atlas" }));
+    screen.getByRole("button", { name: "3D volume" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByLabelText("Inspect sensory site", {}, { timeout: 15000 });
+    await waitFor(() => expect(container.querySelector(".volume-scene canvas[tabindex]")).toHaveFocus());
+  } finally {
+    history.replaceState(history.state, "", original);
+  }
+}, 45000);
+
 it("follows the structure address without changing a device selection", async () => {
   serveReferenceFiles();
   const original = location.href;

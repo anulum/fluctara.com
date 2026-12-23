@@ -694,7 +694,7 @@ export function mountAtlas(
 	box.className = 'thorax-layers px-3 pb-2';
 	const summary = document.createElement('summary');
 	const card = document.createElement('a');
-	card.className = 'underline';
+	card.className = 'mx-5 block py-2 underline';
 	const grid = document.createElement('div');
 	grid.className = 'grid overflow-y-auto';
 	summary.className = 'cursor-pointer p-2';

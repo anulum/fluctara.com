@@ -152,18 +152,20 @@ export function SensoryVolume(props: VolumeProps) {
     void import("./sensory-volume.js")
       .then(({ mountVolume }) => {
         if (!host.current || cancelled) return;
+        // Mounting the controls can move the page through browser scroll anchoring.
+        const moved = host.current.getBoundingClientRect().top !== start;
         viewer.current = mountVolume(
           host.current,
           (id: string) => latest.current.onSelect(id),
           fail,
         );
         pushState(viewer.current, latest.current);
-        if (latest.current.structure) {
+        if (latest.current.structure && !latest.current.structure.signal.aborted) {
           viewer.current.showStructure(latest.current.structure);
           return;
         }
         // The module can arrive after the reader scrolls or moves to a different control.
-        if (document.activeElement !== trigger || host.current.getBoundingClientRect().top !== start) return;
+        if (document.activeElement !== trigger || moved) return;
         const canvas = host.current.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]");
         canvas?.scrollIntoView({ block: "center", behavior: "instant" });
         if (keyboard) canvas?.focus({ preventScroll: true });
