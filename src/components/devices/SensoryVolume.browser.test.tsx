@@ -258,6 +258,42 @@ it("wraps cut route captions on a narrow canvas and restores one line on resize"
   }
 });
 
+it("keeps the clipped chest input between the two output ports when selection changes", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click(/0.1 Hz RSA/);
+  click("3D volume");
+  const cut = await screen.findByLabelText("Cut depth from the front");
+  const sites = screen.getByLabelText("Inspect sensory site");
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  scene.style.width = "288px";
+  scene.style.height = "500px";
+  const canvas = scene.querySelector<HTMLCanvasElement>("canvas[tabindex]")!;
+  fireEvent.input(cut, { target: { value: "-18" } });
+  scene.scrollIntoView();
+  for (const [column, id] of ["ears-audio", "chest-ecg", "torso-tactile"].entries()) {
+    fireEvent.change(sites, { target: { value: id } });
+    await waitFor(() => {
+      expect(sites).toHaveValue(id);
+      expect(canvas.clientWidth).toBe(288);
+      const scale = canvas.width / canvas.clientWidth;
+      const ctx = canvas.getContext("2d")!;
+      const x = canvas.width * (column + 0.5) / 3;
+      const ring = ctx.getImageData(x - 7 * scale, 32 * scale, 14 * scale, 14 * scale).data;
+      expect(ring.some((r, i) =>
+        i % 4 === 0 && r > 220 && ring[i + 1] > 220 && ring[i + 2] > 220 && ring[i + 3] > 160,
+      )).toBe(true);
+      const top = Math.round(canvas.clientHeight * 0.69) - 46;
+      // Include both solid and dashed phases of the cyan input.
+      const pixels = ctx.getImageData(
+        52 * scale, top * scale, 10 * scale, 20 * scale,
+      ).data;
+      expect(pixels.some((r, i) =>
+        i % 4 === 0 && pixels[i + 2] > 175 && pixels[i + 2] > r + 65 && pixels[i + 3] > 100,
+      )).toBe(true);
+    }, { timeout: 5000 });
+  }
+});
+
 it("moves the selection ring between clipped route markers without changing depth", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
   click(/0.1 Hz RSA/);
