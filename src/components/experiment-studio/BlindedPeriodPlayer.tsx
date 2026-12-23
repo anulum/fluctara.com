@@ -7,6 +7,7 @@
 // Fluctara — Today's concealed session of a double-blind personal study
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useRef, useState } from "react";
 import {
   experimentStudioApi,
@@ -53,7 +54,7 @@ export function BlindedPeriodPlayer({ studyId, periodIndex, onConfirmed }: Props
       setListened(0);
       setSession({ ticket: issued, url: URL.createObjectURL(sound) });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load today's session");
+      setError(failureText(cause, "Could not load today's session"));
     } finally {
       setBusy(false);
     }
@@ -78,7 +79,7 @@ export function BlindedPeriodPlayer({ studyId, periodIndex, onConfirmed }: Props
       });
       onConfirmed(receipt);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not confirm the session");
+      setError(failureText(cause, "Could not confirm the session"));
     } finally {
       setBusy(false);
     }

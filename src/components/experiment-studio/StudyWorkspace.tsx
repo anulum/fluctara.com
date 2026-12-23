@@ -7,6 +7,7 @@
 // Fluctara — Active personal study workspace
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { onWithdrawal, refusedForChoice } from "@/lib/privacy-choice";
@@ -49,7 +50,7 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
   /** Show the biometric-choice notice for a refusal, the message of any other failure. */
   const reportFailure = (cause: unknown, fallback: string) => {
     if (refusedForChoice(cause, "PUR-BIOMETRIC")) return setChoiceNeeded(true);
-    setError(cause instanceof Error ? cause.message : fallback);
+    setError(failureText(cause, fallback));
   };
 
   useEffect(
@@ -60,7 +61,7 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
           .getStudy(study.protocol.study_id)
           .then(onUpdated)
           .catch((cause) =>
-            setError(cause instanceof Error ? cause.message : "Could not reload the study"),
+            setError(failureText(cause, "Could not reload the study")),
           );
       }),
     [study.protocol.study_id, onUpdated],
@@ -79,7 +80,7 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
     const timer = window.setTimeout(
       () =>
         void refresh().catch((cause) =>
-          setError(cause instanceof Error ? cause.message : "Could not load study status"),
+          setError(failureText(cause, "Could not load study status")),
         ),
       0,
     );
@@ -153,7 +154,7 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
       link.click();
       URL.revokeObjectURL(url);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not export the study");
+      setError(failureText(cause, "Could not export the study"));
     }
   };
 
@@ -173,7 +174,7 @@ export function StudyWorkspace({ study, onUpdated, onBack }: Props) {
     void experimentStudioApi
       .getStudy(study.protocol.study_id)
       .then(onUpdated)
-      .catch((cause) => setError(cause instanceof Error ? cause.message : "Could not reload the study"));
+      .catch((cause) => setError(failureText(cause, "Could not reload the study")));
 
   const unit = study.protocol.outcome_registry.unit;
   const observed = new Set(study.observations.map((item) => item.period_index));

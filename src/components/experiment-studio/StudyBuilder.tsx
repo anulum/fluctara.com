@@ -7,6 +7,7 @@
 // Fluctara — Frozen personal study builder
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useMemo, useState, type FormEvent } from "react";
 import {
   experimentStudioApi,
@@ -117,7 +118,7 @@ export function StudyBuilder({ prerequisites, onCreated }: Props) {
       });
       onCreated(created);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not create the study");
+      setError(failureText(cause, "Could not create the study"));
     } finally {
       setSaving(false);
     }
