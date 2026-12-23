@@ -21,6 +21,7 @@ import {
   type ClaimOrigin,
   type ClaimStage,
 } from "@/lib/claims-api";
+import { failureText } from "@/lib/failure-text";
 
 type EvidenceDraft = { graphId: string; graphRevision: string; graphSha256: string };
 
@@ -56,9 +57,7 @@ const NEXT_STAGE: Partial<Record<ClaimStage, ClaimStage>> = {
   replicated: "product_supported",
 };
 
-function failure(reason: unknown): string {
-  return reason instanceof Error ? reason.message : "Claim lifecycle is unavailable";
-}
+const UNAVAILABLE = "Claim lifecycle is unavailable";
 
 function identity(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -165,7 +164,7 @@ function AccountClaims() {
         if (active) setItems(response.items);
       })
       .catch((reason) => {
-        if (active) setError(failure(reason));
+        if (active) setError(failureText(reason, UNAVAILABLE));
       });
     claimsApi
       .reviewQueue()
@@ -203,7 +202,7 @@ function AccountClaims() {
       setDraft({ ...EMPTY_SUBMISSION });
       setStatus("Claim submitted with exact evidence custody");
     } catch (reason) {
-      setError(failure(reason));
+      setError(failureText(reason, UNAVAILABLE));
     } finally {
       setBusy("");
     }
@@ -216,7 +215,7 @@ function AccountClaims() {
       setHistory(await claimsApi.history(claim.claim_id));
       setHistoryClaim(claim.claim_id);
     } catch (reason) {
-      setError(failure(reason));
+      setError(failureText(reason, UNAVAILABLE));
     } finally {
       setBusy("");
     }
@@ -253,7 +252,7 @@ function AccountClaims() {
       setCorrectionTarget(null);
       setStatus("Correction appended; evidence maturity was reset conservatively");
     } catch (reason) {
-      setError(failure(reason));
+      setError(failureText(reason, UNAVAILABLE));
     } finally {
       setBusy("");
     }
@@ -273,7 +272,7 @@ function AccountClaims() {
       setRevokeReason("");
       setStatus("Claim revoked; immutable history remains available");
     } catch (reason) {
-      setError(failure(reason));
+      setError(failureText(reason, UNAVAILABLE));
     } finally {
       setBusy("");
     }
@@ -300,7 +299,7 @@ function AccountClaims() {
       setReviewTarget(null);
       setStatus(`Accountable human review advanced the claim to ${targetStage}`);
     } catch (reason) {
-      setError(failure(reason));
+      setError(failureText(reason, UNAVAILABLE));
     } finally {
       setBusy("");
     }
