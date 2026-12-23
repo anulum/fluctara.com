@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { PoliteMessage } from "@/components/PoliteMessage";
 import { api } from "@/lib/api";
+import { failureText } from "@/lib/failure-text";
 import { createPasskey, passkeysSupported } from "@/lib/webauthn";
 
 type ResetState = "request" | "confirm" | "complete";
@@ -57,7 +58,7 @@ export default function ResetPasswordClient({
         setMessage("If this account can be reset, a reset email has been sent.");
       }
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not request a recovery email");
+      setMessage(failureText(err, "Could not request a recovery email"));
     } finally {
       setBusy(false);
     }
@@ -86,13 +87,8 @@ export default function ResetPasswordClient({
         setMessage("Your password has been reset.");
       }
     } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : mode === "passkey"
-            ? "Could not recover passkey"
-            : "Could not reset password",
-      );
+      const fallback = mode === "passkey" ? "Could not recover passkey" : "Could not reset password";
+      setMessage(failureText(err, fallback));
     } finally {
       setBusy(false);
     }
