@@ -7,6 +7,7 @@
 // Fluctara — Owner-scoped read-only evidence inspector
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -67,7 +68,7 @@ function MapsWorkspace() {
       }
     } catch (reason: unknown) {
       if (currentRequest === requestId.current) {
-        setError(reason instanceof Error ? reason.message : "Evidence inspection is unavailable");
+        setError(failureText(reason, "Evidence inspection is unavailable"));
       }
     } finally {
       if (currentRequest === requestId.current) setLoading(false);
@@ -93,7 +94,7 @@ function MapsWorkspace() {
       }
       if (currentRequest === requestId.current) setComparison(result);
     } catch (reason: unknown) {
-      if (currentRequest === requestId.current) setComparisonError(reason instanceof Error ? reason.message : "Evidence comparison is unavailable");
+      if (currentRequest === requestId.current) setComparisonError(failureText(reason, "Evidence comparison is unavailable"));
     } finally {
       if (currentRequest === requestId.current) setComparisonBusy(false);
     }
@@ -121,7 +122,7 @@ function MapsWorkspace() {
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (reason: unknown) {
-      if (currentRequest === requestId.current) setComparisonError(reason instanceof Error ? reason.message : "Evidence export is unavailable");
+      if (currentRequest === requestId.current) setComparisonError(failureText(reason, "Evidence export is unavailable"));
     } finally {
       if (currentRequest === requestId.current) setComparisonBusy(false);
     }
