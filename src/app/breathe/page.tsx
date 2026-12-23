@@ -9,6 +9,7 @@
 // catalogue) and optionally adapts macro cadence from the local acoustic breath SensorBus.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -103,7 +104,7 @@ function AccountPacer() {
         setPatterns(list);
         setSelectedId((prev) => prev ?? list[0]?.id ?? null);
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load patterns"));
+      .catch((e) => setError(failureText(e, "Could not load patterns")));
   }, []);
 
   useEffect(() => {
