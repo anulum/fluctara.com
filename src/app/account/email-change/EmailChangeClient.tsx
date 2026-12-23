@@ -7,6 +7,7 @@
 // Fluctara — Verified email-change journey
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import { AppHeader } from "@/components/AppHeader";
@@ -45,7 +46,7 @@ export default function EmailChangeClient({ initialEmail, initialToken }: EmailC
       setState("requested");
       setMessage("If the address is available, a confirmation link has been sent. Check the old inbox for a security notice too.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The request could not be completed.");
+      setMessage(failureText(error, "The request could not be completed."));
     } finally {
       setPassword("");
       setBusy(false);
@@ -61,7 +62,7 @@ export default function EmailChangeClient({ initialEmail, initialToken }: EmailC
       setState("confirmed");
       setMessage("Your email is verified and your previous sessions are closed. Sign in with the new address. Any lifetime grant and operator role remain paused until separately approved.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The confirmation link could not be used.");
+      setMessage(failureText(error, "The confirmation link could not be used."));
     } finally {
       setBusy(false);
     }
