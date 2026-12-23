@@ -8,6 +8,7 @@
 // local-timezone practice streak with non-punitive rest days, and the opt-in leaderboard.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -154,7 +155,7 @@ function AccountRewards() {
       })
       .catch((e) => {
         if (loadEpochRef.current !== epoch) return;
-        setError(e instanceof Error ? e.message : "Could not load rewards");
+        setError(failureText(e, "Could not load rewards"));
       });
   }, []);
 
@@ -175,7 +176,7 @@ function AccountRewards() {
       })
       .catch((e) => {
         if (participationEpochRef.current !== epoch) return;
-        setParticipationError(e instanceof Error ? e.message : "Could not update the leaderboard");
+        setParticipationError(failureText(e, "Could not update the leaderboard"));
       })
       .finally(() => {
         if (participationEpochRef.current === epoch) {
@@ -201,7 +202,7 @@ function AccountRewards() {
       })
       .catch((e) => {
         if (streakEpochRef.current !== epoch) return;
-        setStreakError(e instanceof Error ? e.message : "Could not update streak settings");
+        setStreakError(failureText(e, "Could not update streak settings"));
       })
       .finally(() => {
         if (streakEpochRef.current === epoch) setStreakBusy(false);
@@ -221,7 +222,7 @@ function AccountRewards() {
       })
       .catch((e) => {
         if (streakEpochRef.current !== epoch) return;
-        setStreakError(e instanceof Error ? e.message : "Could not record rest day");
+        setStreakError(failureText(e, "Could not record rest day"));
       })
       .finally(() => {
         if (streakEpochRef.current === epoch) setStreakBusy(false);
