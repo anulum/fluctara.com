@@ -63,6 +63,8 @@ deployment, provider change, DNS change, payment operation, or publication.
   their own Cache-Control. Error routes do not keep the primary route's
   headers, so `handle_errors` applies the security headers and the HTML cache
   policy again. API and WebSocket paths are proxied without compression.
+  An address with a final slash redirects to the page without it when the
+  release holds that page; other addresses keep the 404 answer.
   Before and after every change, compare the installed file's SHA-256 with
   the repository file, then run `pnpm web:headers:verify`.
 

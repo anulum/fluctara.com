@@ -197,6 +197,11 @@ test("the checked-in Caddy site exactly embeds the governed values", () => {
   assert.match(app, /@internal_csp path \/\.csp-\*\n\thandle @internal_csp \{\n\t\trespond 404\n\t\}/);
   assert.match(site, /^import \/srv\/fluctara-app\/\.active-release\.caddy$/m);
   assert.match(app, /import fluctara_active_root\n/);
+  // An address with a final slash leads to the exported page, never to a name without a file.
+  assert.ok(app.includes(
+    "@finalSlash path_regexp page ^(/.+)/$\n\t\t\troute @finalSlash {\n\t\t\t\t@page file {re.page.1}.html\n" +
+      "\t\t\t\tredir @page {re.page.1}{http.request.uri.prefixed_query} 308\n\t\t\t}\n\t\t\ttry_files ",
+  ));
   assert.match(app, /try_files \{path\}\.html \{path\} \{path\}\/index\.html\n\t\t\timport fluctara_active_csp\n\t\t\tfile_server/);
   assert.match(app, /@compressible not path \/api\/\* \/ws\/\*\n\tencode @compressible zstd gzip/);
   for (const value of Object.values(config.cacheControl)) assert.ok(app.includes(`"${value}"`), value);

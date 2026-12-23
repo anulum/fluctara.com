@@ -138,6 +138,13 @@ app.fluctara.com {
 			header @static Cache-Control "public, max-age=3600"
 			@pages not path /_next/* /sw.js /manifest.webmanifest
 			header @pages ?Cache-Control "no-cache, must-revalidate"
+			# The export writes each page as one file, so its address has no final
+			# slash. The browser carries the fragment of the link to the new address.
+			@finalSlash path_regexp page ^(/.+)/$
+			route @finalSlash {
+				@page file {re.page.1}.html
+				redir @page {re.page.1}{http.request.uri.prefixed_query} 308
+			}
 			try_files {path}.html {path} {path}/index.html
 			import fluctara_active_csp
 			file_server
