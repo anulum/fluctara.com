@@ -7,6 +7,7 @@
 // Fluctara — Email verification client flow
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PoliteMessage } from "@/components/PoliteMessage";
@@ -44,7 +45,7 @@ export default function VerifyEmailClient({
       .catch((err: unknown) => {
         if (!cancelled) {
           setState("failed");
-          setMessage(err instanceof Error ? err.message : "Verification failed");
+          setMessage(failureText(err, "Verification failed"));
         }
       });
     return () => {
@@ -59,7 +60,7 @@ export default function VerifyEmailClient({
       await api.resendVerification(email.trim());
       setMessage("If this account needs verification, a new email has been sent.");
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not request a new email");
+      setMessage(failureText(err, "Could not request a new email"));
     } finally {
       setResending(false);
     }
