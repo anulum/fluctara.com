@@ -226,3 +226,40 @@ test("a sign-in in another tab retires the expanded anatomy and catalogue inspec
     await login.close();
   }
 });
+
+test("3D annotations follow display density while the viewer stays open", async ({ page }) => {
+  const { operator, app_origin } = JSON.parse(
+    readFileSync("output/playwright/chains-c1-state.json", "utf8"),
+  );
+  await page.context().addCookies([
+    { name: "fl_access", value: operator.token, url: app_origin },
+    { name: "fl_csrf", value: operator.csrf, url: app_origin },
+  ]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/devices/");
+  const map = page.getByRole("region", { name: "Sensory body map" });
+  await map.getByRole("button", { name: "3D volume" }).click();
+  const overlay = map.locator(".volume-scene canvas[tabindex]");
+  await expect(overlay).toBeVisible();
+  const size = page.viewportSize()!;
+  const session = await page.context().newCDPSession(page);
+  try {
+    for (const scale of [2, 1.5, 3, 1]) {
+      await session.send("Emulation.setDeviceMetricsOverride", {
+        ...size, deviceScaleFactor: scale, mobile: false,
+      });
+      // Let Chromium deliver pending media query changes without resizing the page.
+      await page.emulateMedia({ colorScheme: scale >= 2 ? "dark" : "light" });
+      await expect.poll(() => overlay.evaluate((canvas: HTMLCanvasElement, ratio) =>
+        devicePixelRatio === ratio && canvas.clientWidth > 0 && canvas.clientHeight > 0 &&
+        canvas.width === Math.round(canvas.clientWidth * Math.min(2, ratio)) &&
+        canvas.height === Math.round(canvas.clientHeight * Math.min(2, ratio)), scale,
+      )).toBe(true);
+    }
+  } finally {
+    await session.send("Emulation.clearDeviceMetricsOverride");
+    await session.detach();
+  }
+  await map.getByRole("button", { name: "2D atlas" }).click();
+  await expect(overlay).toHaveCount(0);
+});
