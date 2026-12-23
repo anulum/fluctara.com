@@ -278,6 +278,35 @@ it("restores keyboard focus when reopening a linked structure", async () => {
   }
 }, 45000);
 
+it("returns to the linked layer after a change of region or manual layering", async () => {
+  serveReferenceFiles();
+  const original = location.href;
+  try {
+    history.replaceState(history.state, "", "#structure/female/uterus");
+    const { container } = render(<SensoryBodyMap {...props} />);
+    const active = () => container.querySelectorAll(".thorax-layers input:checked");
+    await waitFor(() => expect(active()).toHaveLength(1), { timeout: 15000 });
+    const region = screen.getByLabelText("Atlas region");
+    const choose = (value: string) => fireEvent.change(region, { target: { value } });
+    choose("full");
+    expect(active().length).toBeGreaterThan(1);
+    choose("structure");
+    expect(active()).toHaveLength(1);
+    expect(active()[0].parentElement).toHaveTextContent("Uterus");
+    fireEvent.click(container.querySelector(".thorax-layers summary")!);
+    fireEvent.input(screen.getByLabelText("Atlas zoom"), { target: { value: "200" } });
+    fireEvent.click(screen.getByLabelText("Brain regions"));
+    expect(region).toHaveValue("layers");
+    expect(screen.getByLabelText("Atlas zoom")).toHaveValue("100");
+    expect(active()).toHaveLength(2);
+    choose("structure");
+    expect(active()).toHaveLength(1);
+    expect(active()[0].parentElement).toHaveTextContent("Uterus");
+  } finally {
+    history.replaceState(history.state, "", original);
+  }
+}, 45000);
+
 it("follows the structure address without changing a device selection", async () => {
   serveReferenceFiles();
   const original = location.href;
