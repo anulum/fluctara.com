@@ -11,6 +11,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { api } from "@/lib/api";
+import { refreshCachedAccount } from "@/lib/auth";
 import { selectAccount, startRuntime, stopRuntime, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
 import { recordingRouter } from "../../../tests/recording-router";
 import ThetaGammaPage from "./page";
@@ -104,4 +105,63 @@ it("says why a measurement failed and clears it with the next answer", async () 
   fireEvent.change(control, { target: { value: "0.2" } });
   await waitFor(() => expect(rawStrength()).toBe(moved));
   expect(screen.queryByText("Measurement failed")).toBeNull();
+}, 60_000);
+
+it.each(["success", "failure"])("ignores a late catalogue %s after an account refresh", async (delivery) => {
+  selectAccount(0);
+  const [initial, moved] = await measured(0.8, 0.2);
+  const direct = globalThis.fetch;
+  const release = Promise.withResolvers<void>();
+  let catalogues = 0;
+  let measurements = 0;
+  globalThis.fetch = async (...request) => {
+    const answer = await direct(...request);
+    const path = new URL(answer.url).pathname;
+    if (path === "/api/v1/protocols/theta-gamma/demo/pac") measurements++;
+    if (answer.ok && path === "/api/v1/protocols/theta-gamma/modes" && ++catalogues === 1) {
+      await release.promise;
+      if (delivery === "failure") throw new Error("Previous catalogue interrupted");
+    }
+    return answer;
+  };
+  try {
+    await openPage();
+    await waitFor(() => expect(catalogues).toBe(1));
+    await act(async () => {
+      refreshCachedAccount();
+      await waitForRuntimeRequests();
+    });
+    await waitFor(() => expect(rawStrength()).toBe(initial));
+    expect(catalogues).toBe(2);
+    fireEvent.change(screen.getByRole("slider", { name: "Coupling drive" }), { target: { value: "0.2" } });
+    await waitFor(() => expect(rawStrength()).toBe(moved));
+    await act(async () => {
+      release.resolve();
+      await waitForRuntimeRequests();
+    });
+    expect(measurements).toBe(2);
+    expect(screen.queryByText("Previous catalogue interrupted")).not.toBeInTheDocument();
+    expect(rawStrength()).toBe(moved);
+  } finally {
+    release.resolve();
+    globalThis.fetch = direct;
+  }
+}, 60_000);
+
+it("shows the catalogue fallback if the current reply is interrupted without an Error", async () => {
+  selectAccount(0);
+  const direct = globalThis.fetch;
+  globalThis.fetch = async (...request) => {
+    const answer = await direct(...request);
+    if (answer.ok && new URL(answer.url).pathname === "/api/v1/protocols/theta-gamma/modes") {
+      return Promise.reject("catalogue interrupted");
+    }
+    return answer;
+  };
+  try {
+    await openPage();
+    expect(await screen.findByText("Could not load modes")).toBeVisible();
+  } finally {
+    globalThis.fetch = direct;
+  }
 }, 60_000);

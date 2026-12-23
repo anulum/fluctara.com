@@ -109,7 +109,9 @@ export default function ThetaGammaPage() {
           void measure(m[first].theta_hz, m[first].gamma_hz);
         }
       })
-      .catch((e) => setError(e instanceof Error ? e.message : "Could not load modes"));
+      .catch((e) => {
+        if (active) setError(e instanceof Error ? e.message : "Could not load modes");
+      });
     return () => {
       active = false;
     };
