@@ -7,6 +7,7 @@
 // Fluctara — Personal audio schedule
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { onWithdrawal } from "@/lib/privacy-choice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -120,7 +121,7 @@ function ScheduleEditor() {
       })
       .catch((cause: unknown) => {
         if (weekEpochRef.current === epoch) {
-          setError(cause instanceof Error ? cause.message : "Could not load schedule");
+          setError(failureText(cause, "Could not load schedule"));
         }
       });
     return () => {
@@ -150,7 +151,7 @@ function ScheduleEditor() {
       await (includeBracRef.current ? build(epoch) : build(epoch, undefined, { includeBrac: false }));
     } catch (cause) {
       if (weekEpochRef.current === epoch) {
-        setError(cause instanceof Error ? cause.message : "Could not save schedule");
+        setError(failureText(cause, "Could not save schedule"));
       }
     } finally {
       setBusy(false);
@@ -173,7 +174,7 @@ function ScheduleEditor() {
       setPreferences(defaultPreferences());
     } catch (cause) {
       if (weekEpochRef.current === epoch) {
-        setError(cause instanceof Error ? cause.message : "Could not delete schedule");
+        setError(failureText(cause, "Could not delete schedule"));
       }
     } finally {
       setBusy(false);
@@ -193,7 +194,7 @@ function ScheduleEditor() {
       if (weekEpochRef.current === epoch) {
         requestedWeekStartRef.current = null;
         planRequestedRef.current = { monday: displayed };
-        setError(cause instanceof Error ? cause.message : "Could not load week");
+        setError(failureText(cause, "Could not load week"));
       }
     }
   }
@@ -211,7 +212,7 @@ function ScheduleEditor() {
       if (weekEpochRef.current === epoch) {
         requestedWeekStartRef.current = null;
         planRequestedRef.current = { monday: displayed };
-        setError(cause instanceof Error ? cause.message : "Could not update BRAC rhythm");
+        setError(failureText(cause, "Could not update BRAC rhythm"));
       }
     }
   }
@@ -227,7 +228,7 @@ function ScheduleEditor() {
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not export calendar");
+      setError(failureText(cause, "Could not export calendar"));
     }
   }
 
