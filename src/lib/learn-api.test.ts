@@ -6,16 +6,12 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the Learn library client.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-const http = vi.hoisted(() => ({ authenticatedJson: vi.fn() }));
-vi.mock("./api", () => http);
-
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { startRuntime, stopRuntime } from "../../tests/neuron-model-runtime";
 import { entriesPath, learnApi, parseEntryId } from "./learn-api";
 
-beforeEach(() => {
-  http.authenticatedJson.mockReset().mockResolvedValue({});
-});
+beforeAll(() => startRuntime(), 120_000);
+afterAll(stopRuntime, 120_000);
 
 describe("entriesPath", () => {
   it("sends a topic and a trimmed query of at least two characters", () => {
@@ -39,14 +35,23 @@ describe("parseEntryId", () => {
 });
 
 describe("learnApi", () => {
-  it("calls the Learn routes", async () => {
-    await learnApi.index();
-    await learnApi.entries("aspect", "trine");
-    await learnApi.entry("sacred_geometry", "flower_of_life");
-    expect(http.authenticatedJson.mock.calls).toEqual([
-      ["/api/v1/learn"],
-      ["/api/v1/learn/entries?topic=aspect&q=trine"],
-      ["/api/v1/learn/entries/sacred_geometry/flower_of_life"],
-    ]);
+  it("matches the catalogue counts, searches within a topic and opens a path step", async () => {
+    const index = await learnApi.index();
+    const all = await learnApi.entries(null, "");
+    expect(all.entries.length).toBeGreaterThan(0);
+    for (const { topic, count } of index.topics) {
+      expect(all.entries.filter((entry) => entry.topic === topic)).toHaveLength(count);
+    }
+    expect(entriesPath("aspect", "trine")).toBe("/api/v1/learn/entries?topic=aspect&q=trine");
+    const matches = await learnApi.entries("aspect", " trine ");
+    expect(matches.entries.map(({ id }) => id)).toEqual(["aspect:trine"]);
+    expect(index.paths.flatMap(({ steps }) => steps)).toContainEqual({
+      topic: "sacred_geometry", key: "flower_of_life",
+    });
+    const flower = await learnApi.entry("sacred_geometry", "flower_of_life");
+    expect(flower.id).toBe("sacred_geometry:flower_of_life");
+    expect(flower.sources.length).toBeGreaterThan(0);
+    expect(index.gaps).toContainEqual({ topic: "planet", key: "chiron", name: "Chiron" });
+    await expect(learnApi.entry("planet", "chiron")).rejects.toMatchObject({ status: 404 });
   });
 });
