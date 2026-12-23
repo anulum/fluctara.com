@@ -339,3 +339,31 @@ it("frames both hands through rotation on the female and male references", async
     }
   }
 }, 30000);
+
+it("lights the wrist contour at the original translucent skin opacity", async () => {
+  serveReferenceFiles();
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const ref = await screen.findByLabelText("Reference anatomy");
+  fireEvent.change(ref, { target: { value: "female" } });
+  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  expect(ref).toHaveValue("female");
+  const canvas = container.querySelector<HTMLCanvasElement>(".volume-scene canvas")!;
+  const gl = canvas.getContext("webgl2")!;
+  canvas.scrollIntoView();
+  await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+  fireEvent.change(screen.getByLabelText("Atlas region"), { target: { value: "left" } });
+  await new Promise(requestAnimationFrame);
+  const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+  gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  let skin = 0;
+  let lit = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    // The drawing buffer is premultiplied, with alpha 56 for one layer of skin.
+    if (Math.abs(pixels[i + 3] - 56) > 1) continue;
+    skin++;
+    if (pixels[i] >= 31 && pixels[i + 1] >= 46 && pixels[i + 2] >= 47) lit++;
+  }
+  expect(skin).toBeGreaterThan(1000);
+  expect(lit).toBeGreaterThan(0.06 * skin);
+}, 30000);
