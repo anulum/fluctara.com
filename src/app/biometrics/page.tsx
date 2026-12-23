@@ -8,6 +8,7 @@
 // engine (RMSSD/SDNN/LF·HF, delta–gamma band powers, peak frequency, artifacts).
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -98,7 +99,7 @@ function BiometricsWorkspace() {
       setArtifact(step.has_artifact);
     } catch (e) {
       if (epoch !== runEpochRef.current) return;
-      setError(e instanceof Error ? e.message : "Analysis failed");
+      setError(failureText(e, "Analysis failed"));
     } finally {
       if (epoch === runEpochRef.current) {
         busyRef.current = false;
