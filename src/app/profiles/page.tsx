@@ -7,6 +7,7 @@
 // Fluctara — Sound Presets: save, preview and delete custom single-tone presets.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { renderProgressMessage } from "@/lib/audio-render-queue";
 import { useRouter } from "next/navigation";
@@ -77,7 +78,7 @@ export default function SoundPresetsPage() {
       })
       .catch((e: unknown) => {
         if (listEpochRef.current !== epoch) return;
-        setError(e instanceof Error ? e.message : "Could not load sound presets");
+        setError(failureText(e, "Could not load sound presets"));
       })
       .finally(() => {
         if (listEpochRef.current === epoch) {
@@ -125,7 +126,7 @@ export default function SoundPresetsPage() {
       refresh();
     } catch (e) {
       if (accountEpochRef.current !== accountEpoch) return;
-      setError(e instanceof Error ? e.message : "Could not save sound preset");
+      setError(failureText(e, "Could not save sound preset"));
     } finally {
       if (accountEpochRef.current === accountEpoch) {
         setSaving(false);
@@ -143,7 +144,7 @@ export default function SoundPresetsPage() {
       refresh();
     } catch (e) {
       if (accountEpochRef.current !== accountEpoch) return;
-      setError(e instanceof Error ? e.message : "Could not delete sound preset");
+      setError(failureText(e, "Could not delete sound preset"));
     }
   };
 
@@ -176,7 +177,7 @@ export default function SoundPresetsPage() {
       setAudioResult({ owner, src: url });
     } catch (e) {
       if (previewEpochRef.current !== epoch) return;
-      setError(e instanceof Error ? e.message : "Preview failed");
+      setError(failureText(e, "Preview failed"));
     } finally {
       if (previewEpochRef.current === epoch) {
         setPreviewing(null);
