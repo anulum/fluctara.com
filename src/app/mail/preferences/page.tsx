@@ -7,6 +7,7 @@
 // Fluctara — Authenticated mail preference and consent management
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -152,7 +153,7 @@ function MailPreferencesForm() {
       setPrefs(saved);
       setMessage("Mail preferences saved.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save mail preferences");
+      setError(failureText(err, "Could not save mail preferences"));
     } finally {
       setBusy(false);
     }
@@ -167,7 +168,7 @@ function MailPreferencesForm() {
       setPrefs(result.preferences);
       setMessage(toggle.unsubscribedMessage);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not unsubscribe");
+      setError(failureText(err, "Could not unsubscribe"));
     } finally {
       setBusy(false);
     }
