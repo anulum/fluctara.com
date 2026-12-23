@@ -203,6 +203,7 @@ describe("MixerPage", () => {
     render(<MixerPage />);
     await user.click(screen.getByRole("button", { name: "Render mix" }));
     expect(await screen.findByText("engine down")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Render mix" })).toBeEnabled();
   });
 
   it("flows edited carrier and mix settings into the request body", async () => {
@@ -262,6 +263,7 @@ describe("MixerPage", () => {
     render(<MixerPage />);
     await user.click(screen.getByRole("button", { name: "Render channels (ZIP)" }));
     expect(await screen.findByText("zip exploded")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Render channels (ZIP)" })).toBeEnabled();
     expect(mixerMock.downloadBlob).not.toHaveBeenCalled();
   });
 

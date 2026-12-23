@@ -8,6 +8,7 @@
 // them into per-channel WAVs (multichannel ZIP).
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { renderProgressMessage, type AudioRenderProgress } from "@/lib/audio-render-queue";
 import { useRouter } from "next/navigation";
@@ -102,7 +103,7 @@ export default function MixerPage() {
       urlRef.current = url;
       setAudioResult({ owner, src: url });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Mix failed");
+      setError(failureText(e, "Mix failed"));
     } finally {
       setBusy(null);
       setProgress(null);
@@ -121,7 +122,7 @@ export default function MixerPage() {
       );
       downloadBlob(blob, "multichannel.zip");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Multichannel render failed");
+      setError(failureText(e, "Multichannel render failed"));
     } finally {
       setBusy(null);
       setProgress(null);
