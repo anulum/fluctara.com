@@ -9,6 +9,7 @@
 // emergence) with the target frequency, intensity and carrier for each stage.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -53,7 +54,7 @@ function GeneratorContent() {
       })
       .catch((e) => {
         if (epoch !== loadEpochRef.current) return;
-        setError(e instanceof Error ? e.message : "Could not load goals");
+        setError(failureText(e, "Could not load goals"));
       });
   }, []);
 
@@ -76,7 +77,7 @@ function GeneratorContent() {
       setBlueprint(bp);
     } catch (e) {
       if (epoch !== generateEpochRef.current) return;
-      setError(e instanceof Error ? e.message : "Could not generate");
+      setError(failureText(e, "Could not generate"));
     } finally {
       if (epoch === generateEpochRef.current) {
         setBusy(false);
