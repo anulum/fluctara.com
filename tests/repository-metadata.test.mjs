@@ -353,7 +353,8 @@ test("inventory refuses a missing, invented or duplicate tool and disabled workf
 
 test("NOTICE.md credits exactly the files that REUSE.toml places under the licences of others", () => {
   const own = new Set(["AGPL-3.0-or-later", "LicenseRef-Owner-Supplied-Emblem"]);
-  const add = (map, path, licence) => map.set(path, [...(map.get(path) ?? []), licence].sort());
+  // A page can adapt two works under the same licence, each with a row of its own.
+  const add = (map, path, licence) => map.set(path, [...new Set([...(map.get(path) ?? []), licence])].sort());
   const credited = new Map();
   for (const line of text("NOTICE.md").split("\n")) {
     const row = /^\| [^|]+ \| [^|]+ \| ([\w.-]+) \| (`[^|]+`) \|$/.exec(line);

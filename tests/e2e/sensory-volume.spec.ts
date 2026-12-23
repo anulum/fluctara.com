@@ -1077,6 +1077,24 @@ test("keep the stock site marker separate from the section on the bundled body",
   expect(await marker()).toEqual(pink);
 });
 
+test("open the card of an organ from the bodies on the atlas overview", async ({ page }) => {
+  await page.goto("/human-holonomic-atlas/index.html");
+  const caption = page.locator("#structureName");
+  const kidneys = await page.locator(".atlas-male a[href$='/kidneys'] path").boundingBox();
+  if (kidneys === null) throw new Error("the drawing shows no kidneys");
+  // The spine lies between the two kidneys, so aim at the left edge of the drawing.
+  const [x, y] = [kidneys.x + kidneys.width * 0.12, kidneys.y + kidneys.height * 0.5];
+  await page.mouse.move(x, y);
+  await expect(caption).toHaveText("Kidneys");
+  await page.mouse.click(x, y);
+  await expect(page).toHaveURL(/\/human-holonomic-atlas\/body\.html#structure\/male\/kidneys$/);
+  await expect(page.locator("#wname")).toHaveText("Kidneys · what this atlas holds");
+  await expect(page.locator("#wshape")).toContainText("In 9 of 123 sections");
+  await page.locator("#wo").selectOption("vessels");
+  await page.getByRole("link", { name: "pig blood" }).click();
+  await expect(page.locator("#fitLabel")).toHaveText("Blood · Conductivity");
+});
+
 test("follow Sensory section history without reloading the atlas", async ({ page }) => {
   await page.goto("/human-holonomic-atlas/body.html#hra1/female/4252");
   const height = page.locator("#wd");
