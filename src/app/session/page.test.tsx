@@ -1177,7 +1177,7 @@ describe("SessionPage", () => {
     expect(within(panel).getByText("Approved")).toBeInTheDocument();
     expect(within(panel).getByText("Unmeasured")).toBeInTheDocument();
     expect(within(panel).getAllByText("None attached").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText("No reviewed claim attached")).toBeInTheDocument();
+    expect(await screen.findByText("No reviewed claim attached")).toBeInTheDocument();
     expect(document.querySelector("[data-evidence]")).toBeInTheDocument();
     expect(graphMock.dispose).not.toHaveBeenCalled();
     expect(apiMock.getStreamToken).toHaveBeenCalledTimes(1);
