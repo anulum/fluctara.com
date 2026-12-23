@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Private observation and explicitly synthetic replay workspace
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, type HealthDataConsent, type Observation } from "@/lib/api";
@@ -90,7 +91,7 @@ export function ObservationWorkspace() {
       .catch((reason: unknown) => {
         if (current) {
           setPrivateLoadFailed(true);
-          setError(reason instanceof Error ? reason.message : "Private observations unavailable");
+          setError(failureText(reason, "Private observations unavailable"));
         }
       })
       .finally(() => { if (current) setLoading(false); });
@@ -112,7 +113,7 @@ export function ObservationWorkspace() {
       const result = await api.bioObservationReplay();
       if (request === replayRequest.current) setReplay(result);
     } catch (reason: unknown) {
-      if (request === replayRequest.current) setError(reason instanceof Error ? reason.message : "Replay unavailable");
+      if (request === replayRequest.current) setError(failureText(reason, "Replay unavailable"));
     } finally {
       if (request === replayRequest.current) setBusy(null);
     }
@@ -133,7 +134,7 @@ export function ObservationWorkspace() {
       await refreshPrivate();
       setNotice(`Future imports stopped. ${result.existing_observations_kept} existing observations remain until separately deleted.`);
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Consent withdrawal failed");
+      setError(failureText(reason, "Consent withdrawal failed"));
     } finally { setBusy(null); }
   }
 
@@ -148,7 +149,7 @@ export function ObservationWorkspace() {
       setDeleteConfirmed(false);
       setNotice("Selected observation deleted from its owning store.");
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Observation deletion failed");
+      setError(failureText(reason, "Observation deletion failed"));
     } finally { setBusy(null); }
   }
 
@@ -165,7 +166,7 @@ export function ObservationWorkspace() {
       URL.revokeObjectURL(url);
       setNotice("Account data export downloaded. It may include more than observations.");
     } catch (reason: unknown) {
-      setError(reason instanceof Error ? reason.message : "Account export failed");
+      setError(failureText(reason, "Account export failed"));
     } finally { setBusy(null); }
   }
 
