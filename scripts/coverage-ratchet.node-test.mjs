@@ -17,7 +17,18 @@ const log = `2026-12-19T22:43:46.7729780Z Statements   : 95.66% ( 31172/32584 )
 2026-12-19T22:43:46.7730160Z Branches     : 93.84% ( 21992/23435 )
 2026-12-19T22:43:46.7730532Z Functions    : 95.48% ( 6495/6802 )
 2026-12-19T22:43:46.7730920Z Lines        : 96.83% ( 26990/27873 )`;
-const source = readFileSync(new URL("../vitest.config.ts", import.meta.url), "utf8");
+const source = readFileSync(new URL("../config/test/vitest.config.ts", import.meta.url), "utf8");
+
+test("a floor increase applies to the suite source behind the default command", () => {
+  const full = log.replace(/\d+\/(\d+)/g, "$1/$1");
+  const patch = proposal(source, full);
+  if (patch) {
+    assert.ok(patch.startsWith("--- a/config/test/vitest.config.ts\n+++ b/config/test/vitest.config.ts\n"));
+    execFileSync("git", ["apply", "--check", "-"], { input: patch });
+  } else {
+    assert.match(source, /thresholds: \{(?:\s+\w+: 100(?:\.0+)?,){4}/);
+  }
+});
 
 test("exact main totals produce an applicable patch and never reduce a higher floor", () => {
   assert.deepEqual(Object.fromEntries(measuredFloors(log)), {

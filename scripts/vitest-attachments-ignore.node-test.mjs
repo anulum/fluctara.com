@@ -90,12 +90,13 @@ test("browser-failure-evidence uploads the default Vitest attachment directory",
     "output/playwright/*.json.log",
     ".vitest/attachments/**",
   ]);
-  const configs = readdirSync(root).filter((name) => /^vitest\..+\.config\.ts$/.test(name) || name === "vitest.config.ts");
-  const directed = configs.filter((name) => readFileSync(join(root, name), "utf8").includes("attachmentsDir"));
+  const suites = join(root, "config/test");
+  const configs = readdirSync(suites).filter((name) => /^vitest\..+\.config\.ts$/.test(name) || name === "vitest.config.ts");
+  const directed = configs.filter((name) => readFileSync(join(suites, name), "utf8").includes("attachmentsDir"));
   assert.deepEqual(directed.sort(), ["vitest.config.ts", "vitest.experience-bundles.config.ts"]);
   assert.equal(configs.length - directed.length, 11);
   for (const name of directed) {
-    assert.match(readFileSync(join(root, name), "utf8"), /attachmentsDir:\s*"output\/playwright\//);
+    assert.match(readFileSync(join(suites, name), "utf8"), /attachmentsDir:\s*"output\/playwright\//);
   }
 });
 

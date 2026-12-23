@@ -37,7 +37,7 @@ export function measuredFloors(log) {
 
 /**
  * Build one reviewable patch without editing the working tree or lowering a floor.
- * @param {string} config Complete vitest.config.ts source.
+ * @param {string} config Complete config/test/vitest.config.ts source.
  * @param {string} log Successful main suite log.
  * @returns {string} Unified diff or an empty string when no raise is due.
  */
@@ -58,8 +58,8 @@ export function proposal(config, log) {
   });
   if (after.every((line, index) => line === before[index])) return "";
   return [
-    "--- a/vitest.config.ts",
-    "+++ b/vitest.config.ts",
+    "--- a/config/test/vitest.config.ts",
+    "+++ b/config/test/vitest.config.ts",
     "@@ -" + (start + 1) + ",6 +" + (start + 1) + ",6 @@",
     " " + lines[start],
     ...before.map((line) => "-" + line),
@@ -88,7 +88,7 @@ function main() {
     throw new Error("Expected one successful main coverage job on the selected commit");
   }
   const log = run("gh", "api", "--allow-escape-sequences", "repos/" + repo + "/actions/jobs/" + jobs[0].databaseId + "/logs");
-  const config = readFileSync(new URL("../vitest.config.ts", import.meta.url), "utf8");
+  const config = readFileSync(new URL("../config/test/vitest.config.ts", import.meta.url), "utf8");
   console.error("CI", latest.databaseId, sha, Object.fromEntries(measuredFloors(log)));
   process.stdout.write(proposal(config, log));
 }

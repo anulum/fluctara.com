@@ -145,9 +145,23 @@ export function readWorkflows(root, wrappers) {
  */
 function orphanedFiles(root, scripts) {
   const bodies = Object.values(scripts).join("\n");
+  const directory = "config/test";
   const configurations = readdirSync(root)
-    .filter((name) => NAMED_CONFIG.test(name) && !bodies.includes(`--config ${name}`))
-    .map((name) => `${name} is not the configuration of any package script`);
+    .filter((name) => NAMED_CONFIG.test(name))
+    .map((name) => `${name} belongs in ${directory}`);
+  const suites = new Set(readdirSync(join(root, directory))
+    .filter((name) => NAMED_CONFIG.test(name))
+    .map((name) => `${directory}/${name}`));
+  const selected = new Set(Array.from(
+    bodies.matchAll(/--config[= ]((?:config\/test\/)?(?:playwright|vitest)\.\S+\.config\.(?:ts|mjs|js))(?=\s|$)/g),
+    (match) => match[1],
+  ));
+  for (const path of suites) {
+    if (!selected.has(path)) configurations.push(`${path} is not the configuration of any package script`);
+  }
+  for (const path of selected) {
+    if (!suites.has(path)) configurations.push(`package script selects missing suite ${path}`);
+  }
   const tests = ["scripts", "tests"]
     .flatMap((directory) => readdirSync(join(root, directory), { recursive: true }).map((name) => `${directory}/${name}`))
     .filter((name) => name.endsWith(".node-test.mjs") && !bodies.includes(name))

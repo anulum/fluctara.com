@@ -107,12 +107,12 @@ test("the command line runs the requested suites with pnpm from PATH", (t) => {
 /**
  * The reports directory one `test:cov` suite writes to, normalised against `root`: an explicit
  * `--coverage.reportsDirectory`, else the `reportsDirectory` of its `--config` file, else that of
- * the default `vitest.config.ts`. Returns `null` when no directory is declared, so the caller
+ * the default `config/test/vitest.config.ts`. Returns `null` when no directory is declared, so the caller
  * fails closed instead of assuming one.
  */
 function coverageReportsDirectory(root, script, read = (file) => readFileSync(join(root, file), "utf8")) {
   const explicit = script.match(/--coverage\.reportsDirectory=(\S+)/)?.[1];
-  const config = script.match(/--config[= ](\S+)/)?.[1] ?? "vitest.config.ts";
+  const config = script.match(/--config[= ](\S+)/)?.[1] ?? "config/test/vitest.config.ts";
   const declared = explicit ?? read(config).match(/reportsDirectory:\s*"([^"]+)"/)?.[1];
   return declared === undefined ? null : relative(root, resolve(root, declared));
 }
@@ -122,7 +122,7 @@ test("a reports directory resolves dot segments, and an undeclared one is null",
   const read = () => "export default {};";
   assert.equal(coverageReportsDirectory(root, "vitest run --coverage --coverage.reportsDirectory=output/coverage/./main", read), "output/coverage/main");
   assert.equal(coverageReportsDirectory(root, "vitest run --coverage --coverage.reportsDirectory=output/coverage/x/../main", read), "output/coverage/main");
-  assert.equal(coverageReportsDirectory(root, "vitest run --coverage --config vitest.other.config.ts", read), null);
+  assert.equal(coverageReportsDirectory(root, "vitest run --coverage --config config/test/vitest.other.config.ts", read), null);
   assert.equal(coverageReportsDirectory(root, "vitest run --coverage", () => 'reportsDirectory: "output/coverage/./main"'), "output/coverage/main");
 });
 

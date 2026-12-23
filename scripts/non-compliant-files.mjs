@@ -66,7 +66,7 @@ export const MARKERS = Object.freeze([
 
 /**
  * Whether a repository path is a source module that the main coverage suite
- * measures, matching the `include` and `exclude` of `vitest.config.ts`.
+ * measures, matching the `include` and `exclude` of `config/test/vitest.config.ts`.
  * @param {string} path Repository-relative POSIX path.
  * @returns {boolean} True for measured source modules.
  */

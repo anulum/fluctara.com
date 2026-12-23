@@ -29,9 +29,7 @@ function candidate() {
   cpSync(join(projectRoot, "package.json"), join(root, "package.json"));
   cpSync(join(projectRoot, INVENTORY_PATH), join(root, INVENTORY_PATH));
   cpSync(join(projectRoot, ".github/workflows"), join(root, ".github/workflows"), { recursive: true });
-  for (const name of readdirSync(projectRoot).filter((file) => /^(?:playwright|vitest)\..*config\.ts$/.test(file))) {
-    cpSync(join(projectRoot, name), join(root, name));
-  }
+  cpSync(join(projectRoot, "config/test"), join(root, "config/test"), { recursive: true });
   for (const directory of ["scripts", "tests"]) {
     for (const name of readdirSync(join(projectRoot, directory), { recursive: true })) {
       if (name.endsWith(".node-test.mjs")) cpSync(join(projectRoot, directory, name), join(root, directory, name));
@@ -206,10 +204,15 @@ test("every package script is reached from preflight or CI or recorded as manual
   );
 });
 
-test("a named test configuration without a package script is reported", () => {
+test("a named suite must live under config/test and match a package command exactly", () => {
   expectViolations(
-    (root) => writeFileSync(join(root, "playwright.orphan-real.config.ts"), "export default {};\n"),
-    /^playwright\.orphan-real\.config\.ts is not the configuration of any package script$/,
+    (root) => {
+      writeFileSync(join(root, "playwright.extra.config.ts"), "export default {};\n");
+      edit(root, "package.json", "config/test/playwright.nightly.config.ts", "playwright.nightly.config.ts");
+    },
+    /^playwright\.extra\.config\.ts belongs in config\/test$/,
+    /^config\/test\/playwright\.nightly\.config\.ts is not the configuration of any package script$/,
+    /^package script selects missing suite playwright\.nightly\.config\.ts$/,
   );
 });
 

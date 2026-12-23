@@ -123,8 +123,8 @@ when:
   setup or as CI-only with a reason;
 - a package script runs neither in preflight nor in CI and is not recorded as manual with a
   reason;
-- a named Playwright or Vitest configuration (`playwright.<name>.config.ts`) belongs to no
-  script;
+- a named Playwright or Vitest configuration appears at the repository root or a suite
+  under `config/test/` has no matching package script;
 - an inventory entry is stale (a setup or CI-only command no step runs, a manual script that
   does not exist) or contradicts the files (a CI-only command preflight runs, a manual script CI
   or preflight runs);

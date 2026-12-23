@@ -11,7 +11,7 @@ const config = {
   mutate: ["src/lib/safety-actuator.ts", "src/lib/session-transition.ts", "src/lib/privacy-choice.ts"],
   testRunner: "vitest",
   plugins: ["@stryker-mutator/vitest-runner"],
-  vitest: { configFile: "vitest.mutation.config.ts" },
+  vitest: { configFile: "config/test/vitest.mutation.config.ts" },
   coverageAnalysis: "perTest",
   ignorePatterns: ["/.next", "/out", "/output", "/docs", "/public", "/changelog.d"],
   tempDirName: "output/mutation/sandbox",
