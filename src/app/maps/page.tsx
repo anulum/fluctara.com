@@ -50,6 +50,7 @@ function MapsWorkspace() {
     const currentRequest = ++requestId.current;
     setLoading(true);
     setInspection(null);
+    setComparisonBusy(false);
     setComparison(null);
     setComparisonError(null);
     setError(null);
