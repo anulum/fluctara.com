@@ -16,7 +16,7 @@ let original!: Blob, job!: StudioAudioExportJob, raw!: Uint8Array<ArrayBuffer>;
 let central = 0;
 const signal = () => new AbortController().signal;
 
-/** Find actual stored-entry headers solely to corrupt one declared field per negative case. */
+/** Locate stored entries for independent payload checks and targeted corruption. */
 function entries() {
   const view = new DataView(raw.buffer);
   const result: { name: string; central: number; local: number; data: number; size: number }[] = [];
@@ -177,4 +177,24 @@ it("refuses foreign job declarations and a cancelled or incomplete Blob read", a
   const fault = vi.spyOn(Blob.prototype, "slice").mockImplementation(() => new Blob([]));
   try { await expect(readStudioAudiovisualPreview(original, job, signal())).rejects.toThrow("incomplete"); }
   finally { fault.mockRestore(); }
+});
+
+it("preserves both preview assets across blob boundaries and rejects incomplete downloads", async () => {
+  const listing = entries();
+  /** Read original asset bytes directly from the stored entry. */
+  const originalBytes = (name: string) => {
+    const { data, size } = listing.find(entry => entry.name === name)!;
+    return raw.subarray(data, data + size);
+  };
+  const poster = originalBytes("poster.png");
+  const video = originalBytes("preview.mp4");
+  const cuts = [1, poster.byteOffset + 1, video.byteOffset + 1, central, original.size - 1];
+  for (const cut of cuts) {
+    const prefix = original.slice(0, cut);
+    const restored = new Blob([prefix, original.slice(cut)], { type: original.type });
+    const preview = await readStudioAudiovisualPreview(restored, job, signal());
+    expect(new Uint8Array(await preview.poster.arrayBuffer())).toEqual(poster);
+    expect(new Uint8Array(await preview.video.arrayBuffer())).toEqual(video);
+    await expect(readStudioAudiovisualPreview(prefix, job, signal())).rejects.toThrow(/completed audiovisual package/);
+  }
 });

@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Sub-5 ms WebAssembly AudioWorklet processor behavioural and 100% coverage suite.
 
+import * as fc from "fast-check";
 import { createSensorHost, checkSensorRates } from "./closedloop-sensor-host.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -1295,4 +1296,30 @@ test("a latched manual stop ends the processor, and only a new session clears th
   const ramp = open.posted.find((message) => message.type === "safety_decision");
   assert.equal(ramp.state, "grounding_ramp");
   assert.equal(ramp.optical, 0);
+});
+
+test("manual stops use the absolute sample clock across render sizes and rates", () => {
+  const block = fc.oneof(fc.constantFrom(1, 127, 128, 129, 4095, 4096, 4097), fc.integer({ min: 1, max: 10000 }));
+  return fc.assert(fc.property(
+    fc.constantFrom(44100, 48000, 96000), fc.integer({ min: 0, max: 2 ** 34 }),
+    fc.array(block, { minLength: 1, maxLength: 6 }), fc.integer({ min: 1, max: 4 }),
+    (rate, origin, lengths, channels) => {
+      const host = createWorkletHost(rate, MEASURED_ROUTE);
+      let frame = origin;
+      for (const length of lengths) {
+        const { out, keepAlive } = host.render(frame, length, channels);
+        assert.equal(keepAlive, true);
+        for (const samples of out) {
+          assert.ok(samples.every(sample => Number.isFinite(sample) && Math.abs(sample) <= 1));
+        }
+        frame += length;
+      }
+      host.send({ type: "manual_safety_stop", nowMs: 1 });
+      const decision = host.posted.filter(message => message.type === "safety_decision").at(-1);
+      assert.equal(decision.state, "grounding_ramp");
+      assert.equal(decision.optical, 0);
+      assert.ok(Math.abs(decision.flightEntry.tsMs - absoluteEndMs(origin, frame - origin, rate)) < 1e-5);
+      assert.ok(!host.posted.some(message => message.type === "safety_fault"));
+    },
+  ), { numRuns: 80 });
 });
