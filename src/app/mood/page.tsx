@@ -9,6 +9,7 @@
 // library to track whether the practice is helping over time.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { onWithdrawal, refusedForChoice } from "@/lib/privacy-choice";
@@ -93,7 +94,7 @@ function Journal() {
       .catch((err) => {
         if (refreshEpochRef.current !== epoch) return;
         if (refusedForChoice(err, "PUR-BIOMETRIC")) return clear("denied");
-        setError(err instanceof Error ? err.message : "Could not load mood");
+        setError(failureText(err, "Could not load mood"));
       });
   }, [clear, permitted]);
 
@@ -118,7 +119,7 @@ function Journal() {
     } catch (e) {
       if (refreshEpochRef.current === epoch) {
         if (refusedForChoice(e, "PUR-BIOMETRIC")) return clear("denied");
-        setError(e instanceof Error ? e.message : "Could not log mood");
+        setError(failureText(e, "Could not log mood"));
       }
     } finally {
       setBusy(false);
