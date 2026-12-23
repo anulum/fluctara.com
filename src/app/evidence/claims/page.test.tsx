@@ -23,6 +23,12 @@ vi.mock("@/components/AppHeader", () => ({ AppHeader: () => <div>Application hea
 
 import ClaimReviewPage from "./page";
 
+/** A shorter expiry as the reader types it, in local time. */
+const renewed = new Date(Date.parse(expiresAt) - 10 * 86_400_000).toISOString().slice(0, 16);
+
+/** The minute of an instant; the form has no seconds. */
+const minute = (instant: string) => Math.floor(Date.parse(instant) / 60_000);
+
 /** Each operation uses its own persisted graph and stable submission key. */
 async function submit(name: string) {
   return claimsApi.submit({ ...submission(name, await evidence(name)), intended_use: "evidence_statement" });
@@ -47,7 +53,11 @@ function fillSubmission(ref: ClaimEvidenceReference): void {
   change("Expiry", expiresAt.slice(0, 16));
 }
 
-beforeAll(async () => { await startRuntime(); }, 120_000);
+beforeAll(async () => {
+  await startRuntime();
+  // The server stores UTC. Only a reader in another zone sees a form that mixes both.
+  process.env.TZ = "Asia/Tokyo";
+}, 120_000);
 afterAll(stopRuntime, 120_000);
 beforeEach(() => {
   selectAccount(0);
@@ -158,13 +168,15 @@ describe("ClaimReviewPage", () => {
     fillEvidence("Replacement", await evidence("replacement"));
     change("Correction reason", "New source version");
     fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Expiry"), {
-      target: { value: expiresAt.slice(0, 16) },
+      target: { value: renewed },
     });
     await user.click(screen.getByRole("button", { name: "Append correction" }));
     expect(await screen.findByText(/evidence maturity was reset/)).toBeInTheDocument();
-    expect((await claimsApi.history(item.claim_id)).at(-1)).toMatchObject({
+    const saved = (await claimsApi.history(item.claim_id)).at(-1)!;
+    expect(saved).toMatchObject({
       action: "correct", intended_use: "evidence_statement", statement: "Corrected evidence statement",
     });
+    expect(minute(saved.expires_at)).toBe(minute(renewed));
     expect(screen.getByRole("heading", { name: sibling.statement })).toBeInTheDocument();
     const corrected = screen.getByRole("heading", { name: "Corrected evidence statement" }).closest("article")!;
     await user.click(within(corrected).getByRole("button", { name: "History" }));
@@ -180,9 +192,9 @@ describe("ClaimReviewPage", () => {
     fillEvidence("Replacement", await evidence("archive"));
     await user.click(screen.getByRole("button", { name: "Append correction" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect((await claimsApi.history(cultural.claim_id)).at(-1)).toMatchObject({
-      action: "correct", intended_use: "cultural_context",
-    });
+    const unchanged = (await claimsApi.history(cultural.claim_id)).at(-1)!;
+    expect(unchanged).toMatchObject({ action: "correct", intended_use: "cultural_context" });
+    expect(minute(unchanged.expires_at)).toBe(minute(cultural.expires_at));
   });
 
   it("confirms terminal revocation and reports a failed attempt", async () => {
@@ -231,12 +243,13 @@ describe("ClaimReviewPage", () => {
     fillEvidence("Fresh", fresh);
     change("Review reason", "Independent evidence review");
     fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Expiry"), {
-      target: { value: expiresAt.slice(0, 16) },
+      target: { value: renewed },
     });
     await user.click(screen.getByRole("button", { name: "Record human promotion" }));
     expect(await screen.findByText(/advanced the claim to exploratory/)).toBeInTheDocument();
     const advanced = screen.getByText(review.statement).closest("article")!;
     await user.click(within(advanced).getByRole("button", { name: "Review for measured" }));
+    expect(within(screen.getByRole("dialog")).getByLabelText("Expiry")).toHaveValue(renewed);
     fillEvidence("Fresh", fresh);
     change("Review reason", "Attempted review");
     await user.click(screen.getByRole("button", { name: "Record human promotion" }));
