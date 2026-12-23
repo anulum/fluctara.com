@@ -7,6 +7,7 @@
 // Fluctara — Login / register screen
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -163,7 +164,7 @@ export default function LoginPage() {
       }
     } catch (err) {
       if (myGen !== attemptGenRef.current || err instanceof PasskeyAbortError) return;
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(failureText(err, "Something went wrong"));
     } finally {
       if (myGen === attemptGenRef.current) setBusy(false);
     }
@@ -208,7 +209,7 @@ export default function LoginPage() {
         ) {
           return;
         }
-        setError(err instanceof Error ? err.message : "Passkey sign-in failed");
+        setError(failureText(err, "Passkey sign-in failed"));
       }
     });
     return () => {
@@ -228,7 +229,7 @@ export default function LoginPage() {
       if (myGen === attemptGenRef.current) enterSession();
     } catch (err) {
       if (myGen !== attemptGenRef.current || err instanceof PasskeyAbortError) return;
-      setError(err instanceof Error ? err.message : "Passkey sign-in failed");
+      setError(failureText(err, "Passkey sign-in failed"));
     } finally {
       if (myGen === attemptGenRef.current) setBusy(false);
     }
@@ -247,7 +248,7 @@ export default function LoginPage() {
         setPassword("");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Passkey signup failed");
+      setError(failureText(err, "Passkey signup failed"));
     } finally {
       setBusy(false);
     }
