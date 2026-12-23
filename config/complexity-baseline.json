@@ -88,7 +88,6 @@
   "src/app/sessions-history/page.tsx:AccountHistory.map().=>": 25,
   "src/app/spaceweather/page.tsx:SpaceWeatherPage": 16,
   "src/app/therapy/page.tsx:isUsableCrisisSupport": 15,
-  "src/app/theta-gamma/page.tsx:ThetaGammaPage": 14,
   "src/app/tracker/page.tsx:Tracker": 30,
   "src/app/verify-email/VerifyEmailClient.tsx:VerifyEmailClient": 13,
   "src/app/verify/card/page.tsx:VerifyResonanceCardPage": 17,
