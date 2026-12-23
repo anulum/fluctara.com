@@ -9,6 +9,7 @@
 // past invoices. This is the revenue surface the session limits depend on.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -102,7 +103,7 @@ function MembershipContent() {
       .catch((e) => {
         if (loadEpochRef.current !== epoch) return;
         setStatus("error");
-        setError(e instanceof Error ? e.message : "Could not load membership");
+        setError(failureText(e, "Could not load membership"));
       });
   }, [refresh]);
 
@@ -149,7 +150,7 @@ function MembershipContent() {
         if (activeRef.current) { access.refresh?.(); await refresh(); }
       } catch (e) {
         if (!activeRef.current) return;
-        setError(e instanceof Error ? e.message : "Could not start checkout");
+        setError(failureText(e, "Could not start checkout"));
       } finally {
         if (!redirecting && activeRef.current) {
           operationRef.current = false;
@@ -170,7 +171,7 @@ function MembershipContent() {
       if (activeRef.current) { access.refresh?.(); await refresh(); }
     } catch (e) {
       if (!activeRef.current) return;
-      setError(e instanceof Error ? e.message : "Could not cancel");
+      setError(failureText(e, "Could not cancel"));
     } finally {
       if (activeRef.current) {
         operationRef.current = false;

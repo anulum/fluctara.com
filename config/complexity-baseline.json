@@ -65,7 +65,7 @@
   "src/app/maps/page.tsx:MapsWorkspace.compare": 12,
   "src/app/membership/page.tsx:MembershipContent": 30,
   "src/app/membership/page.tsx:MembershipContent.map().=>#2": 11,
-  "src/app/membership/page.tsx:MembershipContent.upgrade.useCallback().=>": 16,
+  "src/app/membership/page.tsx:MembershipContent.upgrade.useCallback().=>": 15,
   "src/app/mixer/page.tsx:MixerPage": 14,
   "src/app/mood/page.tsx:Journal": 11,
   "src/app/onboarding/page.tsx:OnboardingContent": 15,
