@@ -57,7 +57,12 @@ export function useStructureAddress(open: (mode: "on") => void) {
       window.removeEventListener("hashchange", follow);
     };
   }, [open]);
-  return { structure, notice };
+  return {
+    /** Structure of the current address; null until it is loaded or when the address names none. */
+    structure,
+    /** Message about an unknown structure or a failed download; empty otherwise. */
+    notice,
+  };
 }
 
 interface VolumeProps {

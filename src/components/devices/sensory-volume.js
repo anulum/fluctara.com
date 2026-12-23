@@ -1504,8 +1504,9 @@ export function mountVolume(root, select, fallback) {
 	document.addEventListener('visibilitychange', refresh);
 	canvas.addEventListener('webglcontextlost', fallback);
 	return {
-		/** Refresh the selected route, admission state and camera without reallocating the volume. */
+		/** Open the structure of an address in the stock body and frame it. */
 		showStructure,
+		/** Refresh the selected route, admission state and camera without reallocating the volume. */
 		update(next) {
 			const resetPose = !model || model.back !== next.back;
 			const sitesChanged =

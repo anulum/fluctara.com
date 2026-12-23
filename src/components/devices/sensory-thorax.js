@@ -140,7 +140,18 @@ export async function loadStructure(hash, signal, cache) {
 	const [, variant, key] = match;
 	const geometry = await unpackAtlas(true, variant, cache);
 	if (signal.aborted || !geometry.some(({ layer }) => keyOf(layer) === key)) return null;
-	return { geometry, variant, key, signal, mountAtlas };
+	return {
+		/** Decoded meshes of the reference body. */
+		geometry,
+		/** Reference body, female or male. */
+		variant,
+		/** Key of the structure named by the address. */
+		key,
+		/** Aborts when the address changes or the person acts first. */
+		signal,
+		/** Mounts the meshes in the viewer. */
+		mountAtlas,
+	};
 }
 
 // Bound the stock mesh in model coordinates. A sphere keeps the entire
@@ -1142,6 +1153,7 @@ export function mountAtlas(
 		unavailable,
 		/** Whether the scan covers only a region of the body. */
 		regional: !!scan?.regional,
+		/** Whether the frame follows a structure or the selected layers. */
 		inDetail,
 		/** Capture the controls needed to restore the current atlas view. */
 		snapshot() {
