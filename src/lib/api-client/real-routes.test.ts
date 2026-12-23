@@ -228,7 +228,21 @@ describe("instruments and catalogues", () => {
       route_kind_authority: "user_reported", sample_rate_hz: 48_000, max_channel_count: 2, output_latency_s: 0.02,
       platform_family: "linux", browser_family: "chromium",
     } as const;
-    expect(await api.recordConsumerOutput(observation)).toMatchObject({ revision: 1, observation });
+    const profile = await api.recordConsumerOutput(observation);
+    expect(profile).toMatchObject({ revision: 1, observation });
+
+    const report = {
+      schema_version: "fluctara.consumer-output-feedback.v1", idempotency_key: "report-1", profile_id: profile.profile_id,
+      profile_revision: 1, build_id: "web-1", tested_at_ms: Date.now(), outcome: "degraded", stage: "playback",
+      voluntary_consent: true, summary: "The left side is quieter.",
+    } as const;
+    const stored = await api.createConsumerOutputFeedback(report);
+    expect(stored).toMatchObject({ current_revision: 1, revisions: [{ revision: 1, feedback: report }] });
+    const replacement = { ...report, idempotency_key: "report-2", outcome: "compatible", summary: null } as const;
+    const corrected = await api.correctConsumerOutputFeedback(stored.feedback_id, 1, "correction-1", replacement);
+    expect(corrected.revisions.map((row) => row.feedback)).toEqual([report, replacement]);
+    expect(await api.deleteConsumerOutputFeedback(stored.feedback_id, 2, "deletion-1"))
+      .toMatchObject({ feedback_id: stored.feedback_id, deleted: true, deleted_revision: 2 });
   });
 
   it("filters the declared cosmic sources and records", async () => {
