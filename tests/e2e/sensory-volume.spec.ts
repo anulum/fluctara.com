@@ -696,8 +696,9 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await expect(page.locator("#stats")).toContainText("0.110 mL");
   await page.locator("#metric").selectOption("mean_jacobian");
   await expect(page.locator("#heading")).toContainText("Local volume change");
-  await page.getByRole("button", { name: "Clear report" }).click();
-  await expect(page.locator("#readout")).toBeEmpty();
+  await page.getByRole("button", { name: "Clear and restore example" }).click();
+  await expect(page.locator("#source")).toContainText("Synthetic example");
+  await expect(page.locator("#organ option")).toHaveText(["Heart", "Liver"]);
   organ.predicted_mm3 = 20;
   await upload();
   await expect(page.locator("#message")).toContainText("Invalid report");
@@ -728,8 +729,10 @@ test("review a local surface report without replacing the selected device site",
     file.setInputFiles({ name: "review.html", mimeType: "text/html", buffer: Buffer.from(html) });
   await load(`<script id="data" type="application/json">${JSON.stringify(data)}</script>`);
   await expect(review.locator("#distance")).toHaveText("0.00 mm");
-  await review.getByRole("button", { name: "Clear map" }).click();
-  await expect(review.locator("#review")).toBeHidden();
+  await expect(review.locator("#message")).toBeEmpty();
+  await review.getByRole("button", { name: "Clear and restore example" }).click();
+  await expect(review.locator("#message")).toContainText("Synthetic example");
+  await expect(review.locator("#organs button")).toHaveText(["Heart", "Liver"]);
   await load("<script>document.title = 'untrusted'</script>");
   await expect(review.locator("#message")).toContainText("Could not load");
   await expect(review).toHaveTitle(/CT surface review/);
@@ -767,10 +770,9 @@ test("compare visible phase boundaries offline", async ({ page }) => {
   await expect(page.locator("#review")).toBeHidden();
 });
 
-test("explore and clear the synthetic scan comparison on narrow screens", async ({ page }) => {
+test("explore the synthetic scan comparison on narrow screens", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 });
   await page.goto("/human-holonomic-atlas/cohort.html");
-  await page.getByRole("button", { name: "Try synthetic example" }).press("Enter");
   await expect(page.locator("#kind")).toContainText("Synthetic example");
   await expect(page.locator("#breakdown dd")).toHaveText(["4 / 6", "124", "1", "1"]);
   await expect(page.locator("#rows svg")).toHaveCount(4);
@@ -779,11 +781,7 @@ test("explore and clear the synthetic scan comparison on narrow screens", async 
     await page.locator("#metric").selectOption(metric);
     expect(await page.locator(".scroll").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   }
-  await page.getByRole("button", { name: "Clear cohort" }).click();
-  await expect(page.locator("#load")).toBeFocused();
-  await expect(page.locator("#kind")).toBeEmpty();
-  await expect(page.locator("#rows tr")).toHaveCount(0);
-  await expect(page.locator("#example")).toBeVisible();
+  await expect(page.locator("#clear")).toBeHidden();
 });
 
 test("review a landmark cohort", async ({ page }) => {
@@ -811,7 +809,9 @@ test("review a landmark cohort", async ({ page }) => {
   await page.locator("#metric").selectOption("max");
   await expect(page.locator("#result")).toContainText("tied in 1");
   await page.locator("#clear").click();
-  await expect(page.locator("#rows tr")).toHaveCount(0);
+  await expect(page.locator("#load")).toBeFocused();
+  await expect(page.locator("#kind")).toContainText("Synthetic example");
+  await expect(page.locator("#breakdown dd")).toHaveText(["4 / 6", "124", "1", "1"]);
   const declared = {
     ...report,
     schema: "fluctara.motion.cohort.v2",

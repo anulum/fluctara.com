@@ -13,7 +13,7 @@ Study data adapted under CC BY 4.0. Kangasmaa et al., doi:10.1002/bem.22541 and 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-Ti6wXuI2PfuWt52gJw4Lgpe7C6AoqbYlvro0sYctBwc='; script-src 'self' 'sha256-SFSXu7XSc9sOqonszDpJ1xFwUBEYkgz3IO4Xi9dXJzA='; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-rN2FqqfnNdQD2sUqt5Bmi8dVOAz5VcBTcQnucm8zK2s='; script-src 'self' 'sha256-SFSXu7XSc9sOqonszDpJ1xFwUBEYkgz3IO4Xi9dXJzA='; base-uri 'none'; form-action 'none'">
 <meta name="description" content="Choose a structure of a female or male reference body and see what is known about it, with sources, licences and uncertainty.">
 <title>Human Holonomic Atlas — Fluctara</title>
 <style>/* SPDX-License-Identifier: AGPL-3.0-or-later
@@ -200,6 +200,7 @@ body > nav a, body > main > nav a {
 }
 body nav.atlas-menu { gap: 0 20px; margin-bottom: 14px; }
 body nav.atlas-menu a[aria-current] { color: #eef7f5; box-shadow: inset 0 -2px var(--atlas-link); }
+body nav.atlas-menu span { flex-basis: 100%; padding-top: 6px; font-size: 13px; color: var(--atlas-muted); }
 body > .atlas-save { font-size: 14px; text-align: right; margin: 0; max-width: none; }
 body nav a:hover, body a:focus-visible { color: white; text-decoration: underline; }
 body :focus-visible { outline: 2px solid var(--atlas-link); outline-offset: 3px; }
@@ -251,6 +252,7 @@ body :is(#wb,#wx,#muscleMap) {
   body > nav, body > main > nav { gap: 2px 16px; margin-bottom: 20px; }
   body > nav a, body > main > nav a { font-size: 13px; }
   body nav.atlas-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  body nav.atlas-menu span { grid-column: 1 / -1; }
 }
 </style>
 
@@ -279,10 +281,10 @@ body :is(#wb,#wx,#muscleMap) {
 <a href="./motion.html"><strong>Motion across phases</strong><span>How closely a model follows moving landmarks. It opens with an invented example.</span></a>
 </div>
 <div><h2>Research tools</h2>
-<p>Each tool opens a report from your own analysis.</p>
+<p>Each tool opens a report from your own analysis. Until then it shows an invented example.</p>
 <a href="./interior.html"><strong>Organ motion by slice</strong><span>Predicted movement inside each organ.</span></a>
 <a href="./validation.html"><strong>Motion against phase masks</strong><span>Predicted boundaries beside those seen in a scan.</span></a>
-<a href="./cohort.html"><strong>Landmark error by scan pair</strong><span>Prediction errors of many scan pairs. An invented example is included.</span></a>
+<a href="./cohort.html"><strong>Landmark error by scan pair</strong><span>Prediction errors of many scan pairs.</span></a>
 <a href="./review.html"><strong>CT surface review</strong><span>The distance between a proposed organ outline and its reference.</span></a>
 </div>
 </nav>
