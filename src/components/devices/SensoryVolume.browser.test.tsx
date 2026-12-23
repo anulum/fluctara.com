@@ -208,3 +208,39 @@ it("centres a catalogue location once and leaves subsequent camera changes intac
   click("Head Motion IMU");
   expect(framing).toHaveValue("full");
 });
+
+it("wraps cut route captions on a narrow canvas and restores one line on resize", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click(/0.1 Hz RSA/);
+  click("3D volume");
+  const cut = await screen.findByLabelText("Cut depth from the front");
+  fireEvent.input(cut, { target: { value: "-18" } });
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  const overlay = scene.querySelector<HTMLCanvasElement>("canvas[tabindex]")!;
+  scene.style.height = "500px";
+  scene.scrollIntoView();
+  for (const width of [288, 720, 288]) {
+    scene.style.width = width + "px";
+    await waitFor(() => {
+      const scale = Math.min(devicePixelRatio, 2);
+      expect(overlay.width).toBe(Math.round(width * scale));
+      const ctx = overlay.getContext("2d")!;
+      // The two output captions are orange. Sample above the endpoint discs.
+      const ink = (top: number, bottom: number) => {
+        const x = Math.round(overlay.width / 3);
+        const pixels = ctx.getImageData(
+          x, Math.round(top * scale), overlay.width - x, Math.round((bottom - top) * scale),
+        ).data;
+        return pixels.some((v, i) => i % 4 === 0 && v > 180);
+      };
+      if (width === 288) {
+        expect(ink(5, 12)).toBe(true);
+        expect(ink(23, 30)).toBe(true);
+      } else {
+        expect(ink(14, 21)).toBe(true);
+        expect(ink(5, 11)).toBe(false);
+        expect(ink(25, 30)).toBe(false);
+      }
+    }, { timeout: 5000 });
+  }
+});
