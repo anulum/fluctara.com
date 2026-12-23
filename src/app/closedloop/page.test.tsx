@@ -8,7 +8,8 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { settlePage } from "../../../tests/settle-page";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { startRuntime, stopRuntime, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
 import { endEveryAudioSession } from "@/lib/audio-session-bus";
 import { resetClosedLoopStore, setClosedLoopOutputSinks, useClosedLoopStore } from "@/lib/closedloop-session-store";
 import { clearLocalPresentationLens } from "@/lib/presentation-lens";
@@ -73,13 +74,6 @@ vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: authState.user, hydrated: authState.hydrated, logout: vi.fn() }),
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
-const claimsMock = vi.hoisted(() => ({
-  disclosures: vi.fn().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] }),
-}));
-vi.mock("@/lib/claims-api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/claims-api")>();
-  return { ...actual, claimsApi: { ...actual.claimsApi, disclosures: claimsMock.disclosures } };
-});
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, getToken: () => apiMock.token, api: { ...actual.api, setPreferenceProfile: apiMock.setPreferenceProfile } };
@@ -173,6 +167,9 @@ function lastWs() {
   return FakeWebSocket.instances.at(-1)!;
 }
 
+beforeAll(async () => { await startRuntime(); }, 120_000);
+afterAll(stopRuntime, 120_000);
+
 beforeEach(() => {
   router.replace.mockReset();
   authState.user = { id: "1", email: "a@b.c", display_name: "Tester" };
@@ -180,7 +177,6 @@ beforeEach(() => {
   apiMock.token = "tok";
   apiMock.setPreferenceProfile.mockReset().mockResolvedValue({});
   clearLocalPresentationLens();
-  claimsMock.disclosures.mockReset().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] });
   toneMock.setBeat.mockReset();
   toneMock.start.mockClear();
   toneMock.dispose.mockReset();
@@ -213,8 +209,9 @@ beforeEach(() => {
   FakeWebSocket.instances = [];
   vi.stubGlobal("WebSocket", FakeWebSocket);
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await waitForRuntimeRequests();
   resetClosedLoopStore();
   vi.unstubAllGlobals();
 });

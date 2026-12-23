@@ -8,7 +8,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { settlePage } from "../../../tests/settle-page";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { selectAccount, startRuntime, stopRuntime, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
+import { reviewedClaim } from "../../../tests/claim-runtime";
 import type {
   CapabilityDescriptor,
   ConstraintCandidateSummary,
@@ -82,13 +84,6 @@ vi.mock("@/lib/audio-graph", () => ({
   createAudioGraph: () => graphMock,
   isAudioGraphSupported: () => true,
 }));
-const claimsMock = vi.hoisted(() => ({
-  disclosures: vi.fn().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] }),
-}));
-vi.mock("@/lib/claims-api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/claims-api")>();
-  return { ...actual, claimsApi: { ...actual.claimsApi, disclosures: claimsMock.disclosures } };
-});
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return {
@@ -377,7 +372,12 @@ function seek(seconds: number) {
 
 let accountSeq = 0;
 
+beforeAll(async () => { await startRuntime(); }, 120_000);
+afterAll(stopRuntime, 120_000);
+
 beforeEach(() => {
+  // Keep the reviewed candidate private to its owner regardless of test order.
+  selectAccount(1);
   localStorage.clear();
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
   vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
@@ -419,11 +419,11 @@ beforeEach(() => {
   apiMock.evidenceGraphsForDelivery.mockReset().mockResolvedValue([]);
   apiMock.awardSession.mockReset().mockResolvedValue(AWARD);
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await waitForRuntimeRequests();
   endEveryAudioSession();
   clearLocalPresentationLens();
-  claimsMock.disclosures.mockReset().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] });
   resetSessionDelivery();
   resetSessionCatalogue();
   clearSharedAudioSlot("session-compiled");
@@ -1202,33 +1202,12 @@ describe("SessionPage", () => {
     apiMock.capabilities.mockResolvedValue([CAPABILITY]);
     apiMock.qualification.mockResolvedValue(expiredQual);
     apiMock.privacySovereignty.mockResolvedValue(SOVEREIGNTY);
-    claimsMock.disclosures.mockResolvedValue({
-      schema: "fluctara.claim-disclosures.v1",
-      items: [
-        {
-          claim_id: "clm-session",
-          revision: 3,
-          origin: "evidence_review",
-          stage: "replicated",
-          disposition: "active",
-          expired: false,
-          active_for_disclosure: true,
-          evidence_class: "established_science",
-          evidence_label: "Established science",
-          source: {
-            source_id: CANDIDATE.candidate_id,
-            source_version: "1",
-            source_sha256: "sha256:" + "a".repeat(64),
-          },
-          evidence: [],
-          expires_at: "2099-01-01T00:00:00Z",
-        },
-      ],
-    });
+    selectAccount(0);
+    await reviewedClaim(CANDIDATE.candidate_id, "replicated");
     const user = userEvent.setup();
     render(<SessionPage />);
 
-    expect(await screen.findByText("Established science · rev 3")).toBeInTheDocument();
+    expect(await screen.findByText("Established science · rev 5")).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "Instrumentation" }));
     const panel = screen.getByTestId("session-instrumentation-panel");
     expect(within(panel).getByText("Not qualified")).toBeInTheDocument();

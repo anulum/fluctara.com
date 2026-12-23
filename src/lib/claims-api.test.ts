@@ -8,40 +8,14 @@
 // Fluctara — governed claims, answered by the real application
 import { performance } from "node:perf_hooks";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { actualJson, selectAccount, startRuntime, stopRuntime } from "../../tests/neuron-model-runtime";
+import { selectAccount, startRuntime, stopRuntime } from "../../tests/neuron-model-runtime";
 import {
-  claimsApi, type ClaimCorrectionRequest, type ClaimEvidenceReference, type ClaimLifecycleRevision,
-  type ClaimPromotionRequest, type ClaimSubmissionRequest,
+  claimsApi, type ClaimCorrectionRequest, type ClaimLifecycleRevision,
+  type ClaimPromotionRequest,
 } from "./claims-api";
-import type { EvidenceGraphEnvelope } from "./api-client/evidence-graphs";
+import { evidence, expiresAt, submission } from "../../tests/claim-runtime";
 
 const [OWNER, STRANGER, REVIEWER] = [0, 1, 4];
-const digest = `sha256:${"a".repeat(64)}`;
-const recordedAt = new Date().toISOString();
-const expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString();
-
-/** Store one evidence graph of the owner; a promotion needs one that names the claim itself. */
-async function evidence(name: string, claimId?: string): Promise<ClaimEvidenceReference> {
-  const source = { object_id: `source-${name}`, kind: "measure", version: "1", state: "present", digest, recorded_at: recordedAt, metadata: {} };
-  const { graph, revision_digest } = await actualJson("/api/v1/evidence-graphs", JSON.stringify({
-    subject_id: "claim-subject", idempotency_key: `graph-${name}`, purpose_id: "claim-review",
-    objects: claimId ? [source, { ...source, object_id: claimId, kind: "claim_state" }] : [source],
-    relations: claimId ? [{
-      relation_id: `relation-${name}`, source_object_id: source.object_id, target_object_id: claimId, relation_type: "supports_claim",
-    }] : [],
-  })) as EvidenceGraphEnvelope;
-  return { graph_id: graph.graph_id, graph_revision: graph.revision, graph_sha256: revision_digest };
-}
-
-function submission(name: string, reference: ClaimEvidenceReference): ClaimSubmissionRequest {
-  return {
-    idempotency_key: `submit-${name}`, statement: `Bounded statement ${name}.`, origin: "evidence_review",
-    intended_use: "product_claim", stage: "speculative",
-    source: { source_id: `record-${name}`, source_version: "1", source_sha256: digest },
-    evidence: [reference], expires_at: expiresAt,
-  };
-}
-
 /** The addresses that this process asked for, as Node records them a moment after each answer. */
 const sentUrls = () => performance.getEntriesByType("resource").map((entry) => entry.name);
 

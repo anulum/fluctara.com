@@ -8,7 +8,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { settlePage } from "../../../tests/settle-page";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { runtimeFetch, startRuntime, stopRuntime, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
 import type { PlanPosition } from "@/lib/session-timeline";
 import { fullPassport } from "@/components/calibration/calibration-fixtures";
 import { parsePassport, type CalibrationPassport } from "@/lib/calibration-passport-contracts";
@@ -65,13 +66,6 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/components/AppHeader", () => ({ AppHeader: () => null }));
 const setPrefMock = vi.hoisted(() => vi.fn().mockResolvedValue({}));
-const claimsMock = vi.hoisted(() => ({
-  disclosures: vi.fn().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] }),
-}));
-vi.mock("@/lib/claims-api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/claims-api")>();
-  return { ...actual, claimsApi: { ...actual.claimsApi, disclosures: claimsMock.disclosures } };
-});
 vi.mock("@/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api")>();
   return { ...actual, api: { ...actual.api, setPreferenceProfile: setPrefMock } };
@@ -110,9 +104,13 @@ function position(sceneIndex: number, totalElapsedMs: number): PlanPosition {
 
 let accountNumber = 0;
 
+beforeAll(async () => { await startRuntime(); }, 120_000);
+afterAll(stopRuntime, 120_000);
+
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
     const path = String(_url);
+    if (!path.includes("/api/v1/membership/listening")) return runtimeFetch(_url, init);
     if (path.endsWith("/admissions") && init?.method === "POST") {
       return Response.json({ admission_id: "plan-admission" });
     }
@@ -142,10 +140,14 @@ beforeEach(() => {
   playerMock.plan = null;
   setPrefMock.mockReset().mockResolvedValue({});
   clearLocalPresentationLens();
-  claimsMock.disclosures.mockReset().mockResolvedValue({ schema: "fluctara.claim-disclosures.v1", items: [] });
   passportMock.value = null;
 });
-afterEach(() => { cleanup(); stopPlanSession(); vi.unstubAllGlobals(); });
+afterEach(async () => {
+  cleanup();
+  await waitForRuntimeRequests();
+  stopPlanSession();
+  vi.unstubAllGlobals();
+});
 
 describe("PlansPage", () => {
   it("redirects to /login when there is no user", () => {
