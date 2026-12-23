@@ -22,8 +22,10 @@ describe("closedLoopUrl", () => {
   });
 
   it("opens the socket on the page's own origin, as production serves it", async () => {
-    expect(window.location.origin).toMatch(/^http:/);
-    expect(await urlForBase("")).toBe(`ws://${window.location.host}/ws/closedloop`);
+    // This page has no encryption, so its socket has none either; the host and the port are the page's.
+    expect(window.location.protocol).toBe("http:");
+    const url = new URL(await urlForBase(""));
+    expect([url.protocol, url.host, url.pathname + url.search]).toEqual(["ws:", window.location.host, "/ws/closedloop"]);
   });
 
   it("follows a configured base and keeps its encryption", async () => {
