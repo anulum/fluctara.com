@@ -9,6 +9,7 @@
 // dichromatic colour-vision isoluminant LUTs, and accessibility preferences.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -147,7 +148,7 @@ function LanguageContent() {
       })
       .catch((e) => {
         if (!activeRef.current) return;
-        setError(e instanceof Error ? e.message : messagesFor(DEFAULT_LANGUAGE).language.loadError);
+        setError(failureText(e, messagesFor(DEFAULT_LANGUAGE).language.loadError));
       });
     const savedLang = localStorage.getItem(LANGUAGE_KEY);
     api
@@ -229,7 +230,7 @@ function LanguageContent() {
       setSaved(true);
     } catch (e) {
       if (!activeRef.current) return;
-      setError(e instanceof Error ? e.message : messages.language.saveError);
+      setError(failureText(e, messages.language.saveError));
     } finally {
       if (activeRef.current) setBusy(false);
     }
