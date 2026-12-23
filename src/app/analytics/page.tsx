@@ -9,6 +9,7 @@
 // data — a user with no sessions sees honest empty states, not invented numbers.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -180,7 +181,7 @@ function AccountDashboard() {
       })
       .catch((e) => {
         if (epoch !== loadEpochRef.current) return;
-        setError(e instanceof Error ? e.message : "Could not load analytics");
+        setError(failureText(e, "Could not load analytics"));
       });
   }, []);
 
@@ -192,7 +193,7 @@ function AccountDashboard() {
       setDash((prev) => (prev ? { ...prev, chart } : prev));
     } catch (e) {
       if (chartEpoch !== chartEpochRef.current) return;
-      setError(e instanceof Error ? e.message : "Could not load chart");
+      setError(failureText(e, "Could not load chart"));
     }
   }, []);
 
@@ -216,7 +217,7 @@ function AccountDashboard() {
       await api.dismissInsight(id);
       setInsights((prev) => prev.filter((i) => i.insight_id !== id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not dismiss insight");
+      setError(failureText(e, "Could not dismiss insight"));
     }
   };
 
