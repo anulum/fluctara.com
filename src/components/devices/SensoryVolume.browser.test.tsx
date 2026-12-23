@@ -258,6 +258,41 @@ it("wraps cut route captions on a narrow canvas and restores one line on resize"
   }
 });
 
+it("keeps wide feedback bends in controller port order for scalp and ear", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  await screen.findByLabelText("Inspect sensory site");
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  scene.style.cssText += ";width:760px;max-width:none;height:490px";
+  const canvas = scene.querySelector<HTMLCanvasElement>("canvas[tabindex]")!;
+  scene.scrollIntoView();
+  click(/SWS PLAS/);
+  await waitFor(() => {
+    expect(canvas.clientWidth).toBe(760);
+    // In the gap between the head and controller the cyan input
+    // should stay above the dashed orange output, even at the bend.
+    const scale = Math.min(devicePixelRatio, 2);
+    expect(canvas.width).toBe(Math.round(760 * scale));
+    expect(canvas.height).toBe(Math.round(490 * scale));
+    const band = canvas.getContext("2d")!.getImageData(280 * scale, 60 * scale, 22 * scale, 180 * scale);
+    let separated = 0;
+    for (let x = 0; x < band.width; x++) {
+      let input = -1;
+      for (let y = 0; y < band.height; y++) {
+        const i = (y * band.width + x) * 4;
+        if (band.data[i + 3] < 100) continue;
+        const contrast = band.data[i + 2] - band.data[i];
+        if (contrast > 65) input = y;
+        if (contrast < -65 && input >= 0 && y - input > 15 * scale) {
+          separated++;
+          break;
+        }
+      }
+    }
+    expect(separated).toBeGreaterThanOrEqual(3);
+  });
+});
+
 it("keeps the clipped chest input between the two output ports when selection changes", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
   click(/0.1 Hz RSA/);
