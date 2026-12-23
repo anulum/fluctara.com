@@ -95,7 +95,8 @@ async function fillRequiredForm(user: ReturnType<typeof userEvent.setup>) {
   for (const [label, value] of values) {
     const control = screen.getByLabelText(label);
     await user.clear(control);
-    await user.type(control, value);
+    await user.paste(value);
+    expect(control).toHaveValue(value);
   }
 }
 

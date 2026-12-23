@@ -7,6 +7,7 @@
 // Fluctara — Private COSMIC Experimental Lab workspace
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,7 +22,7 @@ import {
 } from "./lab-form";
 
 function message(reason: unknown): string {
-  return reason instanceof Error ? reason.message : "Experimental Lab is unavailable";
+  return failureText(reason, "Experimental Lab is unavailable");
 }
 
 function identity(prefix: string): string {
