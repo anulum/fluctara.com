@@ -7,6 +7,7 @@
 // Fluctara — Device atlas lifecycle with a real WebGL 2 context
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { SensoryBodyMap } from "./SensoryBodyMap";
 
 const props = {
@@ -367,3 +368,24 @@ it("lights the wrist contour at the original translucent skin opacity", async ()
   expect(skin).toBeGreaterThan(1000);
   expect(lit).toBeGreaterThan(0.06 * skin);
 }, 30000);
+
+it("keeps rotating when a second contact lifts and stops on primary cancellation", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  await screen.findByLabelText("Volume layers");
+  container.querySelector(".volume-scene")!.scrollIntoView();
+  await screen.findByText("Yaw 0° · Tilt 0°");
+  const overlay = container.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]")!;
+  overlay.addEventListener("pointerdown", (event) => {
+    const { pointerId, clientX, clientY } = event;
+    const other = { pointerId: pointerId + 1, pointerType: "touch", bubbles: true };
+    for (const type of ["pointerdown", "pointerup", "lostpointercapture"]) {
+      overlay.dispatchEvent(new PointerEvent(type, other));
+    }
+    fireEvent.pointerMove(overlay, { pointerId, clientX: clientX + 60, clientY });
+    fireEvent.pointerCancel(overlay, { pointerId });
+    fireEvent.pointerMove(overlay, { pointerId, clientX: clientX + 90, clientY });
+  }, { once: true });
+  await userEvent.click(overlay);
+  await screen.findByText("Yaw 41° · Tilt 0°");
+});
