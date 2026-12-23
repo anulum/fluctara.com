@@ -9,6 +9,7 @@
 // records. Every value shows where it came from.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { onWithdrawal, refusedForChoice } from "@/lib/privacy-choice";
@@ -109,7 +110,7 @@ function Tracker() {
         })
         .catch((err) => {
           if (refreshEpochRef.current !== epoch) return;
-          setError(err instanceof Error ? err.message : "Could not load your tracker");
+          setError(failureText(err, "Could not load your tracker"));
         });
     },
     [timeZone],
@@ -142,7 +143,7 @@ function Tracker() {
       })
       .catch((err) => {
         if (typesEpochRef.current !== epoch) return;
-        setError(err instanceof Error ? err.message : "Could not load what can be recorded");
+        setError(failureText(err, "Could not load what can be recorded"));
       });
     return () => {
       typesEpochRef.current += 1;
@@ -220,7 +221,7 @@ function Tracker() {
     } catch (err) {
       if (admissionRef.current !== epoch) return;
       if (refusedForChoice(err, "PUR-BIOMETRIC")) return clear("denied");
-      setError(err instanceof Error ? err.message : "Could not record that");
+      setError(failureText(err, "Could not record that"));
     } finally {
       if (admissionRef.current === epoch) setBusy(false);
     }
@@ -233,7 +234,7 @@ function Tracker() {
         await api.deleteObservation(id);
         await refresh(selectedRef.current);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not delete that entry");
+        setError(failureText(err, "Could not delete that entry"));
       }
     },
     [refresh],
