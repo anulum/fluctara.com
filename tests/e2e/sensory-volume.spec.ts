@@ -403,7 +403,7 @@ test("calibrate a skin site independently on each specimen", async ({ page }) =>
   const opened = page.context().waitForEvent("page");
   await map.getByRole("button", { name: "Open reference section" }).click();
   const atlas = await opened;
-  await expect(atlas.locator("#wi")).toHaveText("Section 30 / 112");
+  await expect(atlas.locator("#wi")).toHaveText("Section 43 / 165");
   await expect(atlas.locator("#ws")).toHaveValue("female");
   expect(new URL(atlas.url()).hash).toBe("#hra1/female/4252");
   expect(await atlas.evaluate(() => window.opener === null)).toBe(true);
@@ -607,7 +607,7 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
     "/devices",
   );
   await page.getByRole("link", { name: "Whole-body sections" }).click();
-  await expect(page.locator("#wi")).toContainText("/ 112");
+  await expect(page.locator("#wi")).toContainText("/ 165");
   await page.locator("#wdepth").click();
   await expect(page.locator("#wdepth")).toHaveAttribute("aria-pressed", "false");
   const views = page.getByRole("group", { name: "Anatomical camera" });
@@ -626,17 +626,17 @@ test("open the local Human Holonomic Atlas from Devices", async ({ page }) => {
   await expect(page.locator("#wstatus")).toHaveText("Selected · Uterus and cervix");
   await page.locator("#ws").selectOption("male");
   await page.locator("#wo").selectOption("prostate");
-  await expect(page.locator("#wi")).toContainText("/ 123");
+  await expect(page.locator("#wi")).toContainText("/ 182");
   await expect(page.locator("#wstatus")).toHaveText("Selected · Prostate");
   await expect(page.locator("#wcount")).toHaveText("Prostate · 3 sections");
   const track = page.getByRole("slider", { name: "Structure sections by physical position" });
   await track.press("Home");
-  await expect(page.locator("#wi")).toHaveText("Section 61 / 123");
+  await expect(page.locator("#wi")).toHaveText("Section 89 / 182");
   await expect(page.locator("#wearlier")).toBeDisabled();
   await track.press("ArrowRight");
-  await expect(track).toHaveAttribute("aria-valuenow", "62");
+  await expect(track).toHaveAttribute("aria-valuenow", "90");
   await track.press("End");
-  await expect(page.locator("#wi")).toHaveText("Section 63 / 123");
+  await expect(page.locator("#wi")).toHaveText("Section 91 / 182");
   await expect(page.locator("#wlater")).toBeDisabled();
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.locator("#voxel")).toContainText("Right flexor");
