@@ -7,7 +7,7 @@
 // Fluctara — Consumer output compatibility panel
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type ConsumerOutputFeedback,
@@ -37,8 +37,11 @@ export function ConsumerOutputPanel() {
   const [outcome, setOutcome] = useState<Outcome>("compatible");
   const [summary, setSummary] = useState("");
   const [consent, setConsent] = useState(false);
+  // A new route starts a new observation at once; only the newest one may show its answer.
+  const newest = useRef(0);
 
   const detect = useCallback(async () => {
+    const own = ++newest.current;
     setBusy(true);
     setError(null);
     try {
@@ -48,13 +51,15 @@ export function ConsumerOutputPanel() {
         observation.route_kind_authority = "user_reported";
       }
       const nextProfile = await api.recordConsumerOutput(observation);
+      if (own !== newest.current) return;
       persistConsumerOutputProfile(nextProfile);
       setProfile(nextProfile);
     } catch (cause) {
+      if (own !== newest.current) return;
       setProfile(null);
       setError(cause instanceof Error ? cause.message : "Output detection failed");
     } finally {
-      setBusy(false);
+      if (own === newest.current) setBusy(false);
     }
   }, [routeKind]);
 
