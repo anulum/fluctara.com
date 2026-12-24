@@ -8,10 +8,10 @@
 
 [[IgnoredVulns]]
 id = "GHSA-g3hv-75wg-m249"
-effectiveUntil = 2026-12-31
+effectiveUntil = 2027-01-31
 reason = "minimatch 10.x on the typedoc path only: fixed in minimatch 11, which typedoc 0.28.20 (the latest) cannot use. Documentation tooling over our own reviewed globs, absent from the production dependency tree. The full review record is beside audit.ignore in pnpm-workspace.yaml."
 
 [[IgnoredVulns]]
 id = "GHSA-c859-jr93-m5j4"
-effectiveUntil = 2026-12-31
+effectiveUntil = 2027-01-31
 reason = "minimatch.escape() contract, fixed only in 11.0.8, which typedoc cannot use; typedoc 0.28.20 never calls minimatch.escape(). Development tooling, absent from the production dependency tree. The full review record is beside audit.ignore in pnpm-workspace.yaml."
