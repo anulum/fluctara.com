@@ -14,13 +14,13 @@ COPY --from=python /usr/local/ /usr/local/
 RUN set -eu; \
     ldconfig; \
     case "$(dpkg --print-architecture)" in \
-        amd64) platform=linux-x64; checksum=983aee2829ac194aa37dd3e7f14b84f1ffc0cb33a73388ce39c57e6e23255304d9d899e6649db3d099f46acccdc5a322051ee7a7ca8abd4abe869fb31d86d341 ;; \
-        arm64) platform=linux-arm64; checksum=b5e8e75edc23c064c8fef990539a17e62c642f4116b4b8741dd8b6a3e50b68c371307317e2762657a597388e1bb58c47a42d5bcf7bf1f57855978bab0e0e48de ;; \
+        amd64) platform=linux-x64; checksum=58c3f0230b0a7b1eddd721dc26df9c6da0d5ddc82a1b6ea455fdfed03e2593451b8dd3f08b63a94e1da58fb5da782f722ef718e329b0c0368ae8ff932eb3f969 ;; \
+        arm64) platform=linux-arm64; checksum=dd28802b2e83e3e16cee3cb7c4d21d2f56edd4083d0c3f0ae45181844579a2e3195c9f1705c04476a66b772a70a14debe7c9bf9ddf6acbda5191a3309daa5e46 ;; \
         *) echo "The development container supports Linux amd64 and arm64." >&2; exit 1 ;; \
     esac; \
     temp_dir="$(mktemp -d)"; \
     curl --fail --silent --show-error --location --retry 3 \
-        "https://registry.npmjs.org/@pnpm/exe.${platform}/-/exe.${platform}-12.29.0.tgz" \
+        "https://registry.npmjs.org/@pnpm/exe.${platform}/-/exe.${platform}-12.30.1.tgz" \
         --output "${temp_dir}/pnpm.tgz"; \
     printf '%s  %s\n' "${checksum}" "${temp_dir}/pnpm.tgz" > "${temp_dir}/pnpm.sha512"; \
     sha512sum --check "${temp_dir}/pnpm.sha512"; \
