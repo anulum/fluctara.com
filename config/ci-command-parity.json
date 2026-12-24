@@ -27,6 +27,7 @@
     "pnpm test:e2e:progress-real": "Runs against the backend commit CI pins and installs on push and non-Dependabot same-repository pull requests.",
     "pnpm test:e2e:findings-real": "Runs against the backend commit CI pins and installs on push and non-Dependabot same-repository pull requests.",
     "pnpm test:e2e:sleep-real": "Runs on push and non-Dependabot same-repository pull requests against the pinned backend, with and without its optional geometry extension.",
+    "pnpm web:server:test": "Needs the export, the backend commit CI pins and the Caddy release of the production host.",
     "pnpm test:e2e:studio-timeline-real": "Runs against the backend commit CI pins and installs on push and non-Dependabot same-repository pull requests.",
     "pnpm test:e2e:chains-real": "Runs real cross-feature action chains on push and non-Dependabot same-repository pull requests against the pinned backend's disposable chain runtimes, ordered before the suites that rebuild out/.",
     "pnpm test:e2e:signal-visuals-real": "Runs on push and non-Dependabot same-repository pull requests against the pinned backend under a virtual display.",

@@ -86,6 +86,7 @@
     "web:gate:self-test": "node --test scripts/web-baseline-gate-self-test.mjs scripts/finalize-service-worker.node-test.mjs scripts/minify-audio-worklets.node-test.mjs scripts/write-module-integrity.node-test.mjs scripts/prune-legacy-polyfills.node-test.mjs scripts/activate-static-release.node-test.mjs scripts/verify-live-web-headers.node-test.mjs scripts/generate-csp-hashes.node-test.mjs scripts/trusted-types.node-test.mjs && node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/prune-unused-pages-runtime.mjs scripts/prune-unused-pages-runtime.node-test.mjs && pnpm test:cov:static-export",
     "non-compliant-files:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/non-compliant-files.mjs scripts/non-compliant-files.node-test.mjs",
     "web:headers:test": "node --test --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-include=scripts/verify-live-web-headers.mjs scripts/verify-live-web-headers.node-test.mjs",
+    "web:server:test": "bash scripts/with-production-caddy.sh node --test tests/caddy-site.node-test.mjs",
     "web:headers:verify": "node scripts/verify-live-web-headers.mjs https://app.fluctara.com",
     "docs:audit": "node scripts/documentation-audit.mjs",
     "docs:audit:test": "node --test scripts/documentation-audit.node-test.mjs",

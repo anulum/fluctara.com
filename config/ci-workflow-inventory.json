@@ -306,6 +306,7 @@
         "actions/setup-python",
         "actions/checkout",
         "shell Record and install model integration runtime",
+        "pnpm web:server:test",
         "pnpm test:e2e:neuron-model-real",
         "dtolnay/rust-toolchain",
         "shell Compile the actual geometry extension",

@@ -142,7 +142,9 @@ the repository meets the FAIR principles and where it does not yet.
 compress public static text responses when requested (Caddy offers zstd and gzip). Fonts and images retain their original
 bytes; API and WebSocket responses remain outside this static compression policy.
 Run `pnpm test:cov:static-export` to verify negotiated responses, cache headers,
-clean routes and the CLI against the compiled export.
+clean routes and the CLI against the compiled export. `pnpm web:server:test` serves
+the export and a real API with the production site file and the Caddy release of the
+production host; `FLUCTARA_E2E_BACKEND_ROOT` names the backend checkout.
 
 `pnpm build` uses the Webpack production bundler to keep the complete export
 within the existing JavaScript and total-byte budgets, compacts whitespace in the five audio worklets,

@@ -168,6 +168,9 @@ jobs:
           neuron-backend/.venv/bin/python -m pip install --require-hashes \
             -r neuron-backend/requirements/ci/requirements-ci-py3.14.txt
           neuron-backend/.venv/bin/python -m pip install -e neuron-backend --no-deps
+      - name: Serve the export and the API with the production web server
+        if: matrix.shard == 'playback'
+        run: pnpm web:server:test
       - name: Qualify real desktop and mobile model workspace
         if: matrix.shard == 'sessions'
         run: pnpm test:e2e:neuron-model-real
@@ -266,8 +269,7 @@ jobs:
           FLUCTARA_STUDIO_EXPORT_ROOT: /mnt/fluctara-studio-exports/working
           TMPDIR: /mnt/fluctara-studio-exports/tmp
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
           umask 077
           image="$RUNNER_TEMP/fluctara-studio-exports.ext4"
           truncate -s 1536M "$image"
