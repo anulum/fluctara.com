@@ -42,7 +42,7 @@ jobs:
       - name: Set up Python for the changelog preview
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version: "3.14.11"
 
       - name: Install the locked changelog dependencies
         run: pip install --require-hashes -r requirements-ci-changelog.txt
@@ -131,7 +131,7 @@ jobs:
       - name: Setup Python for licence compliance gate
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.14.10"
+          python-version: "3.14.11"
 
       - name: Install the licence compliance gate
         run: pip install --require-hashes -r requirements-ci-licence.txt

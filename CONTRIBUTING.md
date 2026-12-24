@@ -16,7 +16,7 @@ Open the repository with **Dev Containers: Reopen in Container** in VS Code,
 or run `devcontainer up --workspace-folder .` with Docker Engine and the
 [Development Containers CLI](https://github.com/devcontainers/cli). It
 installs the locked app dependencies with Node.js 26.15.0 and pnpm 12.29.0,
-and sets up Python 3.14.10 for the repository checks.
+and sets up Python 3.14.11 for the repository checks.
 
 To check the environment, run `bash .devcontainer/check-environment.sh` in a container terminal:
 it prints the Node.js, pnpm and Python versions, checks the changelog preview and type-checks
@@ -45,7 +45,7 @@ so use the same backend as `pnpm ambient:fixtures`. The default is `../FLUCTARA`
 Set `FLUCTARA_E2E_BACKEND_ROOT` to select another checkout.
 
 To reproduce CI, use the backend revision pinned in `ci-unit-quality.yml`.
-In that checkout, create `.venv` with Python 3.14.10, install
+In that checkout, create `.venv` with Python 3.14.11, install
 `requirements/ci/requirements-ci-py3.14.txt` with `--require-hashes` (includes mypy 2.4.1)
 and install the backend with `.venv/bin/python -m pip install -e . --no-deps`.
 The checker reads the backend's `pyproject.toml` and source tree directly.

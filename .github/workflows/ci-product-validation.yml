@@ -111,7 +111,7 @@ jobs:
         if: github.event_name == 'push' ||
           (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: {python-version: "3.14.10"}
+        with: {python-version: "3.14.11"}
       - name: Install backend replay runtime
         if: github.event_name == 'push' ||
           (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
@@ -152,7 +152,7 @@ jobs:
       - *chromium
       - name: Setup backend Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with: {python-version: "3.14.10"}
+        with: {python-version: "3.14.11"}
       - name: Checkout current model integration backend
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
