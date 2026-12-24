@@ -192,6 +192,36 @@ function serveReferenceFiles(only?: string, onRequest?: () => void) {
   };
 }
 
+it("keeps the full camera scale when trimming the reference anatomy", async () => {
+  serveReferenceFiles();
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const ref = await screen.findByLabelText("Reference anatomy");
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  scene.style.cssText += ";width:760px;max-width:none;height:490px";
+  scene.scrollIntoView();
+  const body = scene.querySelector("canvas")!;
+  const overlay = scene.querySelector<HTMLCanvasElement>("canvas[tabindex]")!;
+  const gl = body.getContext("webgl2")!;
+  fireEvent.change(ref, { target: { value: "male" } });
+  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  for (const value of ["full", "left", "full"]) {
+    fireEvent.change(screen.getByLabelText("Atlas region"), { target: { value } });
+    await waitFor(() => {
+      const [x, , width, height] = gl.getParameter(gl.VIEWPORT);
+      const box = body.getBoundingClientRect();
+      const labels = overlay.getBoundingClientRect();
+      expect(height).toBeGreaterThan(490);
+      expect(width / height).toBeCloseTo(760 / 490, 2);
+      expect(body.width).toBe(width + 2 * x);
+      expect(box.width).toBeCloseTo((labels.width * body.width) / width, 1);
+      expect(box.left + box.right).toBeCloseTo(labels.left + labels.right, 1);
+      if (value === "full") expect(body.width).toBeLessThan(width / 2);
+      else expect(x).toBe(0);
+    });
+  }
+});
+
 it("keeps fresh cadence on reference changes and suspends it away from the heart", async () => {
   serveReferenceFiles();
   const { container, rerender } = render(<SensoryBodyMap {...props} />);
