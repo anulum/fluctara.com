@@ -94,7 +94,7 @@
         "pnpm complexity",
         "pnpm complexity:test",
         "pnpm mutation:check:test + canary:script:test",
-        "shell Install hadolint 2.16.1 at its release checksum",
+        "shell Install hadolint 2.17.0 at its release checksum",
         "pnpm lint:dockerfiles",
         "pnpm test:dockerfiles",
         "shell Install immutable Actionlint revision",
