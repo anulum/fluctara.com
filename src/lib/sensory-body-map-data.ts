@@ -434,7 +434,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     catalogueDeviceTypes: ["oura_ring", "whoop_band", "fitbit", "garmin", "samsung_health", "huawei_health", "apple_watch", "withings", "eightsleep", "terra_unified"],
     connectionDeviceTypes: ["oura_ring", "whoop_band", "apple_watch", "garmin_watch"],
     browserStreamPrefixes: [],
-    plannedDevices: ["Oura", "Whoop", "Apple Watch", "Garmin", "Fitbit", "Withings"],
+    plannedDevices: ["Oura", "Whoop", "Apple Watch", "Garmin", "Fitbit via Google Health (Fitbit Web API closed 2026-11-02)", "Withings"],
     audioOutput: false,
   },
   {
