@@ -103,7 +103,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: anulum/fluctara
-          ref: 1ab7cee0106fc63d506bb9b324bc0f561096fc42
+          ref: 57e638b81972b80966d998fa894c41eba46ccb51
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -157,7 +157,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: anulum/fluctara
-          ref: 1ab7cee0106fc63d506bb9b324bc0f561096fc42
+          ref: 57e638b81972b80966d998fa894c41eba46ccb51
           path: neuron-backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
@@ -233,8 +233,7 @@ jobs:
       - name: Qualify real signal visuals with the existing audio transport
         if: matrix.shard == 'signals'
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends xvfb xauth
+          sudo bash neuron-backend/tools/install_ubuntu_packages.sh xvfb xauth
           xvfb-run --auto-servernum pnpm test:e2e:signal-visuals-real
       - name: Qualify real Studio signal maps and normal edit routing
         if: matrix.shard == 'signals'
@@ -269,7 +268,7 @@ jobs:
           FLUCTARA_STUDIO_EXPORT_ROOT: /mnt/fluctara-studio-exports/working
           TMPDIR: /mnt/fluctara-studio-exports/tmp
         run: |
-          sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs
+          sudo bash neuron-backend/tools/install_ubuntu_packages.sh ffmpeg e2fsprogs
           umask 077
           image="$RUNNER_TEMP/fluctara-studio-exports.ext4"
           truncate -s 1536M "$image"

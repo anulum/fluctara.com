@@ -54,22 +54,6 @@ jobs:
       - name: Install actual source-coverage browser
         run: pnpm exec playwright install --with-deps chromium chrome
 
-      - name: Provision bounded private Studio qualification storage and codecs
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends ffmpeg e2fsprogs xvfb xauth
-          umask 077
-          image="$RUNNER_TEMP/studio-export-qualification.ext4"
-          truncate -s 1536M "$image"
-          mkfs.ext4 -q -F -m 0 "$image"
-          volume="$RUNNER_TEMP/studio-export-qualification"
-          mkdir -p "$volume"
-          sudo mount -o loop,nodev,nosuid "$image" "$volume"
-          sudo chown "$(id -u):$(id -g)" "$volume"
-          sudo chmod 0700 "$volume"
-          mkdir -m 0700 "$volume/work"
-          echo "TMPDIR=$volume/work" >> "$GITHUB_ENV"
-
       - name: Require authorised real backend qualification
         if: github.event_name != 'push' && github.event.pull_request.head.repo.full_name != github.repository
         run: |
@@ -81,10 +65,25 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: anulum/fluctara
-          ref: 1ab7cee0106fc63d506bb9b324bc0f561096fc42
+          ref: 57e638b81972b80966d998fa894c41eba46ccb51
           path: backend
           ssh-key: ${{ secrets.FLUCTARA_BACKEND_DEPLOY_KEY }}
           persist-credentials: false
+
+      - name: Provision bounded private Studio qualification storage and codecs
+        run: |
+          sudo bash backend/tools/install_ubuntu_packages.sh ffmpeg e2fsprogs xvfb xauth
+          umask 077
+          image="$RUNNER_TEMP/studio-export-qualification.ext4"
+          truncate -s 1536M "$image"
+          mkfs.ext4 -q -F -m 0 "$image"
+          volume="$RUNNER_TEMP/studio-export-qualification"
+          mkdir -p "$volume"
+          sudo mount -o loop,nodev,nosuid "$image" "$volume"
+          sudo chown "$(id -u):$(id -g)" "$volume"
+          sudo chmod 0700 "$volume"
+          mkdir -m 0700 "$volume/work"
+          echo "TMPDIR=$volume/work" >> "$GITHUB_ENV"
 
       - name: Setup backend Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
