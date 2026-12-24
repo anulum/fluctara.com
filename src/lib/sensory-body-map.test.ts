@@ -88,7 +88,7 @@ describe("sensory body map data and pure state derivation", () => {
 
   it("formats non-colour status and live-state labels explicitly using catalogue wording", () => {
     expect(honestStatusLabel("adapter_implemented_unqualified")).toBe(
-      "Adapter implemented · not yet hardware-qualified",
+      "Adapter ready · hardware unverified",
     );
     expect(honestStatusLabel("browser_surface_unqualified")).toBe(
       "Browser surface (static claim · not hardware-qualified)",

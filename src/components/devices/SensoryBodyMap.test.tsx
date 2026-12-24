@@ -104,6 +104,14 @@ describe("SensoryBodyMap", () => {
     expect(screen.getByText(/2 active · 0 gated/)).toBeInTheDocument();
     expect(screen.queryByText(/Device catalogue/)).not.toBeInTheDocument();
 
+    const adapterFilter = screen.getByRole("button", { name: "Adapter ready · hardware unverified" });
+    await user.click(adapterFilter);
+    expect(adapterFilter).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", {
+      name: /Scalp EEG — Measures — Adapter ready · hardware unverified — Simulated stream/,
+    })).toHaveAttribute("data-status", "adapter_implemented_unqualified");
+    await user.click(screen.getByRole("button", { name: "All statuses" }));
+
     // Focus a catalogued device from the inspector.
     await user.click(screen.getByRole("button", { name: "Focus muse_2 in catalogue" }));
     expect(onSelectDeviceType).toHaveBeenCalledWith("muse_2");

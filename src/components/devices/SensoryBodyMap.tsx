@@ -76,7 +76,10 @@ const STATUS_OPTIONS: ReadonlyArray<{
   readonly label: string;
 }> = [
   { value: "all", label: "All statuses" },
-  { value: "adapter_implemented_unqualified", label: "Adapter available" },
+  {
+    value: "adapter_implemented_unqualified",
+    label: honestStatusLabel("adapter_implemented_unqualified"),
+  },
   { value: "browser_surface_unqualified", label: "Browser surface" },
   { value: "simulated_unqualified", label: "Simulated" },
   { value: "operator_access_required", label: "Needs operator access" },
@@ -292,8 +295,8 @@ export function SensoryBodyMap({
             Sensory body map
           </h3>
           <p className="mt-1 text-sm text-muted">
-            Choose a sensor or trace a feedback loop. Organ motion is illustrative. No hardware
-            adapter is clinically qualified yet.
+            Choose a sensor or trace a feedback loop. Organ motion is illustrative.
+            Hardware verification requires a separate device test.
           </p>
           <p className="mt-2 text-sm">
             <a className="text-accent underline" href="/human-holonomic-atlas/index.html">
@@ -388,7 +391,9 @@ export function SensoryBodyMap({
                   : "border-border text-muted hover:text-foreground"
               }`}
             >
-              {opt.label}
+              {opt.value === "adapter_implemented_unqualified" && catalogState !== "loaded"
+                ? "Device adapters"
+                : opt.label}
             </button>
           ))}
         </div>

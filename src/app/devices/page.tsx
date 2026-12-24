@@ -21,7 +21,7 @@ import { BrowserSensorBusPanel } from "@/components/devices/BrowserSensorBusPane
 import { SENSORY_SITE_SPECS } from "@/lib/sensory-body-map-data";
 import { SensoryBodyMap, type SensoryBodyMapProps } from "@/components/devices/SensoryBodyMap";
 import { MidiInteropPanel } from "@/components/MidiInteropPanel";
-import type { BrowserSensorBusSnapshot } from "@/lib/sensory-body-map";
+import { honestStatusLabel, type BrowserSensorBusSnapshot } from "@/lib/sensory-body-map";
 import type { CatalogLoadState } from "@/lib/sensory-body-map-data";
 import { sessionDeliveryState, subscribeSessionDelivery } from "@/lib/session-delivery";
 import { useSharedAudioSlot, type SharedAudioSlotId } from "@/lib/shared-audio-player";
@@ -43,7 +43,7 @@ function isSynthetic(deviceType: string): boolean {
 
 const STATUS_LABEL: Record<DevicePathEntry["status"], string> = {
   simulated_unqualified: "Simulated",
-  adapter_implemented_unqualified: "Adapter available, not qualified",
+  adapter_implemented_unqualified: honestStatusLabel("adapter_implemented_unqualified"),
   operator_access_required: "Needs operator access",
   not_integrated: "Not integrated",
 };
@@ -299,9 +299,9 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
       <main className="mx-auto max-w-3xl px-6 py-8">
         <h2 className="text-xl font-semibold">Devices</h2>
         <p className="mt-1 text-sm text-muted">
-          Synthetic sources work everywhere. A physical device connects only where the
-          catalogue lists an available adapter and the device has been discovered; no
-          device is qualified yet.
+          Synthetic sources generate test signals. To connect a physical device, choose
+          a supported connection path and select a discovered device. An adapter can be
+          ready before the hardware has been verified.
         </p>
 
         {error && (

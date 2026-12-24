@@ -81,7 +81,7 @@ export function honestStatusLabel(
 ): string {
   switch (status) {
     case "adapter_implemented_unqualified":
-      return "Adapter implemented · not yet hardware-qualified";
+      return "Adapter ready · hardware unverified";
     case "browser_surface_unqualified":
       return "Browser surface (static claim · not hardware-qualified)";
     case "simulated_unqualified":

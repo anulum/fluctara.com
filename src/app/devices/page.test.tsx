@@ -183,9 +183,12 @@ describe("DevicesPage", () => {
     const user = userEvent.setup();
     render(<DevicesPage />);
     await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
-    expect(screen.getByText("Adapter available, not qualified")).toBeInTheDocument();
+    const status = "Adapter ready · hardware unverified";
+    expect(screen.getByRole("button", { name: /^Muse 2/ })).toHaveTextContent(status);
     expect(await screen.findByText(/No discovered Muse 2 is available/)).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "Muse 2 connection paths" })).toHaveTextContent("Local installation (BrainFlow)");
+    const paths = screen.getByRole("list", { name: "Muse 2 connection paths" });
+    expect(paths).toHaveTextContent(`Local installation (BrainFlow) · ${status}`);
+    expect(paths).toHaveTextContent("Browser Bluetooth · Not integrated");
     expect(screen.queryByLabelText("Dominant frequency")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Connect Muse 2/ })).not.toBeInTheDocument();
   });
@@ -716,7 +719,7 @@ describe("DevicesPage", () => {
 
     expect(await screen.findByRole("region", { name: "Sensory body map" })).toBeInTheDocument();
     const scalpMarker = await screen.findByRole("button", {
-      name: /Scalp EEG — Measures — Adapter implemented · not yet hardware-qualified — Simulated stream/,
+      name: /Scalp EEG — Measures — Adapter ready · hardware unverified — Simulated stream/,
     });
     expect(scalpMarker).toHaveAttribute("data-live-state", "simulated");
     expect(scalpMarker).toHaveAttribute("data-status", "adapter_implemented_unqualified");
@@ -742,7 +745,7 @@ describe("DevicesPage", () => {
       name: /Scalp EEG — Measures — Catalogue not loaded — status unknown — Idle/,
     });
     expect(loadingScalp).toHaveAttribute("data-status", "catalog_unconfirmed");
-    expect(screen.queryByText(/Adapter implemented · not yet hardware-qualified/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Adapter ready · hardware unverified/)).not.toBeInTheDocument();
 
     rejectCatalog(new Error("Could not load devices"));
 
@@ -754,7 +757,7 @@ describe("DevicesPage", () => {
       name: /Scalp EEG — Measures — Catalogue unavailable — status unknown — Idle/,
     });
     expect(failedScalp).toHaveAttribute("data-status", "catalog_unconfirmed");
-    expect(screen.queryByText(/Adapter implemented · not yet hardware-qualified/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Adapter ready · hardware unverified/)).not.toBeInTheDocument();
   });
 });
 
