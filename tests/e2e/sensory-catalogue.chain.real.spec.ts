@@ -127,6 +127,72 @@ test("open every published location from its real catalogue card without connect
   expect(writes).toEqual([]);
 });
 
+test("Enophone and BrainBit send distinct connection settings and respect device qualification", async ({ page }) => {
+  const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
+  const headers = { Authorization: `Bearer ${operator.token}` };
+  const consent = await page.request.post("/api/v1/privacy/consent", {
+    headers,
+    data: { purpose: "PUR-DEVICE", granted: true },
+  });
+  expect(consent.status()).toBe(200);
+
+  const root = process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA";
+  const fixture = resolve(root, "tests/fixtures/capability_descriptor_v1_examples.json");
+  const { unknown } = JSON.parse(readFileSync(fixture, "utf8"));
+  const boards = [
+    {
+      type: "enophone", name: "Enophone", label: "Paired Bluetooth MAC address",
+      invalid: "02:1B:2C:3D:4E:5G", key: "mac_address", value: "02:1B:2C:3D:4E:5F",
+    },
+    {
+      type: "brainbit_bled", name: "BrainBit via BLED112", label: "BLED112 serial port",
+      invalid: "   ", key: "serial_port", value: "COM3",
+    },
+  ];
+  // Leave both descriptors unqualified so the real route stops before opening an adapter.
+  for (const { type, name } of boards) {
+    const id = `catalogue_${type}`;
+    const registered = await page.request.post("/api/v1/capabilities/devices", {
+      headers,
+      data: {
+        ...unknown,
+        descriptor_id: id,
+        identity: { ...unknown.identity, runtime_device_id: id, model_name: name, catalogue_type: type },
+      },
+    });
+    expect(registered.status()).toBe(200);
+  }
+  await page.context().addCookies([
+    { name: "fl_access", value: operator.token, url: app_origin },
+    { name: "fl_csrf", value: operator.csrf, url: app_origin },
+  ]);
+  const catalogue = page.waitForResponse("**/api/v1/devices/catalog");
+  await page.goto("/devices/");
+  const response = await catalogue;
+  expect(response.status()).toBe(200);
+  const { devices }: { devices: DeviceCatalogEntry[] } = await response.json();
+  for (const { type, name, label, invalid, key, value } of boards) {
+    expect(devices.find(d => d.device_type === type)).toMatchObject({ display_name: name, server_connectable: true });
+    await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    const field = page.getByLabel(label, { exact: true });
+    const connect = page.getByRole("button", { name: `Connect ${name}`, exact: true });
+    await field.fill(invalid);
+    await expect(connect).toBeDisabled();
+    await field.fill(` ${value} `);
+    const pending = page.waitForResponse("**/api/v1/devices/connect");
+    await connect.click();
+    const refused = await pending;
+    expect(refused.request().method()).toBe("POST");
+    expect(refused.request().postDataJSON()).toEqual({
+      device_type: type, discovery_device_id: `catalogue_${type}`, allow_unqualified_device: false, [key]: value,
+    });
+    expect(refused.status()).toBe(409);
+    const detail = "unknown device requires explicit allow_unqualified_device";
+    expect(await refused.json()).toMatchObject({ detail });
+    await expect(page.getByRole("alert").filter({ hasText: detail })).toBeVisible();
+  }
+});
+
 test("a sign-in in another tab retires the expanded anatomy and catalogue inspection", async ({ page }) => {
   const { operator, bystander, app_origin } = JSON.parse(
     readFileSync("output/playwright/chains-c1-state.json", "utf8"),
