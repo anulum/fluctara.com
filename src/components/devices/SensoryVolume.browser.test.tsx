@@ -602,14 +602,17 @@ it("lights the wrist contour at the original translucent skin opacity", async ()
   gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
   let skin = 0;
   let lit = 0;
+  let edges = 0;
   for (let i = 0; i < pixels.length; i += 4) {
-    // The drawing buffer is premultiplied, with alpha 56 for one layer of skin.
+    // Half-covered edges have half the alpha of the original skin layer.
+    if (Math.abs(pixels[i + 3] - 28) <= 1) edges++;
     if (Math.abs(pixels[i + 3] - 56) > 1) continue;
     skin++;
     if (pixels[i] >= 31 && pixels[i + 1] >= 46 && pixels[i + 2] >= 47) lit++;
   }
   expect(skin).toBeGreaterThan(1000);
   expect(lit).toBeGreaterThan(0.06 * skin);
+  expect(edges).toBeGreaterThan(30);
 }, 30000);
 
 it("keeps rotating when a second contact lifts and stops on primary cancellation", async () => {
