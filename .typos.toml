@@ -15,6 +15,7 @@ extend-ignore-re = [
 ]
 
 [default.extend-words]
+callibri = "callibri" # BrainFlow Callibri board
 # Standards, platform and science terms.
 cose = "cose"               # CBOR Object Signing and Encryption (WebAuthn keys)
 seeked = "seeked"           # the HTMLMediaElement "seeked" event

@@ -39,7 +39,7 @@ it("keeps one GPU context across live updates and disposes it on return to the a
   canvas.scrollIntoView();
   const gl = canvas.getContext("webgl2")!;
   await waitFor(() => expect(gl.getParameter(gl.CURRENT_PROGRAM)).toBeTruthy());
-  expect(list.querySelectorAll("option")).toHaveLength(19);
+  expect(list.querySelectorAll("option")).toHaveLength(20);
   fireEvent.change(list, { target: { value: "chest-ecg" } });
   expect(list).toHaveValue("chest-ecg");
   const framing = screen.getByLabelText("Volume framing");
@@ -58,7 +58,7 @@ it("keeps one GPU context across live updates and disposes it on return to the a
   expect(screen.getByRole("button", { name: "Act" })).toBeDisabled();
   expect(container.querySelector(".volume-scene canvas")).toBe(canvas);
   click("posterior");
-  expect(list.querySelectorAll("option").length).toBeLessThan(19);
+  expect(list.querySelectorAll("option").length).toBeLessThan(20);
   click("2D atlas");
   expect(canvas.isConnected).toBe(false);
   expect(gl.getParameter(gl.CURRENT_PROGRAM)).toBeNull();

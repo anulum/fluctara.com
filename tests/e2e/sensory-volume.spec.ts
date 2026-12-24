@@ -151,7 +151,8 @@ test("focus every device on the reference body and switch regions during feedbac
   const ids = await selector
     .locator("option")
     .evaluateAll((opts) => opts.map((o) => (o as HTMLOptionElement).value));
-  expect(ids).toHaveLength(19);
+  expect(ids).toHaveLength(20);
+  expect(ids).toContain("surface-emg");
   for (const id of ids) {
     await selector.selectOption(id);
     await expect(selector).toHaveValue(id);
@@ -888,10 +889,10 @@ test("round-trip every published calibration site through each reference skin", 
   const info = map.locator(".atlas-calibration");
   const input = map.getByLabel("Calibration file");
   const reset = map.getByRole("button", { name: "Reset site" });
-  const upload = (id: string) => input.setInputFiles({
+  const upload = (id: string, data = profiles[id]) => input.setInputFiles({
     name: "calibration.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(profiles[id])),
+    buffer: Buffer.from(JSON.stringify(data)),
   });
   const models = ["bp3d", "female", "male"];
   expect(Object.keys(profiles).sort()).toEqual(models);
@@ -902,9 +903,14 @@ test("round-trip every published calibration site through each reference skin", 
     const sites = await picker.locator("option").evaluateAll(options =>
       options.map(option => ({ id: option.getAttribute("value")!, label: option.textContent! })),
     );
-    expect(sites).toHaveLength(19);
-    await upload(model);
+    expect(sites).toHaveLength(20);
+    expect(sites.map(site => site.id)).toContain("surface-emg");
+    const legacy = structuredClone(profiles[model]);
+    delete legacy.sites["surface-emg"];
+    await upload(model, legacy);
     await expect(info).toContainText("Restored sites · 19");
+    await upload(model);
+    await expect(info).toContainText("Restored sites · 20");
     for (const { id, label } of sites) {
       await picker.selectOption(id);
       await scene.scrollIntoViewIfNeeded();

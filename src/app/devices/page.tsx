@@ -72,22 +72,92 @@ function connectable(descriptor: CapabilityDescriptor, deviceType: string): bool
   );
 }
 
-/** Keep the dongle port local to one selected headset and account. */
-function BrainBitConnection({
-  legacy, busy, name, onConnect,
+const CALLIBRI_MODES = new Map([
+  ["callibri_eeg", "EEG"],
+  ["callibri_emg", "EMG"],
+  ["callibri_ecg", "ECG"],
+]);
+const SERIAL_BOARDS = new Set(["freeeeg32", "freeeeg128", "ironbci_32"]);
+
+function fixedBrainFlow(entry: DeviceCatalogEntry) {
+  const mode = CALLIBRI_MODES.get(entry.device_type);
+  if (mode) {
+    return {
+      legacy: false,
+      description: `One ${mode} channel at ${entry.sample_rate} Hz. Use one mode at a time on this Callibri Yellow.`,
+    };
+  }
+  switch (entry.device_type) {
+    case "enophone":
+      return {
+        legacy: false,
+        bluetoothAddress: true,
+        description: "Fixed EEG channels in BrainFlow order: A2, A1, C4, C3. 250 Hz.",
+      };
+    case "brainbit":
+    case "brainbit_bled":
+      return {
+        legacy: entry.device_type === "brainbit_bled",
+        description: "Fixed EEG channels in BrainFlow order: T3, T4, O1, O2. Reference at Fpz. 250 Hz.",
+      };
+    case "muse_2016":
+    case "muse_2016_bled":
+      return {
+        legacy: entry.device_type === "muse_2016_bled",
+        description: "Fixed EEG channels in BrainFlow order: TP9, AF7, AF8, TP10. EEG at 256 Hz and motion at 52 Hz.",
+      };
+    default:
+      return null;
+  }
+}
+
+/** Keep the port or Bluetooth address local to one selected headset and account. */
+function FixedBrainFlowConnection({
+  legacy, bluetoothAddress = false, description, busy, name, onConnect,
 }: {
   legacy: boolean;
+  bluetoothAddress?: boolean;
+  description: string;
   busy: boolean;
   name: string;
-  onConnect: (port?: string) => void;
+  onConnect: (params: Pick<ConnectDeviceBody, "serial_port" | "mac_address">) => void;
 }) {
   const [port, setPort] = useState("");
   const serial = port.trim();
+  const [address, setAddress] = useState("");
+  const mac = address.trim();
+  const invalidMac = bluetoothAddress && mac !== "" && !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac);
   return (
     <>
       <p className="w-full text-sm text-muted">
-        Fixed EEG channels in BrainFlow order: T3, T4, O1, O2. Reference at Fpz. 250 Hz.
+        {description}
       </p>
+      {bluetoothAddress && (
+        <div className="w-full text-sm text-muted">
+          <label htmlFor="enophone-address">Paired Bluetooth MAC address</label>
+          <p id="enophone-pairing">
+            Pair Enophone first. Enter its address if the BrainFlow host runs Linux.
+            On Windows and macOS you can leave it blank for discovery.
+          </p>
+          <input
+            id="enophone-address"
+            aria-invalid={invalidMac}
+            aria-describedby={invalidMac ? "enophone-pairing enophone-error" : "enophone-pairing"}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="AA:BB:CC:DD:EE:FF"
+            disabled={busy}
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            className="mt-1 w-full max-w-sm rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
+          />
+          {invalidMac && (
+            <p id="enophone-error" role="status">
+              Enter six hexadecimal pairs separated by colons, for example AA:BB:CC:DD:EE:FF.
+            </p>
+          )}
+        </div>
+      )}
       {legacy && (
         <label className="text-sm text-muted">
           <span className="block">BLED112 serial port</span>
@@ -104,8 +174,11 @@ function BrainBitConnection({
       )}
       <button
         type="button"
-        onClick={() => onConnect(legacy ? serial : undefined)}
-        disabled={busy || (legacy && !serial)}
+        onClick={() => onConnect({
+          ...(legacy && { serial_port: serial }),
+          ...(bluetoothAddress && mac && { mac_address: mac }),
+        })}
+        disabled={busy || invalidMac || (legacy && !serial)}
         className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
       >
         {busy ? "Connecting…" : `Connect ${name}`}
@@ -225,6 +298,8 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
   }, [hasConnections, refresh]);
 
   const selectedEntry = catalog.find((d) => d.device_type === selected) ?? null;
+  const fixedBoard = selectedEntry && fixedBrainFlow(selectedEntry);
+  const sharedBoard = selectedEntry && SERIAL_BOARDS.has(selectedEntry.device_type);
   const physicalConnectable = Boolean(
     selectedEntry && !isSynthetic(selectedEntry.device_type) && selectedEntry.server_connectable,
   );
@@ -320,6 +395,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {catalog.map((d) => {
               const on = selected === d.device_type;
+              const mode = CALLIBRI_MODES.get(d.device_type);
               const sites = SENSORY_SITE_SPECS.filter(site => site.catalogueDeviceTypes.includes(d.device_type));
               return (
                 <div key={d.device_type} className={`flex flex-col rounded-xl border transition-colors ${
@@ -333,7 +409,8 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
                   >
                     <p className="font-medium">{d.display_name}</p>
                     <p className="mt-1 text-xs text-muted">
-                      {d.category} · {d.sample_rate} Hz · {d.eeg_channels.length} ch
+                      {d.category} · {d.sample_rate} Hz
+                      {mode ? ` · 1 ${mode} channel` : d.eeg_channels.length > 0 ? ` · ${d.eeg_channels.length} ch` : ""}
                     </p>
                     {d.integration && (
                       <p className="mt-1 text-xs text-muted">{STATUS_LABEL[d.integration]}</p>
@@ -457,31 +534,33 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
               {isSynthetic(selectedEntry.device_type) && invalidRate && (
                 <p role="alert" className="text-sm text-red-400">Enter a number greater than zero.</p>
               )}
-              {chosen && (selected === "brainbit" || selected === "brainbit_bled") ? (
-                <BrainBitConnection
+              {chosen && fixedBoard ? (
+                <FixedBrainFlowConnection
                   key={`${accountId}:${selected}:${chosen.descriptor_id}`}
-                  legacy={selected === "brainbit_bled"}
+                  {...fixedBoard}
                   name={selectedEntry.display_name}
                   busy={busy}
-                  onConnect={(port) =>
+                  onConnect={(params) =>
+                    void connect({
+                      device_type: selectedEntry.device_type,
+                      discovery_device_id: chosen.descriptor_id,
+                      allow_unqualified_device: allowUnqualified,
+                      ...params,
+                    })
+                  }
+                />
+              ) : chosen && (sharedBoard || selectedEntry.paths?.some(({ transport }) => transport === "brainflow_local")) ? (
+                <BrainFlowMontageEditor
+                  key={`${accountId}:${selectedEntry.device_type}:${chosen.descriptor_id}`}
+                  device={selectedEntry.display_name}
+                  busy={busy}
+                  sharedRows={sharedBoard ? selectedEntry.eeg_channels : undefined}
+                  onConnect={(montage, port) =>
                     void connect({
                       device_type: selectedEntry.device_type,
                       discovery_device_id: chosen.descriptor_id,
                       allow_unqualified_device: allowUnqualified,
                       ...(port && { serial_port: port }),
-                    })
-                  }
-                />
-              ) : chosen && selectedEntry.paths?.some(({ transport }) => transport === "brainflow_local") ? (
-                <BrainFlowMontageEditor
-                  key={`${accountId}:${selectedEntry.device_type}:${chosen.descriptor_id}`}
-                  device={selectedEntry.display_name}
-                  busy={busy}
-                  onConnect={(montage) =>
-                    void connect({
-                      device_type: selectedEntry.device_type,
-                      discovery_device_id: chosen.descriptor_id,
-                      allow_unqualified_device: allowUnqualified,
                       ...(montage && { brainflow_exg_montage: montage }),
                     })
                   }
@@ -528,7 +607,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
                     <p className="font-medium">{c.display_name}</p>
                     <p className="mt-1 font-mono text-xs text-muted">
                       {id} · {c.samples_received} samples
-                      {data?.device_id === id && data.eeg_channels
+                      {data?.device_id === id && data.eeg_channels?.length
                         ? ` · ${data.eeg_channels.length} ch live`
                         : ""}
                     </p>

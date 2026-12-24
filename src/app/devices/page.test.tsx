@@ -71,6 +71,20 @@ const CATALOG = {
     },
   ],
 };
+function localBoard(device_type: string, display_name: string, sample_rate: number, count: number) {
+  return {
+    device_type, display_name, sample_rate,
+    category: count ? "eeg" : "biofeedback",
+    eeg_channels: Array.from({ length: count }, (_, i) => i + 1),
+    integration: "adapter_implemented_unqualified",
+    server_connectable: true,
+    paths: [{
+      transport: "brainflow_local", status: "adapter_implemented_unqualified",
+      requirement: "Local BrainFlow installation.",
+    }],
+  };
+}
+
 const CONN: DeviceConnection = {
   device_type: "synthetic_eeg",
   category: "eeg",
@@ -308,6 +322,184 @@ describe("DevicesPage", () => {
     });
   });
 
+  it("rejects malformed Enophone addresses and sends only a trimmed paired address", async () => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [localBoard("enophone", "Enophone", 250, 4)] });
+    apiMock.capabilities.mockResolvedValue([descriptor("enophone", "present", "paired")]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^Enophone/ }));
+    const connect = await screen.findByRole("button", { name: "Connect Enophone" });
+    expect(screen.getByText(/A2, A1, C4, C3/)).toHaveTextContent("250 Hz");
+    expect(screen.queryByText("Add montage row")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/serial port/i)).not.toBeInTheDocument();
+    const address = screen.getByLabelText("Paired Bluetooth MAC address");
+    expect(address).toHaveAccessibleDescription(/BrainFlow host runs Linux/);
+    for (const invalid of ["00:11:22:33:44", "AA:BB:CC:DD:EE:GG", "00:11:22:33:44:55:66"]) {
+      fireEvent.change(address, { target: { value: invalid } });
+      expect(address).toHaveAttribute("aria-invalid", "true");
+      expect(address).toHaveAccessibleDescription(/six hexadecimal pairs/);
+      expect(connect).toBeDisabled();
+    }
+    await user.click(connect);
+    expect(apiMock.connectDevice).not.toHaveBeenCalled();
+    await user.clear(address);
+    await user.type(address, " 02:1B:2C:3D:4E:5F ");
+    expect(address).toHaveAttribute("aria-invalid", "false");
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: "enophone", discovery_device_id: "paired", allow_unqualified_device: false,
+      mac_address: "02:1B:2C:3D:4E:5F",
+    });
+  });
+
+  it("clears the Enophone address on descriptor change and omits it for discovery", async () => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [localBoard("enophone", "Enophone", 250, 4)] });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor("enophone", "present", "first"), descriptor("enophone", "present", "second"),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^Enophone/ }));
+    const label = "Paired Bluetooth MAC address";
+    await user.type(await screen.findByLabelText(label), "02:ab:cd:ef:23:45");
+    expect(screen.getByRole("button", { name: "Connect Enophone" })).toBeEnabled();
+    await user.selectOptions(screen.getByLabelText("Discovered device"), "second");
+    expect(screen.getByLabelText(label)).toHaveValue("");
+    await user.type(screen.getByLabelText(label), "   ");
+    await user.click(screen.getByRole("button", { name: "Connect Enophone" }));
+    expect(apiMock.connectDevice).toHaveBeenCalledTimes(1);
+    expect(apiMock.connectDevice.mock.calls[0][0]).toStrictEqual({
+      device_type: "enophone", discovery_device_id: "second", allow_unqualified_device: false,
+    });
+  });
+
+  it("keeps the Muse 2016 fixed EEG layout and confines the serial port to its BLED112 route", async () => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [
+      localBoard("muse_2016", "Muse 2016", 256, 4),
+      localBoard("muse_2016_bled", "Muse 2016 via BLED112", 256, 4),
+    ] });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor("muse_2016_bled", "present", "dongle"),
+      descriptor("muse_2016", "present", "wireless"),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^Muse 2016 via BLED112/ }));
+    const connect = await screen.findByRole("button", { name: "Connect Muse 2016 via BLED112" });
+    expect(screen.getByText(/TP9, AF7, AF8, TP10/)).toHaveTextContent(/256 Hz and motion at 52 Hz/);
+    expect(screen.queryByText("Add montage row")).not.toBeInTheDocument();
+    const port = screen.getByLabelText("BLED112 serial port");
+    await user.type(port, "   ");
+    expect(connect).toBeDisabled();
+    await user.click(connect);
+    expect(apiMock.connectDevice).not.toHaveBeenCalled();
+    await user.type(port, "COM7 ");
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: "muse_2016_bled", discovery_device_id: "dongle",
+      serial_port: "COM7", allow_unqualified_device: false,
+    });
+    await user.click(screen.getByRole("button", { name: /^Muse 2016(?! via)/ }));
+    const native = await screen.findByRole("button", { name: "Connect Muse 2016" });
+    expect(screen.getByText(/TP9, AF7, AF8, TP10/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/serial port/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Add montage row")).not.toBeInTheDocument();
+    await user.click(native);
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: "muse_2016", discovery_device_id: "wireless", allow_unqualified_device: false,
+    });
+  });
+
+  it.each([
+    ["callibri_eeg", "EEG", 250],
+    ["callibri_emg", "EMG", 1000],
+    ["callibri_ecg", "ECG", 125],
+  ] as const)("shows one fixed channel and selects only the matching %s descriptor", async (type, mode, rate) => {
+    const name = `Callibri Yellow (${mode})`;
+    apiMock.deviceCatalog.mockResolvedValue({
+      devices: [localBoard(type, name, rate, mode === "EEG" ? 1 : 0)],
+    });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor(type === "callibri_eeg" ? "callibri_ecg" : "callibri_eeg", "present", "wrong"),
+      descriptor(type, "present", "matching"),
+    ]);
+    apiMock.deviceStatus.mockResolvedValue({
+      connections: { abc: { ...CONN, device_type: type, display_name: name } },
+    });
+    apiMock.deviceData.mockResolvedValue({ device_id: "abc", eeg_channels: [] });
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    const card = await screen.findByRole("button", { name: /^Callibri Yellow/ });
+    expect(card).toHaveTextContent(`${rate} Hz · 1 ${mode} channel`);
+    expect(await screen.findByText(/42 samples/)).not.toHaveTextContent("0 ch");
+    await user.click(card);
+    const connect = await screen.findByRole("button", { name: `Connect ${name}` });
+    expect(screen.getByText(/Use one mode at a time/)).toHaveTextContent(`One ${mode} channel at ${rate} Hz`);
+    expect(screen.queryByText("Add montage row")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/serial port/i)).not.toBeInTheDocument();
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: type, discovery_device_id: "matching", allow_unqualified_device: false,
+    });
+  });
+
+  it.each([
+    ["freeeeg32", "FreeEEG32", 32, 512],
+    ["freeeeg128", "FreeEEG128", 128, 256],
+    ["ironbci_32", "IronBCI32", 32, 512],
+  ] as const)("validates serial input and shared default-preset rows for %s", async (type, name, count, rate) => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [localBoard(type, name, rate, count)] });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor(type, "present", "one"), descriptor(type, "present", "two"),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: (label) => label.startsWith(name) }));
+    const connect = await screen.findByRole("button", { name: `Connect ${name}` });
+    const port = screen.getByLabelText("Local serial port");
+    await user.type(port, " ");
+    expect(connect).toBeDisabled();
+    await user.type(port, "/dev/ttyACM0 ");
+    expect(screen.getByText(/default to EEG/)).toHaveTextContent(`Assign up to ${Math.min(64, count)} inputs`);
+    const add = screen.getByRole("button", { name: "Add montage row" });
+    await user.click(add);
+    expect(screen.queryByLabelText("Preset 1")).not.toBeInTheDocument();
+    const first = screen.getByLabelText("Physical row 1");
+    await user.type(first, "1");
+    expect(connect).toBeDisabled();
+    const modality = screen.getByLabelText("Modality 1");
+    expect(within(modality).queryByRole("option", { name: "EOG" })).not.toBeInTheDocument();
+    await user.selectOptions(modality, "emg");
+    await user.click(add);
+    await user.selectOptions(screen.getByLabelText("Modality 2"), "ecg");
+    const second = screen.getByLabelText("Physical row 2");
+    for (const invalid of ["0", "01", "1.5", String(count + 1)]) {
+      fireEvent.change(second, { target: { value: invalid } });
+      expect(connect).toBeDisabled();
+    }
+    await user.click(connect);
+    expect(apiMock.connectDevice).not.toHaveBeenCalled();
+    fireEvent.change(second, { target: { value: String(count) } });
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: type, discovery_device_id: "one", allow_unqualified_device: false,
+      serial_port: "/dev/ttyACM0",
+      brainflow_exg_montage: [
+        { preset: 0, row: 1, modality: "emg" },
+        { preset: 0, row: count, modality: "ecg" },
+      ],
+    });
+    await user.selectOptions(screen.getByLabelText("Discovered device"), "two");
+    expect(screen.queryByLabelText("Physical row 1")).not.toBeInTheDocument();
+    const nextPort = screen.getByLabelText("Local serial port");
+    expect(nextPort).toHaveValue("");
+    await user.type(nextPort, "COM6");
+    await user.click(screen.getByRole("button", { name: `Connect ${name}` }));
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: type, discovery_device_id: "two", allow_unqualified_device: false, serial_port: "COM6",
+    });
+  });
+
   it("submits a valid BrainFlow montage only for the selected connection", async () => {
     apiMock.deviceCatalog.mockResolvedValue({
       devices: [{
@@ -442,8 +634,11 @@ describe("DevicesPage", () => {
 
   it("surfaces a catalogue load failure", async () => {
     apiMock.deviceCatalog.mockRejectedValueOnce(new Error("catalogue down"));
-    render(<DevicesPage />);
-    expect(await screen.findByText("catalogue down")).toBeInTheDocument();
+    await act(async () => {
+      render(<DevicesPage />);
+    });
+    expect(apiMock.deviceCatalog).toHaveBeenCalledOnce();
+    expect(screen.getByText("catalogue down")).toBeInTheDocument();
   });
 
   it("surfaces a connect failure", async () => {

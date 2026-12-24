@@ -10,12 +10,14 @@
 import { useRef, useState } from "react";
 import type { BrainFlowExgChannel } from "@/lib/api";
 
-interface DraftChannel extends Omit<BrainFlowExgChannel, "row"> {
+interface DraftChannel extends Omit<BrainFlowExgChannel, "row" | "modality"> {
   id: number;
   row: string;
+  modality: BrainFlowExgChannel["modality"] | "";
 }
 
 const MODALITIES = ["eeg", "emg", "ecg", "eog"] as const;
+const SERIAL_OVERRIDES = ["emg", "ecg"] as const;
 const PRESETS = [
   { value: 0, label: "Default" },
   { value: 1, label: "Auxiliary" },
@@ -27,22 +29,37 @@ const CONNECT_CLASS = "rounded-full bg-gradient-to-r from-accent to-accent-2 px-
 /** Collect optional per-connection assignments using physical BrainFlow row indices. */
 export function BrainFlowMontageEditor({
   device,
+  sharedRows,
   busy,
   onConnect,
 }: {
   device: string;
   busy: boolean;
-  onConnect: (montage?: BrainFlowExgChannel[]) => void;
+  /** Shared default-preset row indices for serial FreeEEG and IronBCI boards. */
+  sharedRows?: readonly number[];
+  onConnect: (montage?: BrainFlowExgChannel[], port?: string) => void;
 }) {
   const [rows, setRows] = useState<DraftChannel[]>([]);
   const nextId = useRef(0);
+  const [port, setPort] = useState("");
+  const serial = sharedRows ? port.trim() : undefined;
+  const modalities = sharedRows ? SERIAL_OVERRIDES : MODALITIES;
+  const limit = sharedRows ? Math.min(64, sharedRows.length) : 64;
 
-  const montage = rows.flatMap(({ preset, row, modality }) => {
+  const inputs = sharedRows?.every((row, index) => row === index + 1)
+    ? `1–${sharedRows.length}`
+    : sharedRows?.join(", ");
+
+  const montage = rows.flatMap<BrainFlowExgChannel>(({ preset, row, modality }) => {
     const value = Number(row);
-    return /^\d+$/.test(row) && value <= 65535 ? [{ preset, row: value, modality }] : [];
+    if (!/^\d+$/.test(row) || value > 65535 || !modality) return [];
+    if (sharedRows && (
+      preset !== 0 || !sharedRows.includes(value) || (modality !== "emg" && modality !== "ecg")
+    )) return [];
+    return [{ preset, row: value, modality }];
   });
   const distinctRows = new Set(montage.map(({ preset, row }) => `${preset}:${row}`));
-  const valid = rows.length === montage.length && distinctRows.size === montage.length;
+  const valid = rows.length <= limit && rows.length === montage.length && distinctRows.size === montage.length;
 
   function changeRow(id: number, fields: Partial<Omit<DraftChannel, "id">>) {
     setRows((current) => current.map((row) => row.id === id ? { ...row, ...fields } : row));
@@ -50,25 +67,45 @@ export function BrainFlowMontageEditor({
 
   return (
     <div className="grid w-full gap-3">
+      {sharedRows && (
+        <label className="grid gap-1 text-sm text-muted">
+          Local serial port
+          <input
+            required
+            autoComplete="off"
+            placeholder="COM3 or /dev/ttyACM0"
+            disabled={busy}
+            value={port}
+            onChange={(event) => setPort(event.target.value)}
+            className={`${INPUT_CLASS} w-full max-w-sm font-mono`}
+          />
+        </label>
+      )}
       <fieldset disabled={busy} className="grid gap-3 rounded-xl border border-border p-3 text-sm">
         <legend className="px-1 font-medium">ExG montage</legend>
         <p className="text-muted">
-          Assign shared rows using the connected board’s BrainFlow descriptor. Empty montage settings use the board defaults.
+          {limit === 0
+            ? "The catalogue did not provide shared input rows. Refresh the catalogue before connecting."
+            : sharedRows
+            ? `Physical rows ${inputs} default to EEG. Assign up to ${limit} inputs to EMG or ECG on the default preset for this connection. Remove a row to restore EEG.`
+            : "Assign shared rows using the connected board’s BrainFlow descriptor. Empty montage settings use the board defaults."}
         </p>
         {rows.map(({ id, preset, row, modality }, index) => (
           <div key={id} className="flex flex-wrap items-end gap-2">
-            <label className="grid gap-1 text-muted">
-              Preset {index + 1}
-              <select
-                value={preset}
-                className={INPUT_CLASS}
-                onChange={({ currentTarget }) =>
-                  changeRow(id, { preset: PRESETS[currentTarget.selectedIndex].value })
-                }
-              >
-                {PRESETS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
+            {!sharedRows && (
+              <label className="grid gap-1 text-muted">
+                Preset {index + 1}
+                <select
+                  value={preset}
+                  className={INPUT_CLASS}
+                  onChange={({ currentTarget }) =>
+                    changeRow(id, { preset: PRESETS[currentTarget.selectedIndex].value })
+                  }
+                >
+                  {PRESETS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            )}
             <label className="grid gap-1 text-muted">
               Physical row {index + 1}
               <input
@@ -84,10 +121,11 @@ export function BrainFlowMontageEditor({
                 value={modality}
                 className={INPUT_CLASS}
                 onChange={({ currentTarget }) =>
-                  changeRow(id, { modality: MODALITIES[currentTarget.selectedIndex] })
+                  changeRow(id, { modality: modalities.find((kind) => kind === currentTarget.value) ?? "" })
                 }
               >
-                {MODALITIES.map((kind) => <option key={kind} value={kind}>{kind.toUpperCase()}</option>)}
+                {sharedRows && <option value="" disabled>Choose a signal</option>}
+                {modalities.map((kind) => <option key={kind} value={kind}>{kind.toUpperCase()}</option>)}
               </select>
             </label>
             <button
@@ -100,14 +138,20 @@ export function BrainFlowMontageEditor({
             </button>
           </div>
         ))}
-        {!valid && <p role="status">Enter a distinct preset and physical row for each assignment. Rows range from 0 to 65535.</p>}
+        {!valid && (
+          <p role="status">
+            {sharedRows
+              ? "Choose EMG or ECG and enter a distinct physical input row listed for this board."
+              : "Enter a distinct preset and physical row for each assignment. Rows range from 0 to 65535."}
+          </p>
+        )}
         <button
           type="button"
-          disabled={rows.length >= 64}
+          disabled={rows.length >= limit}
           className="w-fit rounded-lg border border-border px-3 py-1.5 disabled:opacity-50"
           onClick={() => {
             const id = nextId.current++;
-            setRows((current) => [...current, { id, preset: 0, row: "", modality: "eeg" }]);
+            setRows((current) => [...current, { id, preset: 0, row: "", modality: sharedRows ? "" : "eeg" }]);
           }}
         >
           Add montage row
@@ -115,9 +159,9 @@ export function BrainFlowMontageEditor({
       </fieldset>
       <button
         type="button"
-        disabled={busy || !valid}
+        disabled={busy || !valid || limit === 0 || serial === ""}
         className={`w-fit ${CONNECT_CLASS}`}
-        onClick={() => onConnect(montage.length > 0 ? montage : undefined)}
+        onClick={() => onConnect(montage.length > 0 ? montage : undefined, serial)}
       >
         {busy ? "Connecting…" : `Connect ${device}`}
       </button>

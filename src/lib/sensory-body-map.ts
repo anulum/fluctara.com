@@ -161,6 +161,26 @@ function sessionMatchesSite(session: BrowserSensorSession, spec: SensorySiteSpec
   );
 }
 
+// A connection can expose several distinct channels or independently sampled presets.
+// Only the latest identified frame can confirm which of these sites received data.
+const FRAME_SCOPED = new Set([
+  "freeeeg32", "freeeeg128", "ironbci_32",
+  "muse_2016", "muse_2016_bled", "enophone",
+  "callibri_emg", "callibri_eeg", "callibri_ecg",
+]);
+
+function observedChannels(site: string, frame: DeviceData): number {
+  const populated = (channels?: number[][] | null) =>
+    channels?.filter((row) => row.some(Number.isFinite)).length ?? 0;
+  switch (site) {
+    case "scalp-eeg": return populated(frame.eeg_channels);
+    case "surface-emg": return populated(frame.emg_channels);
+    case "chest-ecg": return populated(frame.ecg_channels);
+    case "head-motion": return populated(frame.accel_channels) + populated(frame.gyro_channels);
+    default: return 0;
+  }
+}
+
 /**
  * Reconcile static anatomical sensory specifications against live server connections,
  * browser sensor-bus streams, and shared audio playback without ever overstating
@@ -201,10 +221,13 @@ export function deriveSensorySiteStates(
         continue;
       }
       const isSynthetic = conn.device_type.startsWith("synthetic");
-      const channelSuffix =
-        input.deviceData?.device_id === connectionId && input.deviceData.eeg_channels
-          ? `, ${input.deviceData.eeg_channels.length} ch`
-          : "";
+      const frame = input.deviceData?.device_id === connectionId ? input.deviceData : null;
+      const scoped = FRAME_SCOPED.has(conn.device_type);
+      const count = scoped
+        ? frame && observedChannels(spec.id, frame)
+        : frame?.eeg_channels?.length;
+      if (scoped && !count) continue;
+      const channelSuffix = count ? `, ${count} ch` : "";
       activeStreamNotes.push(`${conn.display_name} (${conn.samples_received} frames${channelSuffix})`);
       if (isSynthetic) {
         hasSimulated = true;

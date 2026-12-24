@@ -74,8 +74,8 @@ function makeProjection(
 }
 
 describe("sensory body map data and pure state derivation", () => {
-  it("exposes all 19 anatomical sites, both figure views, and all 5 closed loops", () => {
-    expect(SENSORY_SITE_SPECS).toHaveLength(19);
+  it("exposes all 20 anatomical sites, both figure views, and all 5 closed loops", () => {
+    expect(SENSORY_SITE_SPECS).toHaveLength(20);
     expect(FEEDBACK_LOOP_SPECS).toHaveLength(5);
     expect(ANATOMY_SVG_PATHS.anterior.guides.length).toBeGreaterThan(0);
     expect(ANATOMY_SVG_PATHS.posterior.guides.length).toBeGreaterThan(0);
@@ -283,6 +283,63 @@ describe("sensory body map data and pure state derivation", () => {
     expect(chestEcg.activeStreamNotes).toEqual(["Polar H10 (55 frames)"]);
   });
 
+  it.each(["freeeeg32", "freeeeg128", "ironbci_32"])(
+    "only lights sites with measured rows for %s",
+    (device_type) => {
+      const conn = {
+        device_type, category: "eeg", display_name: device_type, samples_received: 4,
+        last_sample_time: 10, connected_at: 1,
+      };
+      const active = (frame: NonNullable<SensoryBodyMapRuntimeInput["deviceData"]>) =>
+        deriveSensorySiteStates(baseInput({ connections: { usb: conn }, deviceData: frame }))
+          .filter(site => site.liveState === "live").map(site => site.spec.id);
+      const base = { device_id: "usb", timestamp: 10 };
+      expect(active({ ...base, eeg_channels: [[0]] })).toEqual(["scalp-eeg"]);
+      expect(active({ ...base, emg_channels: [[1]], ecg_channels: [[2]] })).toEqual([
+        "chest-ecg", "surface-emg",
+      ]);
+      expect(active({ ...base, emg_channels: [[], [NaN]] })).toEqual([]);
+      expect(active({ ...base, device_id: "other", emg_channels: [[1]] })).toEqual([]);
+    },
+  );
+
+  it.each(["muse_2016", "muse_2016_bled"])(
+    "keeps motion and EEG independent on %s",
+    (device_type) => {
+      const conn = {
+        device_type, category: "eeg", display_name: device_type, samples_received: 18,
+        last_sample_time: 10, connected_at: 1,
+      };
+      const input = baseInput({ connections: { muse: conn } });
+      const base = { device_id: "muse", timestamp: 10 };
+      for (const [channels, expected] of [
+        [{ gyro_channels: [[0]] }, "head-motion"],
+        [{ accel_channels: [[1]] }, "head-motion"],
+        [{ eeg_channels: [[2]] }, "scalp-eeg"],
+      ] satisfies [Partial<NonNullable<SensoryBodyMapRuntimeInput["deviceData"]>>, string][]) {
+        const sites = deriveSensorySiteStates({
+          ...input, deviceData: { ...base, ...channels },
+        });
+        expect(sites.filter(s => s.liveState === "live").map(s => s.spec.id)).toEqual([expected]);
+      }
+    },
+  );
+
+  it("requires EEG samples from the connected Enophone", () => {
+    const headset = {
+      device_type: "enophone", category: "eeg", display_name: "Enophone",
+      samples_received: 18, last_sample_time: 10, connected_at: 1,
+    };
+    const active = (device_id: string, eeg_channels: number[][]) =>
+      deriveSensorySiteStates(baseInput({
+        connections: { headset },
+        deviceData: { device_id, timestamp: 10, eeg_channels, accel_channels: [[1]] },
+      })).filter(site => site.liveState === "live").map(site => site.spec.id);
+    expect(active("headset", [[]])).toEqual([]);
+    expect(active("other", [[1]])).toEqual([]);
+    expect(active("headset", [[1], [2], [3], [4]])).toEqual(["scalp-eeg"]);
+  });
+
   it.each(["brainbit", "brainbit_bled"])("maps %s to scalp EEG only", (device_type) => {
     const sites = deriveSensorySiteStates(baseInput({
       connections: {
@@ -438,8 +495,8 @@ describe("sensory body map data and pure state derivation", () => {
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(48);
-  expect(new Set(associations).size).toBe(41);
+  expect(associations).toHaveLength(65);
+  expect(new Set(associations).size).toBe(50);
   const device = { device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash" };
   const sites = deriveSensorySiteStates(baseInput({
     catalog: [{ ...device, sample_rate: 0, eeg_channels: [] }],

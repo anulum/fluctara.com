@@ -148,7 +148,10 @@ export const ANATOMY_SVG_PATHS: Readonly<Record<BodyView, AnatomySvgPaths>> = {
   },
 };
 
-/** Complete set of 19 anatomical sensory measurement and actuation interfaces. */
+const SHARED_EXG = ["freeeeg32", "freeeeg128", "ironbci_32"] as const;
+const MUSE_2016 = ["muse_2016", "muse_2016_bled"] as const;
+
+/** Complete set of 20 anatomical sensory measurement and actuation interfaces. */
 export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
   {
     id: "scalp-eeg",
@@ -159,9 +162,9 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     views: ["anterior", "posterior"],
     coords: { anterior: { x: 140, y: 34 }, posterior: { x: 140, y: 38 } },
     summary:
-      "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, BrainBit, Neurosity Crown, and LSL streams.",
+      "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, BrainBit, Enophone, Callibri, FreeEEG, IronBCI, Neurosity Crown, and LSL streams.",
     modalities: ["EEG", "Slow-wave phase", "Band power"],
-    catalogueDeviceTypes: ["synthetic_eeg", "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "brainbit", "brainbit_bled", "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
+    catalogueDeviceTypes: ["synthetic_eeg", "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", ...MUSE_2016, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
     connectionDeviceTypes: [
       "synthetic_eeg",
       "openbci_cyton",
@@ -170,7 +173,10 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
       "muse_2",
       "muse_s",
       "brainbit",
-      "brainbit_bled",
+      "brainbit_bled", "enophone",
+      ...MUSE_2016,
+      "callibri_eeg",
+      ...SHARED_EXG,
       "neurosity_crown",
       "lsl_generic",
     ],
@@ -220,8 +226,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 164, y: 58 }, posterior: { x: 164, y: 58 } },
     summary: "Head accelerometer and gyroscope telemetry for posture and movement artefact vetting.",
     modalities: ["IMU", "Motion"],
-    catalogueDeviceTypes: ["muse_2", "muse_s"],
-    connectionDeviceTypes: ["muse_2", "muse_s"],
+    catalogueDeviceTypes: ["muse_2", "muse_s", ...MUSE_2016],
+    connectionDeviceTypes: ["muse_2", "muse_s", ...MUSE_2016],
     browserStreamPrefixes: ["ble.muse"],
     plannedDevices: [],
     audioOutput: false,
@@ -317,8 +323,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 148, y: 164 } },
     summary: "Single-lead chest ECG and beat-to-beat R–R intervals for HRV and 0.1 Hz RSA pacing.",
     modalities: ["ECG", "R–R intervals", "HRV"],
-    catalogueDeviceTypes: ["synthetic_hr", "polar_h10", "movesense_hr2", "movesense_flash", "lief"],
-    connectionDeviceTypes: ["polar_h10", "synthetic_hr"],
+    catalogueDeviceTypes: ["synthetic_hr", "polar_h10", "movesense_hr2", "movesense_flash", "lief", "callibri_ecg", ...SHARED_EXG],
+    connectionDeviceTypes: ["polar_h10", "synthetic_hr", "callibri_ecg", ...SHARED_EXG],
     browserStreamPrefixes: ["ble.polar_pmd", "ble.hr"],
     plannedDevices: [],
     audioOutput: false,
@@ -384,6 +390,22 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     modalities: ["Vibroacoustic haptics", "Multichannel stem"],
     catalogueDeviceTypes: [],
     connectionDeviceTypes: [],
+    browserStreamPrefixes: [],
+    plannedDevices: [],
+    audioOutput: false,
+  },
+  {
+    id: "surface-emg",
+    label: "Surface EMG",
+    regionLabel: "Muscle surface (placement varies)",
+    direction: "measures",
+    unmatchedClaim: "not_integrated",
+    views: ["anterior", "posterior"],
+    coords: { anterior: { x: 206, y: 186 }, posterior: { x: 74, y: 186 } },
+    summary: "The upper arm illustrates one possible recording site. Callibri has an EMG mode. FreeEEG and IronBCI require an EMG row assignment.",
+    modalities: ["Surface EMG"],
+    catalogueDeviceTypes: ["callibri_emg", ...SHARED_EXG],
+    connectionDeviceTypes: ["callibri_emg", ...SHARED_EXG],
     browserStreamPrefixes: [],
     plannedDevices: [],
     audioOutput: false,

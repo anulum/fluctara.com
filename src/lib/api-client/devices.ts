@@ -76,6 +76,14 @@ export interface DeviceData {
    * sample; absent from frames of a device that sends no EEG.
    */
   eeg_channels?: number[][] | null;
+  /** Muscle voltage channels present in this frame. */
+  emg_channels?: number[][];
+  /** ECG voltage channels, separate from derived R–R intervals. */
+  ecg_channels?: number[][];
+  /** Motion channels are independent of the EEG preset. */
+  accel_channels?: number[][];
+  /** Angular velocity channels present in this frame. */
+  gyro_channels?: number[][];
   /** The latest inter-beat (RR) interval in milliseconds, when the frame carries heartbeats. */
   hr_rr_ms?: number | null;
   /** Every inter-beat interval in the frame, in milliseconds, when it carries several. */
