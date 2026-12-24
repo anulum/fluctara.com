@@ -659,6 +659,35 @@ it("centres the volume in a wide scene without narrowing the sensor plane", asyn
   await waitFor(() => expect(body.getBoundingClientRect().width).toBe(960));
 });
 
+it("keeps the far chest behind skin during rotation and after settling", async () => {
+  serveReferenceFiles();
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const ref = await screen.findByLabelText("Reference anatomy");
+  fireEvent.change(ref, { target: { value: "male" } });
+  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  fireEvent.change(screen.getByLabelText("Inspect sensory site"), { target: { value: "chest-ecg" } });
+  click("Turn 180°");
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  scene.scrollIntoView();
+  const status = await screen.findByText(/Selected site behind skin/);
+  const [body, overlay] = scene.querySelectorAll("canvas");
+  const frames: { height: number; covered: boolean }[] = [];
+  const observer = new MutationObserver(() => frames.push({
+    height: body.height,
+    covered: !status.hidden && Boolean(status.textContent?.includes("behind skin")),
+  }));
+  observer.observe(body, { attributes: true, attributeFilter: ["height"] });
+  try {
+    fireEvent.keyDown(overlay, { key: "ArrowRight" });
+    await waitFor(() => expect(frames).toHaveLength(2), { timeout: 5000 });
+    expect(frames[0].height).toBeLessThan(frames[1].height);
+    expect(frames.map(frame => frame.covered)).toEqual([true, true]);
+  } finally {
+    observer.disconnect();
+  }
+}, 30000);
+
 it("frames both hands through rotation on the female and male references", async () => {
   serveReferenceFiles();
   const { container } = render(<SensoryBodyMap {...props} />);
