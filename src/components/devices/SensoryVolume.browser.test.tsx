@@ -64,6 +64,34 @@ it("keeps one GPU context across live updates and disposes it on return to the a
   expect(gl.getParameter(gl.CURRENT_PROGRAM)).toBeNull();
 });
 
+it("uploads the original skin, airway, circulation and neural channels", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  await screen.findByLabelText("Volume layers");
+  const canvas = container.querySelector<HTMLCanvasElement>(".volume-scene canvas")!;
+  const gl = canvas.getContext("webgl2")!;
+  const volume = gl.getParameter(gl.TEXTURE_BINDING_3D);
+  const target = gl.createFramebuffer();
+  const prior = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
+  const slice = 192 * 384 * 4;
+  const pixels = new Uint8Array(slice * 72);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target);
+  try {
+    for (let z = 0; z < 72; z++) {
+      gl.framebufferTextureLayer(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, volume, 0, z);
+      gl.readPixels(0, 0, 192, 384, gl.RGBA, gl.UNSIGNED_BYTE, pixels, z * slice);
+    }
+  } finally {
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prior);
+    gl.deleteFramebuffer(target);
+  }
+  expect(gl.getError()).toBe(gl.NO_ERROR);
+  // Reference texture from the original three full-volume passes, in increasing Z order.
+  const hash = await crypto.subtle.digest("SHA-256", pixels);
+  expect(Array.from(new Uint8Array(hash), v => v.toString(16).padStart(2, "0")).join(""))
+    .toBe("b92db05f656516cd85dbb106ad49f4b7fe96f18db5d5cfb5499a915f228292ee");
+}, 30000);
+
 it("restores the atlas after actual GPU loss and survives a cancelled lazy mount", async () => {
   const { container, unmount } = render(<SensoryBodyMap {...props} />);
   click("3D volume");
