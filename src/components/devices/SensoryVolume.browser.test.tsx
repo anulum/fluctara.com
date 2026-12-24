@@ -632,3 +632,35 @@ it("keeps rotating when a second contact lifts and stops on primary cancellation
   await userEvent.click(overlay);
   await screen.findByText("Yaw 41° · Tilt 0°");
 });
+
+it("stops repainting behind a deep cut and resumes as the lungs emerge", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const layer = await screen.findByLabelText("Volume layers");
+  const cut = screen.getByLabelText("Cut depth from the front");
+  const scene = container.querySelector(".volume-scene")!;
+  scene.scrollIntoView();
+  await screen.findByText(/Illustrative pulse/);
+  const overlay = scene.querySelectorAll("canvas")[1]!;
+  const ctx = overlay.getContext("2d")!;
+  const mark = new ImageData(new Uint8ClampedArray([53, 211, 119, 255]), 1, 1);
+  const pixel = () => ctx.getImageData(0, 0, 1, 1).data;
+  const settle = async () => {
+    // Wait for the section refinement timer and its queued paint.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+  };
+  fireEvent.change(layer, { target: { value: "circulation" } });
+  fireEvent.input(cut, { target: { value: "-2" } });
+  await waitFor(() => expect(screen.queryByText(/Illustrative pulse/)).toBeNull());
+  await settle();
+  // A new overlay frame clears even the empty corner of the canvas.
+  ctx.putImageData(mark, 0, 0);
+  await settle();
+  expect(pixel()).toEqual(mark.data);
+  fireEvent.input(cut, { target: { value: "-1" } });
+  await settle();
+  ctx.putImageData(mark, 0, 0);
+  await waitFor(() => expect(pixel()).not.toEqual(mark.data), { timeout: 5000 });
+});
