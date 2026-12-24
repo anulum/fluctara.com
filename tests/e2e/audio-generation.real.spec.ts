@@ -7,12 +7,13 @@
 // Fluctara — AudioGeneration real reload and idempotent native dispatch tests
 import { createHash } from "node:crypto";
 import { test, expect, openAudioStudio } from "./audio-runtime";
+import { forwardToBackend } from "../forward-to-backend";
 
 test("AudioGeneration reuses native result after response loss and real reload", async ({ page }) => {
   await openAudioStudio(page, "generation");
   const receipts: Array<{ intent: string | undefined; operation: string; hash: string }> = [];
   await page.route("**/api/v1/audio/binaural", async (route) => {
-    const response = await route.fetch({ url: "http://127.0.0.1:8767/api/v1/audio/binaural" });
+    const response = await forwardToBackend(route);
     expect(response.status()).toBe(200);
     receipts.push({ intent: route.request().headers()["idempotency-key"],
       operation: response.headers()["x-fluctara-operation-id"],
@@ -43,7 +44,7 @@ test("AudioGeneration retains the original retry across an actual account switch
   await openAudioStudio(page, "transition-first");
   const receipts: Array<{ intent: string | undefined; owner: string | undefined; operation: string; hash: string }> = [];
   await page.route("**/api/v1/audio/binaural", async route => {
-    const response = await route.fetch({ url: "http://127.0.0.1:8767/api/v1/audio/binaural" });
+    const response = await forwardToBackend(route);
     expect(response.status()).toBe(200);
     receipts.push({ intent: route.request().headers()["idempotency-key"],
       owner: route.request().headers()["x-fluctara-account-id"],

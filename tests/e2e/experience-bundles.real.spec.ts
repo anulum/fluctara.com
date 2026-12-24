@@ -9,14 +9,13 @@ import { constants } from "node:fs";
 import { copyFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { test, expect } from "@playwright/test";
+import { forwardToBackend } from "../forward-to-backend";
 
 test("takes a native saved experience into a separate workspace, then reopens signed out and offline", async ({ page, context }, testInfo) => {
   let offline = false;
   await context.route("**/api/**", async route => {
     if (offline) { await route.abort("internetdisconnected"); return; }
-    const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `http://127.0.0.1:8767${url.pathname}${url.search}` });
-    await route.fulfill({ response });
+    await route.fulfill({ response: await forwardToBackend(route) });
   });
   try {
     const state: { password: string; accounts: Record<string, { email: string }> } = JSON.parse(await readFile(resolve(process.env.FLUCTARA_STUDIO_E2E_STATE ?? "output/experience-bundle-real-state.json"), "utf8"));

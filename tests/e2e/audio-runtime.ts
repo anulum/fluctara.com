@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { test as base, type Page } from "@playwright/test";
+import { forwardToBackend } from "../forward-to-backend";
 
 interface RuntimeState {
   password: string;
@@ -36,7 +37,7 @@ export const test = base.extend({
             ? 8767
             : null;
       if (port === null) { await route.abort(); return; }
-      const response = await route.fetch({ url: `http://127.0.0.1:${port}${url.pathname}${url.search}` });
+      const response = await forwardToBackend(route, `http://127.0.0.1:${port}`);
       if (url.pathname.startsWith("/api/v1/audio/")) requests.push({
         path: url.pathname, status: response.status(), retryAfter: response.headers()["retry-after"],
       });

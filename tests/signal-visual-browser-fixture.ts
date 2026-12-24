@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { resolve } from "node:path";
 import { writeFile } from "node:fs/promises";
 import { test as base, type Page } from "@playwright/test";
+import { forwardToBackend } from "./forward-to-backend";
 
 interface RuntimeState {
   password: string;
@@ -31,9 +32,7 @@ export const test = base.extend({
       failure: request.failure()?.errorText,
     }));
     await page.context().route("**/api/**", async route => {
-      const url = new URL(route.request().url());
-      const response = await route.fetch({ url: `http://127.0.0.1:8767${url.pathname}${url.search}` });
-      await route.fulfill({ response });
+      await route.fulfill({ response: await forwardToBackend(route) });
     });
     try { await providePage(page); }
     finally {

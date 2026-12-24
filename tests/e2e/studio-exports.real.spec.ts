@@ -11,6 +11,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test as base, expect } from "@playwright/test";
+import { forwardToBackend } from "../forward-to-backend";
 
 /** Keep application assets local and forward only API calls to actual owned authentication/DSP. */
 const test = base.extend({
@@ -23,9 +24,7 @@ const test = base.extend({
     // Use the existing real-audio fixture's pacing instead of bypassing that policy.
     await delay(31000);
     await page.context().route("**/api/**", async route => {
-      const url = new URL(route.request().url());
-      const response = await route.fetch({ url: `http://127.0.0.1:8767${url.pathname}${url.search}` });
-      await route.fulfill({ response });
+      await route.fulfill({ response: await forwardToBackend(route) });
     });
     try { await providePage(page); }
     finally { await page.context().unrouteAll({ behavior: "wait" }); }

@@ -7,15 +7,14 @@
 // Fluctara — Production-built Studio timeline and real API acceptance
 import { readFile, writeFile } from "node:fs/promises";
 import { test as base, expect } from "@playwright/test";
+import { forwardToBackend } from "../forward-to-backend";
 import { openAudioStudio } from "./audio-runtime";
 
 /** Keep production assets and worklets on their real origin, forwarding only real API calls. */
 const test = base.extend({
   page: async ({ page }, providePage) => {
     await page.context().route("**/api/**", async route => {
-      const url = new URL(route.request().url());
-      const response = await route.fetch({ url: `http://127.0.0.1:8767${url.pathname}${url.search}` });
-      await route.fulfill({ response });
+      await route.fulfill({ response: await forwardToBackend(route) });
     });
     try { await providePage(page); }
     finally { await page.context().unrouteAll({ behavior: "wait" }); }
@@ -166,14 +165,14 @@ test("real Free admission refuses long timelines, refunds cancelled preparation 
   const cancelPath = "**/api/v1/membership/listening/admissions/*/cancel";
   const cancellationRequests: Array<{ url: string; status: number }> = [];
   await page.route(cancelPath, async route => {
-    const response = await route.fetch({ url: route.request().url().replace(/https?:\/\/[^/]+/, "http://127.0.0.1:8767") });
+    const response = await forwardToBackend(route);
     cancellationRequests.push({ url: route.request().url(), status: response.status() });
     // The real server commits cancellation; only its first browser acknowledgment is lost.
     if (cancellationRequests.length === 1) await route.abort("failed");
     else await route.fulfill({ response });
   });
   await page.route(path, async route => {
-    const response = await route.fetch({ url: "http://127.0.0.1:8767/api/v1/membership/listening/admissions" });
+    const response = await forwardToBackend(route);
     admissions.push({ status: response.status(), ...route.request().postDataJSON() });
     admitted(); await held; await route.fulfill({ response });
   });
