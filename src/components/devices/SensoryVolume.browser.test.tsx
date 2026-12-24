@@ -223,6 +223,40 @@ it("centres a catalogue location once and leaves subsequent camera changes intac
   expect(framing).toHaveValue("full");
 });
 
+it("keeps three mobile route names on the right through a resize", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click(/0.1 Hz RSA/);
+  click("3D volume");
+  await screen.findByLabelText("Cut depth from the front");
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  const canvas = scene.querySelector<HTMLCanvasElement>("canvas[tabindex]")!;
+  scene.style.height = "500px";
+  scene.scrollIntoView();
+  for (const width of [288, 390, 560]) {
+    scene.style.width = width + "px";
+    await waitFor(() => {
+      expect(canvas.width).toBe(Math.round(width * Math.min(devicePixelRatio, 2)));
+      const x = Math.floor(canvas.width * 0.74);
+      const w = canvas.width - x;
+      const pixels = canvas.getContext("2d")!.getImageData(x, 0, w, canvas.height).data;
+      let last = -100;
+      let groups = 0;
+      for (let y = 0; y < canvas.height; y++) {
+        let ink = 0;
+        for (let col = 0; col < w; col++) {
+          const i = 4 * (y * w + col);
+          if (pixels[i] > 215 && pixels[i + 1] > 230 &&
+              pixels[i + 2] > 235 && pixels[i + 3] > 150) ink++;
+        }
+        if (ink < 4) continue;
+        if (y - last > 18 * canvas.width / width) groups++;
+        last = y;
+      }
+      expect(groups).toBe(3);
+    }, { timeout: 5000 });
+  }
+});
+
 it("wraps cut route captions on a narrow canvas and restores one line on resize", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
   click(/0.1 Hz RSA/);
