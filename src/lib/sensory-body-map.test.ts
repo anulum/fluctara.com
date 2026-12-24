@@ -495,8 +495,8 @@ describe("sensory body map data and pure state derivation", () => {
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(65);
-  expect(new Set(associations).size).toBe(50);
+  expect(associations).toHaveLength(68);
+  expect(new Set(associations).size).toBe(53);
   const device = { device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash" };
   const sites = deriveSensorySiteStates(baseInput({
     catalog: [{ ...device, sample_rate: 0, eeg_channels: [] }],
@@ -507,3 +507,38 @@ it("keeps catalogue locations separate from confirmed telemetry channels", () =>
   ])).toEqual([["chest-ecg", "idle"], ["chest-motion", "idle"]]);
   expect(sites.find(site => site.spec.id === "thorax-breath")?.status).toBe("browser_surface_unqualified");
 });
+
+it("lists PiEEG on the scalp without admitting it as a live source", () => {
+  const pieeg = { device_type: "pieeg", category: "eeg", display_name: "PiEEG" };
+  const sites = deriveSensorySiteStates(baseInput({
+    catalogState: "loaded",
+    catalog: [{
+      ...pieeg, sample_rate: 250, eeg_channels: [1, 2, 3, 4, 5, 6, 7, 8],
+      integration: "not_integrated", server_connectable: false,
+    }],
+    connections: { pi: { ...pieeg, samples_received: 2, last_sample_time: 10, connected_at: 1 } },
+    deviceData: { device_id: "pi", timestamp: 10, eeg_channels: [[1]] },
+  }));
+  expect(sites.filter(site => site.matchedCatalogEntries.length).map(site => [
+    site.spec.id, site.status, site.liveState,
+  ])).toEqual([["scalp-eeg", "not_integrated", "idle"]]);
+});
+
+it.each([["gforce_pro", "OYMotion gForcePro"], ["gforce_dual", "OYMotion gForceDual"]])(
+  "keeps %s planned even when a sample has EMG channels",
+  (device_type, display_name) => {
+    const board = { device_type, display_name, category: "biofeedback" };
+    const sites = deriveSensorySiteStates(baseInput({
+      catalogState: "loaded",
+      catalog: [{
+        ...board, sample_rate: 500, eeg_channels: [],
+        integration: "not_integrated", server_connectable: false,
+      }],
+      connections: { arm: { ...board, samples_received: 1, last_sample_time: 10, connected_at: 1 } },
+      deviceData: { device_id: "arm", timestamp: 10, emg_channels: [[1]] },
+    }));
+    expect(sites.filter(site => site.matchedCatalogEntries.length).map(site => [
+      site.spec.id, site.status, site.liveState,
+    ])).toEqual([["surface-emg", "not_integrated", "idle"]]);
+  },
+);
