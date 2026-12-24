@@ -139,13 +139,14 @@ it("distinguishes fresh device cadence from synthetic, invalid and stale frames"
   }
 });
 
-function serveReferenceFiles(only?: string) {
+function serveReferenceFiles(only?: string, onRequest?: () => void) {
   originalFetch = globalThis.fetch;
   const network = originalFetch.bind(globalThis);
   globalThis.fetch = (input, init) => {
     const pack = typeof input === "string"
       ? input.match(/\/catalogue\/anatomy\/(female|male|thorax|head|body)\?/)
       : null;
+    if (pack) onRequest?.();
     return network(pack ? "/tests/fixtures/sensory/" + (only ?? pack[1]) + ".bin" : input, init);
   };
 }
@@ -325,6 +326,45 @@ it("leaves the view alone when the person acts before the structure has loaded",
     history.replaceState(history.state, "", original);
   }
 }, 45000);
+
+it("stays silent about a wrong download that the person's action has made irrelevant", async () => {
+  await caches.delete("fluctara-anatomy-v1");
+  let requests = 0;
+  serveReferenceFiles("male", () => {
+    requests += 1;
+    // The person acts while the download runs.
+    fireEvent.pointerDown(screen.getByRole("group", { name: /Anatomical anterior/ }));
+  });
+  const original = location.href;
+  const address = "#structure/female/uterus";
+  try {
+    history.replaceState(history.state, "", address);
+    render(<SensoryBodyMap {...props} />);
+    await waitFor(() => expect(requests).toBe(1), { timeout: 15000 });
+    // Two more downloads, one after the other, are refused after the one of the page.
+    const { loadStructure } = await import("./sensory-thorax.js");
+    for (let turn = 0; turn < 2; turn++)
+      await expect(loadStructure(address, new AbortController().signal, new Map())).rejects.toThrow();
+    await new Promise(requestAnimationFrame);
+    expect(screen.queryByText(/The view is unchanged/)).toBeNull();
+    expect(screen.queryByLabelText("Reference anatomy")).toBeNull();
+  } finally {
+    history.replaceState(history.state, "", original);
+  }
+}, 45000);
+
+it("leaves focus and position alone when the reader moves on before the volume arrives", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  const start = screen.getByRole("button", { name: "3D volume" });
+  start.focus();
+  fireEvent.click(start);
+  const other = screen.getByRole("button", { name: "posterior" });
+  other.focus();
+  expect(container.querySelector(".volume-scene")).toBeNull();
+  await screen.findByLabelText("Volume layers", {}, { timeout: 15000 });
+  await new Promise(requestAnimationFrame);
+  expect(other).toHaveFocus();
+}, 30000);
 
 it("says that the anatomy is unavailable when the download is not the named body", async () => {
   await caches.delete("fluctara-anatomy-v1");
