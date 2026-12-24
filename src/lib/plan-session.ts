@@ -7,6 +7,7 @@
 // Fluctara — The /plans listening session, which keeps playing while the listener moves between pages
 
 import { useEffect, useSyncExternalStore } from "react";
+import { failureText } from "./failure-text";
 import type { DiscreteMultichannelHost } from "./audio-graph";
 import { claimAudioSession, type AudioSessionClaim } from "./audio-session-bus";
 import type { AmbientPlanConfigV1 } from "./ambient/bed-adapter";
@@ -136,10 +137,6 @@ function set(patch: Partial<PlanSessionState>): void {
   for (const listener of [...listeners]) listener();
 }
 
-function failure(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
-}
-
 function teardown(): void {
   generation += 1;
   starting = false;
@@ -265,7 +262,7 @@ export async function startPlanSession(
     void admitted.started().catch(() => undefined);
   } catch (error) {
     if (started !== generation) return;
-    set({ error: failure(error, "Could not start the session") });
+    set({ error: failureText(error, "Could not start the session") });
     if (lease) stopPlanSession();
     else set({ running: false });
   } finally {
@@ -284,7 +281,7 @@ export async function togglePlanPause(): Promise<void> {
     else await current.pause();
     if (player === current) set({ paused: !resume });
   } catch (error) {
-    set({ error: failure(error, "Could not change playback state") });
+    set({ error: failureText(error, "Could not change playback state") });
   }
 }
 
@@ -296,7 +293,7 @@ export async function seekPlanSession(positionMs: number): Promise<void> {
   try {
     await current.seek(positionMs);
   } catch (error) {
-    set({ error: failure(error, "Could not seek the session") });
+    set({ error: failureText(error, "Could not seek the session") });
   } finally {
     set({ seeking: false });
   }
@@ -315,7 +312,7 @@ export function setPlanBalance(balance: number): void {
     player?.setPan(balance);
     set({ error: null });
   } catch (error) {
-    set({ error: failure(error, "Could not change channel balance") });
+    set({ error: failureText(error, "Could not change channel balance") });
   }
 }
 

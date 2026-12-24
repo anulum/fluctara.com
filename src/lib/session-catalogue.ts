@@ -8,6 +8,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { failureText } from "./failure-text";
 import { onAudioSessionsEnded } from "./audio-session-bus";
 import { api, streamSrc, type Protocol } from "./api";
 import type { Quality } from "./generators";
@@ -271,7 +272,7 @@ export async function loadSessionCatalogueStream(
     set({ src: nextSrc });
   } catch (cause) {
     if (currentRequest === requestId && epoch === catalogueEpoch) {
-      set({ error: cause instanceof Error ? cause.message : "Playback failed" });
+      set({ error: failureText(cause, "Playback failed") });
     }
   } finally {
     if (currentRequest === requestId && epoch === catalogueEpoch) {

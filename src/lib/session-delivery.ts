@@ -8,6 +8,7 @@
 "use client";
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { failureText } from "./failure-text";
 import { onAudioSessionsEnded } from "./audio-session-bus";
 import {
   api,
@@ -499,11 +500,7 @@ export async function compileSessionDelivery(inputs: SessionDeliveryInputs): Pro
     await prepareLocalPlayback(result, candidate, inputs, ownerId, epoch);
   } catch (cause) {
     setForEpoch(epoch, { deliveryStatus: "Compilation unavailable" });
-    emitNoticeForEpoch(
-      epoch,
-      cause instanceof Error ? cause.message : "Compilation failed",
-      onNotice,
-    );
+    emitNoticeForEpoch(epoch, failureText(cause, "Compilation failed"), onNotice);
   } finally {
     setForEpoch(epoch, { compiling: false });
   }

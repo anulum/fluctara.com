@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Local-only vocal toning and Bhramari humming WASM worklet driver
 
+import { failureText } from "@/lib/failure-text";
 import {
   ModuleIntegrityError,
   verifyRuntimeModule,
@@ -343,9 +344,7 @@ export async function startVocalBiofeedbackSession(
     const msg =
       err instanceof ModuleIntegrityError
         ? "Refused unverified vocal biofeedback runtime module."
-        : err instanceof Error
-          ? err.message
-          : "Failed to verify vocal biofeedback WASM module.";
+        : failureText(err, "Failed to verify vocal biofeedback WASM module.");
     return { status: "error", message: msg };
   }
   if (options.signal?.aborted) return { status: "aborted" };
@@ -495,7 +494,7 @@ export async function startVocalBiofeedbackSession(
     if (ctx) await ctx.close().catch(() => {});
     return {
       status: "error",
-      message: err instanceof Error ? err.message : "Could not start local microphone capture.",
+      message: failureText(err, "Could not start local microphone capture."),
     };
   }
 }

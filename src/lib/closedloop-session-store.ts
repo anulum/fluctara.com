@@ -7,6 +7,7 @@
 // Fluctara — Module-owned persistent closed-loop biofeedback store surviving route navigation
 
 import { useSyncExternalStore } from "react";
+import { failureText } from "./failure-text";
 import {
   claimAudioSession,
   onAudioSessionsEnded,
@@ -833,8 +834,7 @@ export async function startClosedLoopSession(): Promise<void> {
         running: false,
         safety: null,
         safetyFirstDecisionMs: null,
-        error:
-          err instanceof Error ? err.message : "Could not start WebAssembly AudioWorklet engine",
+        error: failureText(err, "Could not start WebAssembly AudioWorklet engine"),
       });
     }
     return;
@@ -861,7 +861,7 @@ export async function startClosedLoopSession(): Promise<void> {
       running: false,
       safety: null,
       safetyFirstDecisionMs: null,
-      error: err instanceof Error ? err.message : "Could not start entrainment audio",
+      error: failureText(err, "Could not start entrainment audio"),
     });
     return;
   }
@@ -968,7 +968,7 @@ export async function pairClosedLoopBleSensor(mountToken: number): Promise<void>
       }
       patch({ bleSession: session });
     },
-    (err) => patch({ error: err instanceof Error ? err.message : "Could not connect BLE sensor" }),
+    (err) => patch({ error: failureText(err, "Could not connect BLE sensor") }),
   );
 }
 
@@ -1051,7 +1051,7 @@ export async function pairClosedLoopSerialSensor(mountToken: number): Promise<vo
       }
       patch({ serialSession: session });
     },
-    (err) => patch({ error: err instanceof Error ? err.message : "Could not connect WebSerial sensor" }),
+    (err) => patch({ error: failureText(err, "Could not connect WebSerial sensor") }),
   );
 }
 

@@ -8,6 +8,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { failureText } from "./failure-text";
 import {
   api,
   type CapabilityDescriptor,
@@ -118,7 +119,7 @@ export function useSessionCockpit(
           : (nextCandidates[0]?.candidate_id ?? null);
       });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Preflight is unavailable");
+      setError(failureText(cause, "Preflight is unavailable"));
       setCandidates([]);
       setCapabilities([]);
       setVisualCalibrations([]);
