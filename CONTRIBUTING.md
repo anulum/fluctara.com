@@ -15,7 +15,7 @@ Fluctara — Contributing to the frontend
 Open the repository with **Dev Containers: Reopen in Container** in VS Code,
 or run `devcontainer up --workspace-folder .` with Docker Engine and the
 [Development Containers CLI](https://github.com/devcontainers/cli). It
-installs the locked app dependencies with Node.js 26.15.0 and pnpm 12.29.0,
+installs the locked app dependencies with Node.js 26.15.1 and pnpm 12.29.0,
 and sets up Python 3.14.11 for the repository checks.
 
 To check the environment, run `bash .devcontainer/check-environment.sh` in a container terminal:
