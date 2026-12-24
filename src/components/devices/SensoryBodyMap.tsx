@@ -7,7 +7,7 @@
 // Fluctara — Interactive anatomical sensory body map component for the in-app device manager
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SensoryVolume, useStructureAddress } from "./SensoryVolume";
 import { SensoryPathway, SensoryRelief } from "./SensoryPathway";
 import styles from "./Atlas.module.css";
@@ -214,6 +214,15 @@ export function SensoryBodyMap({
   const [internal, setInternal] = useState(true);
   const [volume, setVolume] = useState<"off" | "on" | "failed">("off");
   const { structure, notice } = useStructureAddress(setVolume);
+  const volumeToggle = useRef<HTMLButtonElement>(null);
+  const restoreVolumeFocus = useRef(false);
+  useLayoutEffect(() => {
+    // Wait for the modal to leave the document before focusing its retry control.
+    if (volume === "failed" && restoreVolumeFocus.current && document.activeElement === document.body) {
+      volumeToggle.current?.focus();
+    }
+    restoreVolumeFocus.current = false;
+  }, [volume]);
   const [zoom, setZoom] = useState(false);
   const routeSites = activeLoop
     ? derivedSites.filter(({ spec }) =>
@@ -464,6 +473,7 @@ export function SensoryBodyMap({
           <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 text-xs text-muted">
             <button
               type="button"
+              ref={volumeToggle}
               aria-pressed={volume === "on"}
               className="rounded-full border border-accent px-3 py-2 text-accent"
               onClick={() => setVolume(volume === "on" ? "off" : "on")}
@@ -555,7 +565,10 @@ export function SensoryBodyMap({
               blocked={gated}
               reduced={reducedMotion}
               onSelect={setSelectedSiteId}
-              onUnavailable={() => setVolume("failed")}
+              onUnavailable={(hadFocus) => {
+                restoreVolumeFocus.current = hadFocus;
+                setVolume("failed");
+              }}
             />
           ) : (
             <>

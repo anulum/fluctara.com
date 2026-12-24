@@ -82,7 +82,7 @@ interface VolumeProps {
   playing: boolean;
   reduced: boolean;
   onSelect: (id: string) => void;
-  onUnavailable: () => void;
+  onUnavailable: (hadFocus: boolean) => void;
 }
 
 // Only a connected heart-rate source may pace the illustration. The renderer
@@ -152,7 +152,7 @@ export function SensoryVolume(props: VolumeProps) {
     const keyboard = trigger?.matches("button:focus-visible");
     const start = host.current?.getBoundingClientRect().top;
     const fail = () => {
-      if (!cancelled) latest.current.onUnavailable();
+      if (!cancelled) latest.current.onUnavailable(host.current?.contains(document.activeElement) ?? false);
     };
     void import("./sensory-volume.js")
       .then(({ mountVolume }) => {
