@@ -117,7 +117,7 @@ test("the unpatched advisory exceptions are specific, dated and removed when wit
   assert.match(source, /typedoc 0\.28\.20 never calls minimatch\.escape\(\)/);
   assert.equal(source.match(/Review by 2026-12-31; remove immediately when a typedoc release accepts minimatch 11/g)?.length, 1);
   assert.match(source, /review by 2026-12-31; remove\n\s*# immediately when a typedoc release accepts minimatch 11/);
-  assert.equal(policy.overrides["@typescript-eslint/typescript-estree>minimatch"], "11.0.10");
+  assert.equal(policy.overrides["@typescript-eslint/typescript-estree>minimatch"], "11.0.22");
   assert.equal(Object.hasOwn(policy.overrides, "typedoc>minimatch"), false, "typedoc fails with minimatch 11");
 });
 
