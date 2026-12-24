@@ -708,15 +708,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40next/env@16.5.1",
+      "bom-ref": "pkg:npm/%40next/env@16.5.3",
       "name": "@next/env",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "required",
-      "purl": "pkg:npm/%40next/env@16.5.1",
+      "purl": "pkg:npm/%40next/env@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "0f59b77b2be710acfb8b61ed62b720869ac4bd1e5618b23501f55a591989cdd5b2da096a89ba7daf4dd41a176ac91e5754a98b56f9fb780048bc30deeb6d8280"
+          "content": "9db1ba2d6507ce668e99c9517473160e54945ea9c27181a59c38d25825ade587ae28db1179cdc641a06e1ba99d2b594360f9c64e6e9ebab97ba9b238af069dc0"
         }
       ]
     },
@@ -890,113 +890,113 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40next/swc-darwin-arm64@16.5.1",
+      "bom-ref": "pkg:npm/%40next/swc-darwin-arm64@16.5.3",
       "name": "@next/swc-darwin-arm64",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "optional",
-      "purl": "pkg:npm/%40next/swc-darwin-arm64@16.5.1",
+      "purl": "pkg:npm/%40next/swc-darwin-arm64@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "e85a9b6ac4f6fdedaca4d2ffe1a05ef4e91e293af2e8232a1d0e8816938b34fead642c58a29a40210a5768a6f6cf7e6da3e268b57877d76386e911ada742965f"
+          "content": "c68e77f9f5469e72ff8de15e2e3d14bd3f5bd4357b83b30ca24e69aedc9ec9f653213457c042424d96c3d62d46301fe2987ae181d447a0fca8edf64ac6621be3"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40next/swc-darwin-x64@16.5.1",
+      "bom-ref": "pkg:npm/%40next/swc-darwin-x64@16.5.3",
       "name": "@next/swc-darwin-x64",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "optional",
-      "purl": "pkg:npm/%40next/swc-darwin-x64@16.5.1",
+      "purl": "pkg:npm/%40next/swc-darwin-x64@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "3a8e0ea6fcfebd5644b486bc68c77c567810b30b82bfef53fdeaf0916424e74dea4d3bfec747bb5fe24e17bfc979044b88333c5bf3255a52a4af405cb0df58d5"
+          "content": "52fbc5db0cb5a49ff059f9553792727c6bf62d98c98acf4392e6cf037b04b44b3a550ea2618c9c982a3813dd0196e3d8d7c4159ba7018114a1ae93002a9cf390"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40next/swc-linux-arm64-gnu@16.5.1",
+      "bom-ref": "pkg:npm/%40next/swc-linux-arm64-gnu@16.5.3",
       "name": "@next/swc-linux-arm64-gnu",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "optional",
-      "purl": "pkg:npm/%40next/swc-linux-arm64-gnu@16.5.1",
+      "purl": "pkg:npm/%40next/swc-linux-arm64-gnu@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "1f03d2fb3f86d611ed99ee9d66815119173a7ed616294134bd350ac3850e001dde67043bc431b4ee7aa97bdafbec20b7542084e38fc3eb3293f84512e7f33d54"
+          "content": "5a44f65ae5a116d4ecb57631ce0fafded1e465bffef63bb8fb29a79147dc546105abbfe03051d3920cad2de8ab4fc1fd177b073efaee0aa22fae37c3a0adb34e"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40next/swc-linux-arm64-musl@16.5.1",
+      "bom-ref": "pkg:npm/%40next/swc-linux-arm64-musl@16.5.3",
       "name": "@next/swc-linux-arm64-musl",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "optional",
-      "purl": "pkg:npm/%40next/swc-linux-arm64-musl@16.5.1",
+      "purl": "pkg:npm/%40next/swc-linux-arm64-musl@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "1140e2d24074be2915ce0eeef69b589e170d227e64dc4926b00af5541e534cba173682ae9333c2945429668fa5eac4948f53d85056deabdf26722e3a2c2f78b5"
+          "content": "484e8dd55f95369cae6c8e40d2e6c1b05b3628bab252818b59d47bf566e6e4ad71cb338eff7ecb6d8444c90fbc0d9b6465a8d3a83774b6b8fff56315ecd35bee"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40next/swc-linux-x64-gnu@16.5.1",
+      "bom-ref": "pkg:npm/%40next/swc-linux-x64-gnu@16.5.3",
       "name": "@next/swc-linux-x64-gnu",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "optional",
-      "purl": "pkg:npm/%40next/swc-linux-x64-gnu@16.5.1",
+      "purl": "pkg:npm/%40next/swc-linux-x64-gnu@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "626c5d5ddb2a3a11bbf246a85385d68b99c8babb7740c12be16d652bf7b73529c35647cdf15ec765ece4eb5a265ed0750f89f1adf56ff65dfd65dd8bfa49335d"
+          "content": "6b835a679edda64349766f3697eb731e1b792f33ee339ce51d0d5d41f0403f658c35244425cf43188df8407087b8a6fa8b90abaefb46d27c9a7934dd66830b30"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40next/swc-linux-x64-musl@16.5.1",
+      "bom-ref": "pkg:npm/%40next/swc-linux-x64-musl@16.5.3",
       "name": "@next/swc-linux-x64-musl",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "optional",
-      "purl": "pkg:npm/%40next/swc-linux-x64-musl@16.5.1",
+      "purl": "pkg:npm/%40next/swc-linux-x64-musl@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "d9df126b9b190ce06db0f159b383e89f3154e8e779b952d6a1f6daed96d455520193a9839e2980b7262853c44af497e05096289414495916802fb96601387cc4"
+          "content": "7d3469df29696137e580f4b498ae49234cd0569bb1db03bca6572e5c0fcd51bd50b2f7c67a31b8b904445ad8862f061e3d0cb5d942ff41bb541145cf11b082d5"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40next/swc-win32-arm64-msvc@16.5.1",
+      "bom-ref": "pkg:npm/%40next/swc-win32-arm64-msvc@16.5.3",
       "name": "@next/swc-win32-arm64-msvc",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "optional",
-      "purl": "pkg:npm/%40next/swc-win32-arm64-msvc@16.5.1",
+      "purl": "pkg:npm/%40next/swc-win32-arm64-msvc@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "7b55aa6636b541c8457f8536e65b40f20496ce191ded35511df7772b840c4e8f62386d3358a2393f3ff6769f8435a6e1e49b44faebfb5d035f5aef407a70d74f"
+          "content": "cdcc8229b1dde4808b598552c5995b7b19a432c9cc934a7ed67eff654d98895390d40fe1601bb1709271341cdbf83c939f4f61c52a4588eee9b206c14f477136"
         }
       ]
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/%40next/swc-win32-x64-msvc@16.5.1",
+      "bom-ref": "pkg:npm/%40next/swc-win32-x64-msvc@16.5.3",
       "name": "@next/swc-win32-x64-msvc",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "optional",
-      "purl": "pkg:npm/%40next/swc-win32-x64-msvc@16.5.1",
+      "purl": "pkg:npm/%40next/swc-win32-x64-msvc@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "c56caa903b52db57773f229d4121dbe84a8b01e09e3d64800ee9b7adb904b98b18fd962826d4b4749faa2ee9b867c08032b19152f0caaeefbffb92ce1fc042f8"
+          "content": "4f09e931353c8cb74dfdb3c242909e6d557ff29887a55b69f216ca5a8a303163499dc9458160203bd91f76a8854deb3c13b0a87cd65280e2faae01e1f0da1d50"
         }
       ]
     },
@@ -1296,15 +1296,15 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/next@16.5.1",
+      "bom-ref": "pkg:npm/next@16.5.3",
       "name": "next",
-      "version": "16.5.1",
+      "version": "16.5.3",
       "scope": "required",
-      "purl": "pkg:npm/next@16.5.1",
+      "purl": "pkg:npm/next@16.5.3",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "c46c5f3f3f7e6040a9fc273d6b229a218bc027d42fb0721c237108d9d7df5f47f85d137a2494ce1aecacef3655bd03df6020b9b6eadac30f6a7e9523ae11821f"
+          "content": "07bd1c46725c53a6d8b5334ea77740da4432a5343584bbea52f2aa2bf9ecb910d73a3e9d329b02dca2e4d80142137640336dbff594516e73a4ba89d0378935b4"
         }
       ]
     },
@@ -1566,7 +1566,7 @@
       "ref": "pkg:npm/fluctara-app@0.4.1",
       "dependsOn": [
         "pkg:npm/geist@1.10.0",
-        "pkg:npm/next@16.5.1",
+        "pkg:npm/next@16.5.3",
         "pkg:npm/react-dom@19.3.1",
         "pkg:npm/react@19.3.1"
       ]
@@ -1865,7 +1865,7 @@
       ]
     },
     {
-      "ref": "pkg:npm/%40next/env@16.5.1",
+      "ref": "pkg:npm/%40next/env@16.5.3",
       "dependsOn": []
     },
     {
@@ -1929,35 +1929,35 @@
       ]
     },
     {
-      "ref": "pkg:npm/%40next/swc-darwin-arm64@16.5.1",
+      "ref": "pkg:npm/%40next/swc-darwin-arm64@16.5.3",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40next/swc-darwin-x64@16.5.1",
+      "ref": "pkg:npm/%40next/swc-darwin-x64@16.5.3",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40next/swc-linux-arm64-gnu@16.5.1",
+      "ref": "pkg:npm/%40next/swc-linux-arm64-gnu@16.5.3",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40next/swc-linux-arm64-musl@16.5.1",
+      "ref": "pkg:npm/%40next/swc-linux-arm64-musl@16.5.3",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40next/swc-linux-x64-gnu@16.5.1",
+      "ref": "pkg:npm/%40next/swc-linux-x64-gnu@16.5.3",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40next/swc-linux-x64-musl@16.5.1",
+      "ref": "pkg:npm/%40next/swc-linux-x64-musl@16.5.3",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40next/swc-win32-arm64-msvc@16.5.1",
+      "ref": "pkg:npm/%40next/swc-win32-arm64-msvc@16.5.3",
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/%40next/swc-win32-x64-msvc@16.5.1",
+      "ref": "pkg:npm/%40next/swc-win32-x64-msvc@16.5.3",
       "dependsOn": []
     },
     {
@@ -2024,7 +2024,7 @@
     {
       "ref": "pkg:npm/geist@1.10.0",
       "dependsOn": [
-        "pkg:npm/next@16.5.1"
+        "pkg:npm/next@16.5.3"
       ]
     },
     {
@@ -2062,18 +2062,18 @@
       "dependsOn": []
     },
     {
-      "ref": "pkg:npm/next@16.5.1",
+      "ref": "pkg:npm/next@16.5.3",
       "dependsOn": [
-        "pkg:npm/%40next/env@16.5.1",
+        "pkg:npm/%40next/env@16.5.3",
         "pkg:npm/%40next/safe-image-optimization@0.0.5",
-        "pkg:npm/%40next/swc-darwin-arm64@16.5.1",
-        "pkg:npm/%40next/swc-darwin-x64@16.5.1",
-        "pkg:npm/%40next/swc-linux-arm64-gnu@16.5.1",
-        "pkg:npm/%40next/swc-linux-arm64-musl@16.5.1",
-        "pkg:npm/%40next/swc-linux-x64-gnu@16.5.1",
-        "pkg:npm/%40next/swc-linux-x64-musl@16.5.1",
-        "pkg:npm/%40next/swc-win32-arm64-msvc@16.5.1",
-        "pkg:npm/%40next/swc-win32-x64-msvc@16.5.1",
+        "pkg:npm/%40next/swc-darwin-arm64@16.5.3",
+        "pkg:npm/%40next/swc-darwin-x64@16.5.3",
+        "pkg:npm/%40next/swc-linux-arm64-gnu@16.5.3",
+        "pkg:npm/%40next/swc-linux-arm64-musl@16.5.3",
+        "pkg:npm/%40next/swc-linux-x64-gnu@16.5.3",
+        "pkg:npm/%40next/swc-linux-x64-musl@16.5.3",
+        "pkg:npm/%40next/swc-win32-arm64-msvc@16.5.3",
+        "pkg:npm/%40next/swc-win32-x64-msvc@16.5.3",
         "pkg:npm/%40playwright/test@1.65.2",
         "pkg:npm/%40swc/helpers@0.5.24",
         "pkg:npm/baseline-browser-mapping@2.11.44",
