@@ -54,6 +54,16 @@ function isFitbitImport(entry: DeviceCatalogEntry): boolean {
     ) === true;
 }
 
+function unavailableConnectionMessage(entry: DeviceCatalogEntry): string {
+  if (isFitbitImport(entry)) {
+    return "Fitbit sync imports saved readings only. Live connections and feedback loops are unavailable.";
+  }
+  if (entry.device_type === "emotibit" && entry.integration === "not_integrated") {
+    return "Live EmotiBit connections are disabled. The backend can replay audited channels from existing files after a version check.";
+  }
+  return `${entry.display_name} cannot be connected from this app yet.`;
+}
+
 const STATUS_LABEL: Record<DevicePathEntry["status"], string> = {
   simulated_unqualified: "Simulated",
   adapter_implemented_unqualified: honestStatusLabel("adapter_implemented_unqualified"),
@@ -470,9 +480,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
 
           {selectedEntry && !isSynthetic(selectedEntry.device_type) && !selectedEntry.server_connectable && (
             <p className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
-              {isFitbitImport(selectedEntry)
-                ? "Fitbit sync imports saved readings only. Live connections and feedback loops are unavailable."
-                : `${selectedEntry.display_name} cannot be connected from this app yet.`}
+              {unavailableConnectionMessage(selectedEntry)}
             </p>
           )}
 

@@ -200,6 +200,50 @@ describe("sensory body map data and pure state derivation", () => {
     })).not.toContain(wrist);
   });
 
+  it("keeps EmotiBit replay idle while allowing independent wrist PPG", () => {
+    const device = { device_type: "emotibit", category: "biofeedback", display_name: "EmotiBit" };
+    const emotibit: DeviceCatalogEntry = {
+      ...device, sample_rate: 25, eeg_channels: [],
+      integration: "not_integrated", server_connectable: false,
+    };
+    const input = baseInput({
+      catalog: [emotibit],
+      connections: {
+        replay: { ...device, samples_received: 50, last_sample_time: 2, connected_at: 0 },
+      },
+      deviceData: { device_id: "replay", timestamp: 2, accel_channels: [[1]] },
+    });
+    const sites = deriveSensorySiteStates(input);
+    const wrist = sites.find(site => site.spec.id === "wrist-autonomic")!;
+    expect(wrist.matchedCatalogEntries).toEqual([emotibit]);
+    expect(wrist.status).toBe("not_integrated");
+    expect(wrist.liveState).toBe("idle");
+    expect(wrist.activeStreamNotes).toEqual([]);
+    expect(wrist.spec.summary).toContain("Live EmotiBit connections are disabled");
+    expect(sites.some(site => site.spec.connectionDeviceTypes.includes("emotibit"))).toBe(false);
+
+    const thermometer: DeviceCatalogEntry = {
+      device_type: "generic_ble_thermometer", category: "biofeedback", display_name: "BLE thermometer",
+      sample_rate: 1, eeg_channels: [], server_connectable: false,
+      integration: "adapter_implemented_unqualified",
+    };
+    const mixed = { ...input, catalog: [thermometer, emotibit] };
+    const idle = deriveSensorySiteStates(mixed).find(site => site.spec.id === "wrist-autonomic")!;
+    expect(idle.status).toBe("adapter_implemented_unqualified");
+    expect(idle.liveState).toBe("idle");
+    expect(idle.activeStreamNotes).toEqual([]);
+    const active = deriveSensorySiteStates({
+      ...mixed,
+      busSnapshot: {
+        sessions: [makeSession("ble.polar_verity", "Polar Verity Sense", ["ble.polar_verity.ppg"])],
+        projections: { "ble.polar_verity.ppg": [makeProjection("tier2_macro_control")] },
+        busError: null,
+      },
+    }).find(site => site.spec.id === "wrist-autonomic")!;
+    expect(active.liveState).toBe("live");
+    expect(active.activeStreamNotes).toEqual(["Polar Verity Sense (ble.polar_verity)"]);
+  });
+
   it("reconciles catalogue statuses honestly including operator_access_required and missing integration", () => {
     const catalog: DeviceCatalogEntry[] = [
       {

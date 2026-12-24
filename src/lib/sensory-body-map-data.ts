@@ -447,18 +447,21 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
   {
     id: "wrist-autonomic",
     label: "Skin Temp, EDA & Wrist PPG",
-    regionLabel: "Forearm / wrist (EmotiBit & Polar Verity Sense)",
+    regionLabel: "Forearm / wrist",
     direction: "measures",
     unmatchedClaim: "not_integrated",
     views: ["anterior"],
     coords: { anterior: { x: 60, y: 248 } },
     summary:
-      "Electrodermal activity, skin temperature, and optical PPG via EmotiBit or Polar Verity Sense PMD.",
+      "The original Shimmer3 GSR+ provides finger EDA and Bluetooth thermometers report temperature. " +
+      "Polar Verity Sense PMD provides optical PPG. Live EmotiBit connections are disabled. " +
+      "The backend can replay audited channels from existing files after a version check.",
     modalities: ["EDA", "Skin temperature", "PPG"],
     catalogueDeviceTypes: ["generic_ble_plx", "generic_ble_thermometer", "emotibit", "shimmer3_gsr_plus"],
-    connectionDeviceTypes: ["emotibit"],
+    // EmotiBit file playback is independent of live telemetry.
+    connectionDeviceTypes: [],
     browserStreamPrefixes: ["ble.polar_verity"],
-    plannedDevices: ["Shimmer3 GSR+"],
+    plannedDevices: [],
     audioOutput: false,
   },
   {

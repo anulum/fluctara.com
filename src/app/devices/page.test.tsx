@@ -235,6 +235,34 @@ describe("DevicesPage", () => {
     expect(apiMock.capabilities).not.toHaveBeenCalled();
   });
 
+  it("shows the EmotiBit driver hold without offering discovery, montage or live connection", async () => {
+    const requirement = "Connections are disabled until a fixed release is available and pinned.";
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [{
+      device_type: "emotibit", category: "biofeedback", display_name: "EmotiBit",
+      sample_rate: 25, eeg_channels: [], server_connectable: false,
+      integration: "not_integrated",
+      paths: [{ transport: "brainflow_local", status: "not_integrated", requirement }],
+    }] });
+    apiMock.capabilities.mockResolvedValue([descriptor("emotibit", "present", "old", null, true)]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    const card = await screen.findByRole("button", { name: /^EmotiBit/ });
+    expect(card).toHaveTextContent("Not integrated");
+    expect(card).not.toHaveTextContent("Adapter ready");
+    await user.click(card);
+    const paths = screen.getByRole("list", { name: "EmotiBit connection paths" });
+    expect(paths).toHaveTextContent("Local installation (BrainFlow) · Not integrated");
+    expect(paths).toHaveTextContent(requirement);
+    expect(screen.getByText(/^Live EmotiBit connections are disabled/)).toHaveTextContent(
+      "replay audited channels from existing files after a version check",
+    );
+    expect(screen.queryByRole("button", { name: /Connect EmotiBit/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Discovered device")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "ExG montage" })).not.toBeInTheDocument();
+    expect(apiMock.capabilities).not.toHaveBeenCalled();
+    expect(apiMock.connectDevice).not.toHaveBeenCalled();
+  });
+
   it("requires a discovered device before a physical connection is offered", async () => {
     apiMock.capabilities.mockResolvedValue([descriptor("muse_s", "present", "device_other")]);
     const user = userEvent.setup();
