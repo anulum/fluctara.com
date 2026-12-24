@@ -266,6 +266,11 @@ function depthLayers(geometry, toggles, camera, bounds, cut, point) {
 	return hits.sort((a, b) => b.nearest - a.nearest).map((hit) => hit.title);
 }
 
+// Reject degenerate triangles and rays outside the projected face.
+function missesFace(sum, wa, wb, wd) {
+	return !sum || wa * sum < 0 || wb * sum < 0 || wd * sum < 0;
+}
+
 // Probe rays need the closest intersection. A marker only needs the first
 // obstruction in front of its own surface, independent of zoom and framing.
 function rayDepth(mesh, camera, origin, cut, x, y, threshold = Infinity) {
@@ -326,7 +331,7 @@ function rayDepth(mesh, camera, origin, cut, x, y, threshold = Infinity) {
 				wb = dx * ay - ax * dy,
 				wd = ax * by - bx * ay;
 			const sum = wa + wb + wd;
-			if (!sum || wa * sum < 0 || wb * sum < 0 || wd * sum < 0) continue;
+			if (missesFace(sum, wa, wb, wd)) continue;
 			if (
 				(wa * v[3 * faces[k] + 2] + wb * v[3 * faces[k + 1] + 2] + wd * v[3 * faces[k + 2] + 2]) /
 					sum >

@@ -751,6 +751,32 @@ it("lights the wrist contour at the original translucent skin opacity", async ()
   expect(edges).toBeGreaterThan(30);
 }, 30000);
 
+it("drags the depth crosshair without rotating the anatomy", async () => {
+  serveReferenceFiles();
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const ref = await screen.findByLabelText("Reference anatomy");
+  fireEvent.change(ref, { target: { value: "male" } });
+  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  click("Inspect depth");
+  const overlay = container.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]")!;
+  overlay.scrollIntoView();
+  await screen.findByText(/Near to far/, {}, { timeout: 5000 });
+  const { width, height } = overlay.getBoundingClientRect();
+  overlay.addEventListener("pointerdown", ({ pointerId, clientX, clientY }) => {
+    fireEvent.pointerUp(overlay, { pointerId, clientX: clientX + width / 4, clientY: clientY + height / 4 });
+  }, { once: true });
+  await userEvent.click(overlay);
+  await waitFor(() => {
+    const x = Math.round(overlay.width * 0.75);
+    const y = Math.round(overlay.height * 0.75);
+    const pixels = overlay.getContext("2d")!.getImageData(x - 2, y - 2, 5, 5).data;
+    expect(pixels.some((r, i) => i % 4 === 0 && r > 220 && pixels[i + 1] > 220 &&
+      pixels[i + 2] < 200 && pixels[i + 3] > 200)).toBe(true);
+  }, { timeout: 5000 });
+  expect(screen.getByText("Yaw 0° · Tilt 0°")).toBeVisible();
+}, 30000);
+
 it("rotates through the release coordinates with or without an intermediate move", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
   click("3D volume");

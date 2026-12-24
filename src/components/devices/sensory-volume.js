@@ -101,6 +101,23 @@ function meshTarget(gl) {
 		gl.deleteRenderbuffer(target.depth);
 		target = null;
 	}
+	// Attach both multisample buffers and check the completed framebuffer.
+	function attachBuffers(w, h) {
+		if (!target.frame || !target.colour || !target.depth) return false;
+		gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
+		for (const [buffer, format, attachment] of [
+			[target.colour, gl.RGBA8, gl.COLOR_ATTACHMENT0],
+			[target.depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
+		]) {
+			gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+			gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
+			gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer);
+		}
+		gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+		const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+		gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+		return status === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR;
+	}
 	function prepare(w, h) {
 		if (target && target.w === w && target.h === h) return true;
 		release();
@@ -117,21 +134,7 @@ function meshTarget(gl) {
 			colour: gl.createRenderbuffer(),
 			depth: gl.createRenderbuffer(),
 		};
-		if (target.frame && target.colour && target.depth) {
-			gl.bindFramebuffer(gl.FRAMEBUFFER, target.frame);
-			for (const [buffer, format, attachment] of [
-				[target.colour, gl.RGBA8, gl.COLOR_ATTACHMENT0],
-				[target.depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT],
-			]) {
-				gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
-				gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
-				gl.framebufferRenderbuffer(gl.FRAMEBUFFER, attachment, gl.RENDERBUFFER, buffer);
-			}
-			gl.bindRenderbuffer(gl.RENDERBUFFER, null);
-			const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-			gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-			if (status === gl.FRAMEBUFFER_COMPLETE && gl.getError() === gl.NO_ERROR) return true;
-		}
+		if (attachBuffers(w, h)) return true;
 		// Allocation is optional. Do not retry on every frame under memory pressure.
 		gl.getError();
 		release();
@@ -441,6 +444,39 @@ function selectedLabel(ctx, points, id, width, height) {
 	ctx.restore();
 }
 
+// Move a caption below every marker that overlaps its text column.
+function clearMarkerRow(ordered, left, row, size) {
+	for (const p of ordered) {
+		if (p.x < left - 16 || p.y < row - 12) continue;
+		if (p.y > row + size + 12) break;
+		row = p.y + 13;
+	}
+	return row;
+}
+
+// Paint the connector first so it cannot obscure the caption.
+function paintCompactRoute(ctx, { site, x, y }, blocked, left, row, size, span, headings, lines) {
+	const colour = blocked || site.refused ? '#ff929d' : site.output ? '#ffbd74' : '#79e9ff';
+	ctx.strokeStyle = colour;
+	ctx.globalAlpha = 0.7;
+	ctx.lineWidth = 1;
+	ctx.beginPath();
+	ctx.moveTo(x + 10, y);
+	ctx.lineTo(left - 6, row + size / 2);
+	ctx.stroke();
+	ctx.globalAlpha = 1;
+	ctx.strokeStyle = '#05121eee';
+	ctx.lineWidth = 3;
+	for (const [i, text] of [...headings, ...lines].entries()) {
+		const heading = i < headings.length;
+		ctx.font = heading ? 'bold 11px monospace' : '600 12px system-ui';
+		ctx.fillStyle = heading ? colour : '#e4f3fa';
+		const baseline = row + 7 + i * 14;
+		ctx.strokeText(text, left, baseline, span);
+		ctx.fillText(text, left, baseline, span);
+	}
+}
+
 // Keep names clear of sensor hit targets and of the depth-cut strip.
 // Moving a row below a nearby marker keeps a stationary caption legible.
 function compactRoutes(ctx, visible, points, width, height, top, blocked) {
@@ -460,33 +496,11 @@ function compactRoutes(ctx, visible, points, width, height, top, blocked) {
 		if (left - x < 18) continue;
 		const size = (headings.length + lines.length) * 14;
 		const limit = bottom - size - (visible.length - index - 1) * 54;
-		let row = Math.min(limit, Math.max(next, y - size / 2));
-		for (const p of ordered) {
-			if (p.x < left - 16 || p.y < row - 12) continue;
-			if (p.y > row + size + 12) break;
-			row = p.y + 13;
-		}
+		const start = Math.min(limit, Math.max(next, y - size / 2));
+		const row = clearMarkerRow(ordered, left, start, size);
 		if (row < next || row > limit) continue;
 		next = row + size + 12;
-		const colour = blocked || site.refused ? '#ff929d' : site.output ? '#ffbd74' : '#79e9ff';
-		ctx.strokeStyle = colour;
-		ctx.globalAlpha = 0.7;
-		ctx.lineWidth = 1;
-		ctx.beginPath();
-		ctx.moveTo(x + 10, y);
-		ctx.lineTo(left - 6, row + size / 2);
-		ctx.stroke();
-		ctx.globalAlpha = 1;
-		ctx.strokeStyle = '#05121eee';
-		ctx.lineWidth = 3;
-		for (const [i, text] of [...headings, ...lines].entries()) {
-			const heading = i < headings.length;
-			ctx.font = heading ? 'bold 11px monospace' : '600 12px system-ui';
-			ctx.fillStyle = heading ? colour : '#e4f3fa';
-			const baseline = row + 7 + i * 14;
-			ctx.strokeText(text, left, baseline, span);
-			ctx.fillText(text, left, baseline, span);
-		}
+		paintCompactRoute(ctx, visible[index], blocked, left, row, size, span, headings, lines);
 	}
 	ctx.restore();
 }
@@ -622,6 +636,12 @@ function laneTravel() {
 	};
 }
 
+// Choose the controller dimensions used by both routing and painting.
+function controllerSize(width) {
+	const wide = width >= 560;
+	return { wide, half: wide ? 66 : 46, box: wide ? 30 : 19 };
+}
+
 function drawPaths(ctx, points, state, seconds, width, height, probing, lanes) {
 	const gate = state.blocked;
 	const input = '#63ebff',
@@ -634,9 +654,7 @@ function drawPaths(ctx, points, state, seconds, width, height, probing, lanes) {
 	ctx.textBaseline = 'middle';
 	if (state.controller) {
 		const route = points.filter(p => p.site.route).sort(routeOrder);
-		const wide = width >= 560;
-		const half = wide ? 66 : 46;
-		const box = wide ? 30 : 19;
+		const { wide, half, box } = controllerSize(width);
 		const cx = Math.max(half + 10, width / 2 - Math.max(220, height * 0.49));
 		const cy = controllerRow(points, height, wide, cx, half, box);
 		if (!probing) routeLabels(ctx, route, points, width, height, gate);
@@ -1528,6 +1546,13 @@ export function mountVolume(root, select, fallback) {
 			: null;
 		drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, probe };
 	};
+	// Keep a probe drag bound to the atlas that captured it.
+	function applyDrag(dx, dy) {
+		if (drag.probe) {
+			if (drag.probe === atlas && atlas.probing() && width && height)
+				atlas.step(dx / width, dy / height);
+		} else rotate(dx * 0.012, dy * 0.009);
+	}
 	function advanceDrag(e) {
 		if (!drag || drag.id !== e.pointerId) return;
 		const dx = e.clientX - drag.x,
@@ -1535,10 +1560,7 @@ export function mountVolume(root, select, fallback) {
 		if (dx === 0 && dy === 0) return;
 		if (!drag.moved && Math.hypot(dx, dy) < 4) return;
 		drag.moved = true;
-		if (drag.probe) {
-			if (drag.probe === atlas && atlas.probing() && width && height)
-				atlas.step(dx / width, dy / height);
-		} else rotate(dx * 0.012, dy * 0.009);
+		applyDrag(dx, dy);
 		drag.x = e.clientX;
 		drag.y = e.clientY;
 	}
