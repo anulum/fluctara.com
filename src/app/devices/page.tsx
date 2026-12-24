@@ -45,6 +45,15 @@ function isSynthetic(deviceType: string): boolean {
   return deviceType.startsWith("synthetic");
 }
 
+function isFitbitImport(entry: DeviceCatalogEntry): boolean {
+  return entry.device_type === "fitbit" &&
+    entry.server_connectable === false &&
+    entry.integration === "adapter_implemented_unqualified" &&
+    entry.paths?.some(path =>
+      path.transport === "cloud_oauth" && path.status === "adapter_implemented_unqualified"
+    ) === true;
+}
+
 const STATUS_LABEL: Record<DevicePathEntry["status"], string> = {
   simulated_unqualified: "Simulated",
   adapter_implemented_unqualified: honestStatusLabel("adapter_implemented_unqualified"),
@@ -409,7 +418,8 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
                   >
                     <p className="font-medium">{d.display_name}</p>
                     <p className="mt-1 text-xs text-muted">
-                      {d.category} · {d.sample_rate} Hz
+                      {d.category}
+                      {isFitbitImport(d) ? " · Google Health sync only" : d.sample_rate > 0 ? ` · ${d.sample_rate} Hz` : ""}
                       {mode ? ` · 1 ${mode} channel` : d.eeg_channels.length > 0 ? ` · ${d.eeg_channels.length} ch` : ""}
                     </p>
                     {d.integration && (
@@ -460,7 +470,9 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
 
           {selectedEntry && !isSynthetic(selectedEntry.device_type) && !selectedEntry.server_connectable && (
             <p className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
-              {selectedEntry.display_name} cannot be connected from this app yet.
+              {isFitbitImport(selectedEntry)
+                ? "Fitbit sync imports saved readings only. Live connections and feedback loops are unavailable."
+                : `${selectedEntry.display_name} cannot be connected from this app yet.`}
             </p>
           )}
 

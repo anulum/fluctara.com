@@ -162,6 +162,44 @@ describe("sensory body map data and pure state derivation", () => {
     }
   });
 
+  it("keeps Google Health imports idle on a mixed wearable site even with stale Fitbit telemetry", () => {
+    const fitbit: DeviceCatalogEntry = {
+      device_type: "fitbit", category: "wearable", display_name: "Fitbit",
+      sample_rate: 0, eeg_channels: [], server_connectable: false,
+      integration: "adapter_implemented_unqualified",
+      paths: [{
+        transport: "cloud_oauth", status: "adapter_implemented_unqualified",
+        requirement: "Import saved readings through Google Health with fresh Google OAuth consent.",
+      }],
+    };
+    const oura: DeviceCatalogEntry = {
+      device_type: "oura_ring", category: "wearable", display_name: "Oura Ring",
+      sample_rate: 0, eeg_channels: [], server_connectable: false, integration: "not_integrated",
+    };
+    const sites = deriveSensorySiteStates(baseInput({
+      catalog: [fitbit, oura],
+      connections: {
+        stale: {
+          device_type: "fitbit", category: "wearable", display_name: "Fitbit",
+          samples_received: 42, last_sample_time: 2, connected_at: 1,
+        },
+      },
+      deviceData: { device_id: "stale", timestamp: 2, hr_rr_ms: 820 },
+    }));
+    const wrist = sites.find(site => site.spec.id === "wrist-wearables")!;
+    expect(wrist.matchedCatalogEntries).toEqual([oura, fitbit]);
+    expect(wrist.status).toBe("adapter_implemented_unqualified");
+    expect(wrist.spec.summary).toContain("Google Health");
+    expect(wrist.spec.plannedDevices.join(" ")).not.toContain("Fitbit");
+    expect(wrist.liveState).toBe("idle");
+    expect(wrist.activeStreamNotes).toEqual([]);
+    expect(sites.some(site => site.spec.connectionDeviceTypes.includes("fitbit"))).toBe(false);
+    expect(sites.some(site => site.liveState === "live")).toBe(false);
+    expect(filterSensorySites(sites, {
+      view: "anterior", direction: "loop", status: "all",
+    })).not.toContain(wrist);
+  });
+
   it("reconciles catalogue statuses honestly including operator_access_required and missing integration", () => {
     const catalog: DeviceCatalogEntry[] = [
       {

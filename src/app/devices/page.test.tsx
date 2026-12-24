@@ -192,6 +192,49 @@ describe("DevicesPage", () => {
     expect(apiMock.capabilities).not.toHaveBeenCalled();
   });
 
+  it("explains Fitbit imports without offering discovery or a live connection", async () => {
+    const requirement = "Import Fitbit readings in Settings → Integrations → Google Health " +
+      "with fresh Google OAuth consent. No live device stream.";
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [{
+      device_type: "fitbit", category: "wearable", display_name: "Fitbit",
+      sample_rate: 0, eeg_channels: [], server_connectable: false,
+      integration: "adapter_implemented_unqualified",
+      paths: [{ transport: "cloud_oauth", status: "adapter_implemented_unqualified", requirement }],
+    }] });
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    const card = await screen.findByRole("button", { name: /^Fitbit/ });
+    expect(card).toHaveTextContent("Google Health sync only");
+    expect(card).toHaveTextContent("Adapter ready · hardware unverified");
+    expect(card).not.toHaveTextContent("0 Hz");
+    await user.click(card);
+    expect(screen.getByRole("list", { name: "Fitbit connection paths" })).toHaveTextContent(requirement);
+    expect(screen.getByText(/Fitbit sync imports saved readings only/)).toHaveTextContent(
+      "Live connections and feedback loops are unavailable.",
+    );
+    expect(screen.queryByText("Fitbit cannot be connected from this app yet.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Connect Fitbit/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Discovered device")).not.toBeInTheDocument();
+    expect(apiMock.capabilities).not.toHaveBeenCalled();
+    expect(apiMock.connectDevice).not.toHaveBeenCalled();
+  });
+
+  it("does not advertise Fitbit sync when the server still lists a planned cloud path", async () => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [{
+      device_type: "fitbit", category: "wearable", display_name: "Fitbit",
+      sample_rate: 0, eeg_channels: [], server_connectable: false,
+      integration: "not_integrated",
+      paths: [{ transport: "cloud_oauth", status: "not_integrated", requirement: "Unavailable." }],
+    }] });
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    const card = await screen.findByRole("button", { name: /^Fitbit/ });
+    expect(card).not.toHaveTextContent("Google Health sync only");
+    await user.click(card);
+    expect(screen.getByText("Fitbit cannot be connected from this app yet.")).toBeInTheDocument();
+    expect(apiMock.capabilities).not.toHaveBeenCalled();
+  });
+
   it("requires a discovered device before a physical connection is offered", async () => {
     apiMock.capabilities.mockResolvedValue([descriptor("muse_s", "present", "device_other")]);
     const user = userEvent.setup();
