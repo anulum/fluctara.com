@@ -664,3 +664,44 @@ it("stops repainting behind a deep cut and resumes as the lungs emerge", async (
   ctx.putImageData(mark, 0, 0);
   await waitFor(() => expect(pixel()).not.toEqual(mark.data), { timeout: 5000 });
 });
+
+it("moves the chest signal by distance along the clipped input curve", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click(/0.1 Hz RSA/);
+  click("3D volume");
+  const cut = await screen.findByLabelText("Cut depth from the front");
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  scene.style.width = "288px";
+  scene.style.height = "500px";
+  fireEvent.input(cut, { target: { value: "-18" } });
+  scene.scrollIntoView();
+  const canvas = scene.querySelector<HTMLCanvasElement>("canvas[tabindex]")!;
+  const ctx = canvas.getContext("2d")!;
+  // The layout changes before ResizeObserver updates the drawing buffer.
+  const scale = Math.min(devicePixelRatio, 2);
+  await waitFor(() => {
+    expect(cut).toHaveValue("-18");
+    expect(canvas.width).toBe(Math.round(288 * scale));
+    expect(canvas.height).toBe(Math.round(500 * scale));
+  }, { timeout: 5000 });
+  // Independent SVG distance measurement on the central input to the narrow controller.
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M144 39 C56 39 56 326 56 326");
+  const length = path.getTotalLength();
+  const errors: number[] = [];
+  const arc = ctx.arc;
+  ctx.arc = function (...args) {
+    arc.apply(this, args);
+    const [x, y, radius] = args;
+    if (radius !== 4 || this.strokeStyle !== "#63ebff") return;
+    const progress = (Number(document.timeline.currentTime) % 1000) / 1000;
+    const point = path.getPointAtLength(progress * length);
+    errors.push(Math.hypot(x - point.x, y - point.y));
+  };
+  try {
+    await waitFor(() => expect(errors.length).toBeGreaterThan(4), { timeout: 12000 });
+    expect(Math.max(...errors)).toBeLessThan(0.5);
+  } finally {
+    ctx.arc = arc;
+  }
+});
