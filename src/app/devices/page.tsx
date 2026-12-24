@@ -68,6 +68,48 @@ function connectable(descriptor: CapabilityDescriptor, deviceType: string): bool
   );
 }
 
+/** Keep the dongle port local to one selected headset and account. */
+function BrainBitConnection({
+  legacy, busy, name, onConnect,
+}: {
+  legacy: boolean;
+  busy: boolean;
+  name: string;
+  onConnect: (port?: string) => void;
+}) {
+  const [port, setPort] = useState("");
+  const serial = port.trim();
+  return (
+    <>
+      <p className="w-full text-sm text-muted">
+        Fixed EEG channels in BrainFlow order: T3, T4, O1, O2. Reference at Fpz. 250 Hz.
+      </p>
+      {legacy && (
+        <label className="text-sm text-muted">
+          <span className="block">BLED112 serial port</span>
+          <input
+            required
+            autoComplete="off"
+            placeholder="COM3 or /dev/ttyACM0"
+            disabled={busy}
+            value={port}
+            onChange={(event) => setPort(event.target.value)}
+            className="mt-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
+          />
+        </label>
+      )}
+      <button
+        type="button"
+        onClick={() => onConnect(legacy ? serial : undefined)}
+        disabled={busy || (legacy && !serial)}
+        className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
+      >
+        {busy ? "Connecting…" : `Connect ${name}`}
+      </button>
+    </>
+  );
+}
+
 /**
  * Render the authenticated device manager for inspecting biosignal adapters,
  * connecting synthetic or discovered devices, and polling live stream status.
@@ -412,7 +454,22 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
               {isSynthetic(selectedEntry.device_type) && invalidRate && (
                 <p role="alert" className="text-sm text-red-400">Enter a number greater than zero.</p>
               )}
-              {chosen && selectedEntry.paths?.some(({ transport }) => transport === "brainflow_local") ? (
+              {chosen && (selected === "brainbit" || selected === "brainbit_bled") ? (
+                <BrainBitConnection
+                  key={`${accountId}:${selected}:${chosen.descriptor_id}`}
+                  legacy={selected === "brainbit_bled"}
+                  name={selectedEntry.display_name}
+                  busy={busy}
+                  onConnect={(port) =>
+                    void connect({
+                      device_type: selectedEntry.device_type,
+                      discovery_device_id: chosen.descriptor_id,
+                      allow_unqualified_device: allowUnqualified,
+                      ...(port && { serial_port: port }),
+                    })
+                  }
+                />
+              ) : chosen && selectedEntry.paths?.some(({ transport }) => transport === "brainflow_local") ? (
                 <BrainFlowMontageEditor
                   key={`${accountId}:${selectedEntry.device_type}:${chosen.descriptor_id}`}
                   device={selectedEntry.display_name}

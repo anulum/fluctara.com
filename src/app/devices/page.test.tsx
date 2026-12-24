@@ -264,6 +264,44 @@ describe("DevicesPage", () => {
     });
   });
 
+  it("keeps the BLED112 port on one discovered headset and leaves native BrainBit wireless", async () => {
+    apiMock.deviceCatalog.mockResolvedValue({
+      devices: ["brainbit", "brainbit_bled"].map((device_type) => ({
+        device_type, category: "eeg", display_name: device_type === "brainbit" ? "BrainBit" : "BrainBit via BLED112",
+        sample_rate: 250, eeg_channels: [1, 2, 3, 4], server_connectable: true,
+        paths: [{
+          transport: "brainflow_local", status: "adapter_implemented_unqualified",
+          requirement: "Local BrainFlow installation.",
+        }],
+      })),
+    });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor("brainbit", "present", "native"),
+      descriptor("brainbit_bled", "present", "first"),
+      descriptor("brainbit_bled", "present", "second"),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^BrainBit via BLED112/ }));
+    const connect = await screen.findByRole("button", { name: "Connect BrainBit via BLED112" });
+    expect(screen.queryByRole("button", { name: "Add montage row" })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("BLED112 serial port"), "   ");
+    expect(connect).toBeDisabled();
+    await user.type(screen.getByLabelText("BLED112 serial port"), "COM3 ");
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: "brainbit_bled", discovery_device_id: "first",
+      serial_port: "COM3", allow_unqualified_device: false,
+    });
+    await user.selectOptions(screen.getByLabelText("Discovered device"), "second");
+    expect(screen.getByLabelText("BLED112 serial port")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: /^BrainBit(?! via)/ }));
+    await user.click(await screen.findByRole("button", { name: "Connect BrainBit" }));
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: "brainbit", discovery_device_id: "native", allow_unqualified_device: false,
+    });
+  });
+
   it("submits a valid BrainFlow montage only for the selected connection", async () => {
     apiMock.deviceCatalog.mockResolvedValue({
       devices: [{

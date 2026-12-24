@@ -159,9 +159,9 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     views: ["anterior", "posterior"],
     coords: { anterior: { x: 140, y: 34 }, posterior: { x: 140, y: 38 } },
     summary:
-      "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, Neurosity Crown, and LSL streams.",
+      "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, BrainBit, Neurosity Crown, and LSL streams.",
     modalities: ["EEG", "Slow-wave phase", "Band power"],
-    catalogueDeviceTypes: ["synthetic_eeg", "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
+    catalogueDeviceTypes: ["synthetic_eeg", "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "brainbit", "brainbit_bled", "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
     connectionDeviceTypes: [
       "synthetic_eeg",
       "openbci_cyton",
@@ -169,6 +169,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
       "openbci_ganglion",
       "muse_2",
       "muse_s",
+      "brainbit",
+      "brainbit_bled",
       "neurosity_crown",
       "lsl_generic",
     ],

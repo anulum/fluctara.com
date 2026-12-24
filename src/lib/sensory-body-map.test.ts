@@ -283,6 +283,22 @@ describe("sensory body map data and pure state derivation", () => {
     expect(chestEcg.activeStreamNotes).toEqual(["Polar H10 (55 frames)"]);
   });
 
+  it.each(["brainbit", "brainbit_bled"])("maps %s to scalp EEG only", (device_type) => {
+    const sites = deriveSensorySiteStates(baseInput({
+      connections: {
+        headset: {
+          device_type, category: "eeg", display_name: "BrainBit", samples_received: 18,
+          last_sample_time: 10, connected_at: 1,
+        },
+      },
+      deviceData: { device_id: "headset", timestamp: 10, eeg_channels: [[1], [2], [3], [4]] },
+    }));
+    expect(sites.filter((site) => site.liveState === "live").map((site) => site.spec.id)).toEqual(["scalp-eeg"]);
+    const scalp = sites.find((site) => site.spec.id === "scalp-eeg")!;
+    expect(scalp.spec.catalogueDeviceTypes).toContain(device_type);
+    expect(scalp.activeStreamNotes).toEqual(["BrainBit (18 frames, 4 ch)"]);
+  });
+
   it("reflects browser sensor-bus live sessions including Polar Verity Sense PMD, quality-gated projections, and audio output", () => {
     const busSnapshot: BrowserSensorBusSnapshot = {
       sessions: [
@@ -422,8 +438,8 @@ describe("sensory body map data and pure state derivation", () => {
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(46);
-  expect(new Set(associations).size).toBe(39);
+  expect(associations).toHaveLength(48);
+  expect(new Set(associations).size).toBe(41);
   const device = { device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash" };
   const sites = deriveSensorySiteStates(baseInput({
     catalog: [{ ...device, sample_rate: 0, eeg_channels: [] }],
