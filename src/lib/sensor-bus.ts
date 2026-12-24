@@ -229,6 +229,20 @@ export function detectBrowserSensorSupport(
   };
 }
 
+/** Decode the RR intervals that fill a 0x2A37 payload from the given offset to its end, in milliseconds. */
+function readRrIntervalsMs(view: DataView, start: number): number[] {
+  // HRS 1.0 §3.1.1.4 requires at least one complete uint16 when bit 4 is set.
+  const remaining = view.byteLength - start;
+  if (remaining < 2 || remaining % 2 !== 0) {
+    throw new Error("BLE 0x2A37 missing or incomplete RR interval");
+  }
+  const intervals: number[] = [];
+  for (let offset = start; offset < view.byteLength; offset += 2) {
+    intervals.push((view.getUint16(offset, true) * 1000) / 1024);
+  }
+  return intervals;
+}
+
 /**
  * Decode a Bluetooth SIG 0x2A37 Heart Rate Measurement DataView into BPM, 1/1024-s RR
  * intervals converted to milliseconds, and sensor skin-contact status.
@@ -267,19 +281,7 @@ export function parseBleHeartRateMeasurement(view: DataView): ParsedBleHeartRate
     offset += 2;
   }
 
-  const rrIntervalsMs: number[] = [];
-  if (hasRrIntervals) {
-    // HRS 1.0 §3.1.1.4 requires at least one complete uint16 when bit 4 is set.
-    const remaining = view.byteLength - offset;
-    if (remaining < 2 || remaining % 2 !== 0) {
-      throw new Error("BLE 0x2A37 missing or incomplete RR interval");
-    }
-    while (offset < view.byteLength) {
-      const raw1024 = view.getUint16(offset, true);
-      rrIntervalsMs.push((raw1024 * 1000) / 1024);
-      offset += 2;
-    }
-  }
+  const rrIntervalsMs = hasRrIntervals ? readRrIntervalsMs(view, offset) : [];
 
   return {
     heartRateBpm,
