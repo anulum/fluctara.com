@@ -1110,9 +1110,17 @@ test("lead from a body section to the same structure on the 3D body", async ({ p
   await expect(model).toBeHidden();
 });
 
+test("keep the offline save link unavailable when the section file is missing", async ({ page }) => {
+  await page.route("**/body-sections.js", (route) => route.abort());
+  await page.goto("/human-holonomic-atlas/body.html#structure/male/liver");
+  await expect(page.locator("#wstatus")).toContainText("Sections unavailable");
+  await expect(page.locator("a[download][href]")).toHaveCount(0);
+});
+
 test("save the body sections as one page that opens without the application", async ({ context, page }, info) => {
   await page.goto("/human-holonomic-atlas/body.html#structure/male/liver");
   await expect(page.locator("#wi")).toContainText("/ 182");
+  const origin = new URL(page.url()).origin;
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("link", { name: "Save sections offline" }).click(),
@@ -1128,6 +1136,13 @@ test("save the body sections as one page that opens without the application", as
   await page.goto(pathToFileURL(saved).href + "#structure/female/breasts");
   await expect(page.locator("#wname")).toHaveText("Breasts · what this atlas holds");
   await expect(page.locator("#wi")).toContainText("/ 165");
+  await expect(page.locator("a[download]")).toHaveCount(0);
+  await expect(page.locator(".atlas-menu a").first()).toHaveAttribute(
+    "href",
+    origin + "/human-holonomic-atlas/index.html",
+  );
+  await page.locator("#wo").selectOption("kidneys");
+  await expect(page.locator("#wmodel")).toHaveAttribute("href", origin + "/devices#structure/female/kidneys");
   expect(problems).toEqual([]);
 });
 
