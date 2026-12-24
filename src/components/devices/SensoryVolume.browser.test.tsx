@@ -605,6 +605,38 @@ it("moves the selection ring between clipped route markers without changing dept
   }
 });
 
+it("renders the pending cut before refining a delayed frame", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const cut = await screen.findByLabelText("Cut depth from the front");
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  const [body, overlay] = scene.querySelectorAll("canvas");
+  scene.scrollIntoView();
+  await waitFor(() => expect(body.height).toBeGreaterThan(300));
+  const full = body.height;
+  scene.style.display = "none";
+  await waitFor(() => expect(overlay.width).toBe(0));
+  fireEvent.input(cut, { target: { value: "23" } });
+  // Keep the slider available but withhold the drawable area past the idle deadline.
+  await new Promise(resolve => setTimeout(resolve, 240));
+  const heights: number[] = [];
+  const observer = new MutationObserver(() => heights.push(body.height));
+  observer.observe(body, { attributes: true, attributeFilter: ["height"] });
+  try {
+    scene.style.removeProperty("display");
+    scene.scrollIntoView();
+    await waitFor(() => expect(heights).toHaveLength(2), { timeout: 5000 });
+    expect(heights[0]).toBeGreaterThan(0);
+    expect(heights[0]).toBeLessThan(full);
+    expect(heights[1]).toBe(full);
+    const gl = body.getContext("webgl2")!;
+    const program = gl.getParameter(gl.CURRENT_PROGRAM);
+    expect(gl.getUniform(program, gl.getUniformLocation(program, "sectionZ")!)).toBe(23);
+  } finally {
+    observer.disconnect();
+  }
+}, 30000);
+
 it("centres the volume in a wide scene without narrowing the sensor plane", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
   click("3D volume");
