@@ -7,6 +7,7 @@
 // Fluctara — Interactive GENUS cognitive tasks
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { api, type GenusResult, type GenusTask } from "@/lib/api";
@@ -61,7 +62,7 @@ export function CognitiveBatteryRunner({ seed }: Props) {
         .then(setResult)
         .catch((cause: unknown) => {
           if (refusedForChoice(cause, "PUR-COGNITIVE")) setChoiceNeeded(true);
-          else setError(cause instanceof Error ? cause.message : "Could not keep the result");
+          else setError(failureText(cause, "Could not keep the result"));
         })
         .finally(() => setSaving(false));
     },

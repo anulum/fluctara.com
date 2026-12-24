@@ -7,6 +7,7 @@
 // Fluctara — Signed Cymatic Resonance Card generator & privacy-preserving sharing controls
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useRef, useState } from "react";
 import type { Palette, Study } from "@/lib/cymatics/contracts";
 import {
@@ -93,7 +94,7 @@ export function ShareResonanceCard({
       setPngUrl(url);
       setCard(minted);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not sign resonance card");
+      setError(failureText(err, "Could not sign resonance card"));
     } finally {
       setBusy(false);
     }

@@ -7,6 +7,7 @@
 // Fluctara — Listening allowance display
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useState } from "react";
 import { isConnectionFailure, type ListeningClient, type ListeningStatus } from "@/lib/listening-client";
 import type { OfflineLeaseTerms } from "@/lib/offline-listening-lease";
@@ -54,7 +55,7 @@ export function ListeningAllowance({ client, localStarts = false }: ListeningAll
     };
     void client.refresh().then(checkLease, (cause: unknown) => {
       if (!active) return;
-      setError(cause instanceof Error ? cause.message : "Allowance unavailable");
+      setError(failureText(cause, "Allowance unavailable"));
       setLost(isConnectionFailure(cause));
       void checkLease();
     });

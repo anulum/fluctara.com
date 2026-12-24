@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio capacity and retained renders
 "use client";
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { reconcileAudioOperation, readAudioOperations, readAudioResult, readAudioUsage, type AudioOperation, type AudioOperationPage, type AudioUsage } from "@/lib/audio-resources";
 
@@ -19,11 +20,6 @@ function rowLabel(row: AudioOperation): string {
   if (row.state === "queued") return row.queued_ahead ? `${labels.queued} · ${row.queued_ahead} ahead` : `${labels.queued} · next`;
   if (row.state === "released" && row.failure_detail) return `${labels.released}: ${row.failure_detail}`;
   return labels[row.state];
-}
-
-/** Text of a failed resource action, falling back when a stream failed with a non-Error reason. */
-function failureText(failure: unknown, fallback: string): string {
-  return failure instanceof Error ? failure.message : fallback;
 }
 
 /** Show current technical capacity and recover owned output without another render. */

@@ -7,6 +7,7 @@
 // Fluctara — One protocol's render form: details, parameters, queued render, playback and download.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { LevelTargetControl } from "@/components/LevelTargetControl";
@@ -37,10 +38,6 @@ export interface ProtocolAudioPanelProps {
   kind: ProtocolAudioKind;
   /** Account that owns queued renders. */
   owner: string;
-}
-
-function message(failure: unknown, fallback: string): string {
-  return failure instanceof Error ? failure.message : fallback;
 }
 
 /** Form, queued render and result of one gamma, HRV or tinnitus protocol. */
@@ -111,7 +108,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
     try {
       body = protocolRenderRequest(kind, values, seconds);
     } catch (failure) {
-      setError(message(failure, "These settings cannot be rendered."));
+      setError(failureText(failure, "These settings cannot be rendered."));
       return;
     }
     const name = protocolFileName(kind, values, seconds);
@@ -134,7 +131,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
       setCeiling(1);
       setRendered({ url, blob, name });
     } catch (failure) {
-      if (!controller.signal.aborted) setError(message(failure, "The render failed."));
+      if (!controller.signal.aborted) setError(failureText(failure, "The render failed."));
     } finally {
       personalWait.current = null;
       renderAbort.current = null;

@@ -7,6 +7,7 @@
 // Fluctara — Vagal rhythm player: live adjustable playback and a matching rendered file.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioPlayer } from "@/components/AudioPlayer";
 import { LevelTargetControl } from "@/components/LevelTargetControl";
@@ -91,10 +92,6 @@ async function fadeOut(
   setLive("stopping");
   await running.stop(fadeSeconds);
   setLive("stopped");
-}
-
-function message(failure: unknown, fallback: string): string {
-  return failure instanceof Error ? failure.message : fallback;
 }
 
 /** Live vagal rhythm playback envelope shared with companion somatic output controls. */
@@ -204,7 +201,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext, onPlayback
       setElapsed(0);
       setLive("playing");
     } catch (failure) {
-      setError(message(failure, "Live playback could not start."));
+      setError(failureText(failure, "Live playback could not start."));
       setLive("stopped");
     }
   };
@@ -245,7 +242,7 @@ export function VagalPlayer({ owner, contextFactory = defaultContext, onPlayback
       setCeiling(1);
       setRendered({ url, blob, name: `vagus_${snapshot.mode}_${snapshot.carrierHz}hz_${snapshot.delivery}_${seconds}s.wav` });
     } catch (failure) {
-      if (!controller.signal.aborted) setError(message(failure, "The render failed."));
+      if (!controller.signal.aborted) setError(failureText(failure, "The render failed."));
     } finally {
       renderAbort.current = null;
       setRendering(false);

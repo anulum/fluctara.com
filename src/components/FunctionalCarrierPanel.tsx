@@ -7,6 +7,7 @@
 // Fluctara — Functional harmonic carriers, velvet-pink envelopes, and cumulative LAeq dose panel
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AcousticDoseTracker,
@@ -214,7 +215,7 @@ export function FunctionalCarrierPanel({ accountId }: FunctionalCarrierPanelProp
         `Exported 24-bit WAV (${result.integratedLufs.toFixed(1)} LUFS · ${result.truePeakDbtp.toFixed(1)} dBTP).`,
       );
     } catch (err) {
-      setStatusMessage(err instanceof Error ? err.message : "Server WAV export failed.");
+      setStatusMessage(failureText(err, "Server WAV export failed."));
     } finally {
       setExporting(false);
     }

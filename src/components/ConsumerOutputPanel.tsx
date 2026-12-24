@@ -7,6 +7,7 @@
 // Fluctara — Consumer output compatibility panel
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
@@ -57,7 +58,7 @@ export function ConsumerOutputPanel() {
     } catch (cause) {
       if (own !== newest.current) return;
       setProfile(null);
-      setError(cause instanceof Error ? cause.message : "Output detection failed");
+      setError(failureText(cause, "Output detection failed"));
     } finally {
       if (own === newest.current) setBusy(false);
     }
@@ -111,7 +112,7 @@ export function ConsumerOutputPanel() {
       setFeedback(stored);
       setConsent(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save feedback");
+      setError(failureText(cause, "Could not save feedback"));
     } finally {
       setBusy(false);
     }
@@ -130,7 +131,7 @@ export function ConsumerOutputPanel() {
       setFeedback(null);
       setSummary("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not delete feedback");
+      setError(failureText(cause, "Could not delete feedback"));
     } finally {
       setBusy(false);
     }

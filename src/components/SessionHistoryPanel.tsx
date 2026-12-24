@@ -7,6 +7,7 @@
 // Fluctara — Session history, comparison and recovery panel
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { historyQueueEpoch, subscribeHistoryStorage, prepareHistorySync, loadHistoryQueue, updateHistoryQueue, type QueuedOperation } from "@/lib/history-offline-queue";
 import {
@@ -106,7 +107,7 @@ function OwnedSessionHistoryPanel({
       setItems(page.items);
       setCursor(page.next_cursor);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Session history is unavailable");
+      setError(failureText(cause, "Session history is unavailable"));
     } finally {
       setLoading(false);
     }
@@ -123,7 +124,7 @@ function OwnedSessionHistoryPanel({
       })
       .catch((cause: unknown) => {
         if (!active) return;
-        setError(cause instanceof Error ? cause.message : "Session history is unavailable");
+        setError(failureText(cause, "Session history is unavailable"));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -151,7 +152,7 @@ function OwnedSessionHistoryPanel({
       setItems((current) => [...current, ...page.items]);
       setCursor(page.next_cursor);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Older history is unavailable");
+      setError(failureText(cause, "Older history is unavailable"));
     } finally {
       setBusy(null);
     }
@@ -173,7 +174,7 @@ function OwnedSessionHistoryPanel({
     try {
       setComparison(await api.compareSessionHistory(selected[0], selected[1]));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Comparison is unavailable");
+      setError(failureText(cause, "Comparison is unavailable"));
     } finally {
       setBusy(null);
     }
@@ -186,7 +187,7 @@ function OwnedSessionHistoryPanel({
     try {
       setReconstruction(await api.replaySessionHistory(entry.history_id));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Reconstruction was refused");
+      setError(failureText(cause, "Reconstruction was refused"));
       await load();
     } finally {
       setBusy(null);
@@ -218,7 +219,7 @@ function OwnedSessionHistoryPanel({
       setDraft(null);
     } catch (cause) {
       if (!canQueue(cause)) {
-        setError(cause instanceof Error ? cause.message : "The note was not accepted");
+        setError(failureText(cause, "The note was not accepted"));
       } else {
         try {
           const kept = await updateHistoryQueue(ownerId, epoch, (current) => [
@@ -236,7 +237,7 @@ function OwnedSessionHistoryPanel({
           setQueue(loadHistoryQueue(ownerId));
           setDraft(null);
         } catch (storageFailure) {
-          setError(storageFailure instanceof Error ? storageFailure.message : "The note could not be retained. Retry online.");
+          setError(failureText(storageFailure, "The note could not be retained. Retry online."));
         }
       }
     } finally {
@@ -270,7 +271,7 @@ function OwnedSessionHistoryPanel({
       const conflict = result.acknowledgements.find((item) => item.status === "conflict");
       if (conflict) setError(`Offline change needs review: ${conflict.detail}`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Offline changes remain queued");
+      setError(failureText(cause, "Offline changes remain queued"));
     } finally {
       setBusy(null);
     }
@@ -296,7 +297,7 @@ function OwnedSessionHistoryPanel({
       }
       setDeleteTarget(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "History deletion failed");
+      setError(failureText(cause, "History deletion failed"));
     } finally {
       setBusy(null);
     }
@@ -316,7 +317,7 @@ function OwnedSessionHistoryPanel({
       link.click();
       URL.revokeObjectURL(url);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "History export failed");
+      setError(failureText(cause, "History export failed"));
     } finally {
       setBusy(null);
     }

@@ -7,6 +7,7 @@
 // Fluctara — Account-lifetime geometry workbench
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ssgfApi } from "@/lib/ssgf/client";
 import { defaultPreferences, encodePreferences, geometryExport, validatePreferences,
@@ -60,7 +61,7 @@ export function Workspace({ messages }: { messages: SsgfMessages }) {
       if (active.current !== controller || controller.signal.aborted) return;
       if (name.startsWith("rest:")) { setRest(empty("account-rest")); setAmbiguous(true); }
       if (name === "settings:save" || name === "settings:remove") setSaved(undefined);
-      const message = error instanceof Error ? error.message : "";
+      const message = failureText(error, "");
       setNotice(message === "SSGF compiled engine is unavailable." ? "nativeUnavailable" :
         message === "SSGF stream is not initialised." ? "needsInit" : name.startsWith("rest:") ? "ambiguous" : "failed");
     } finally {

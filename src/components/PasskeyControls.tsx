@@ -7,6 +7,7 @@
 // Fluctara — Account portal controls for passkeys.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api, type PasskeySummary } from "@/lib/api";
 import { assertPasskey, createPasskey, passkeysSupported } from "@/lib/webauthn";
@@ -64,7 +65,7 @@ export function PasskeyControls({ hasPassword = true }: PasskeyControlsProps): R
     try {
       setPasskeys((await api.passkeys()).passkeys);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not list passkeys");
+      setError(failureText(e, "Could not list passkeys"));
     }
   }, []);
 
@@ -76,7 +77,7 @@ export function PasskeyControls({ hasPassword = true }: PasskeyControlsProps): R
         if (active) setPasskeys(result.passkeys);
       })
       .catch((e: unknown) => {
-        if (active) setError(e instanceof Error ? e.message : "Could not list passkeys");
+        if (active) setError(failureText(e, "Could not list passkeys"));
       });
     return () => {
       active = false;
@@ -106,9 +107,7 @@ export function PasskeyControls({ hasPassword = true }: PasskeyControlsProps): R
     try {
       await finishRegistration(password);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Could not add a passkey",
-      );
+      setError(failureText(e, "Could not add a passkey"));
     } finally {
       setPassword("");
       setBusy(false);
@@ -127,9 +126,7 @@ export function PasskeyControls({ hasPassword = true }: PasskeyControlsProps): R
         reauth_credential: assertion,
       });
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Could not add a passkey",
-      );
+      setError(failureText(e, "Could not add a passkey"));
     } finally {
       setBusy(false);
     }
@@ -160,7 +157,7 @@ export function PasskeyControls({ hasPassword = true }: PasskeyControlsProps): R
       );
       await refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not remove the passkey");
+      setError(failureText(e, "Could not remove the passkey"));
     } finally {
       // Fresh password proof is single-use and cleared on every outcome.
       setRemovePassword("");

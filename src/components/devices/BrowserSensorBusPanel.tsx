@@ -7,6 +7,7 @@
 // Fluctara — Browser-native universal sensor bus panel (/ws/devices + WebBluetooth / WebSerial)
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onWithdrawal, socketRefusedForChoice } from "@/lib/privacy-choice";
 import { connectBleSigProfileSensor } from "@/lib/sensors/ble-sig-profiles";
@@ -339,7 +340,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
       } catch (err) {
         if (busEpoch.current !== epoch) return;
         detachSessionState(streamId);
-        setBusError(err instanceof Error ? err.message : "Could not connect browser sensor");
+        setBusError(failureText(err, "Could not connect browser sensor"));
       } finally {
         setConnectingPlugin(null);
       }

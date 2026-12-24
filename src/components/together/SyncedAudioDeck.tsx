@@ -7,6 +7,7 @@
 // Fluctara — Synchronised protocol audio deck for /session/together
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useEffect, useRef, useState } from "react";
 import { api, streamSrc } from "@/lib/api";
 import { sessionListeningClient, type PreparedAudio } from "@/lib/shared-audio-player";
@@ -163,7 +164,7 @@ export function SyncedAudioDeck({
       })
       .catch((cause: unknown) => {
         if (!active) return;
-        setError(cause instanceof Error ? cause.message : m.genericError);
+        setError(failureText(cause, m.genericError));
       })
       .finally(() => {
         if (active) {
