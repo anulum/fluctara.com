@@ -104,6 +104,9 @@ describe("SensoryBodyMap", () => {
     expect(screen.getByText(/2 active · 0 gated/)).toBeInTheDocument();
     expect(screen.queryByText(/Device catalogue/)).not.toBeInTheDocument();
 
+    expect(screen.getByRole("region", { name: "Sensory body map" })).toHaveTextContent(
+      "Organ motion is illustrative. No physical device has been verified yet.",
+    );
     const adapterFilter = screen.getByRole("button", { name: "Adapter ready · hardware unverified" });
     await user.click(adapterFilter);
     expect(adapterFilter).toHaveAttribute("aria-pressed", "true");

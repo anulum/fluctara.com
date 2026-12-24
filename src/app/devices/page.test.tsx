@@ -183,6 +183,9 @@ describe("DevicesPage", () => {
     const user = userEvent.setup();
     render(<DevicesPage />);
     await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
+    expect(screen.getByText(/Synthetic sources generate test signals/)).toHaveTextContent(
+      "No physical device has been verified yet.",
+    );
     const status = "Adapter ready · hardware unverified";
     expect(screen.getByRole("button", { name: /^Muse 2/ })).toHaveTextContent(status);
     expect(await screen.findByText(/No discovered Muse 2 is available/)).toBeInTheDocument();

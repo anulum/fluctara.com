@@ -21,7 +21,11 @@ import { BrowserSensorBusPanel } from "@/components/devices/BrowserSensorBusPane
 import { SENSORY_SITE_SPECS } from "@/lib/sensory-body-map-data";
 import { SensoryBodyMap, type SensoryBodyMapProps } from "@/components/devices/SensoryBodyMap";
 import { MidiInteropPanel } from "@/components/MidiInteropPanel";
-import { honestStatusLabel, type BrowserSensorBusSnapshot } from "@/lib/sensory-body-map";
+import {
+  HARDWARE_EVIDENCE_NOTICE,
+  honestStatusLabel,
+  type BrowserSensorBusSnapshot,
+} from "@/lib/sensory-body-map";
 import type { CatalogLoadState } from "@/lib/sensory-body-map-data";
 import { sessionDeliveryState, subscribeSessionDelivery } from "@/lib/session-delivery";
 import { useSharedAudioSlot, type SharedAudioSlotId } from "@/lib/shared-audio-player";
@@ -300,8 +304,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
         <h2 className="text-xl font-semibold">Devices</h2>
         <p className="mt-1 text-sm text-muted">
           Synthetic sources generate test signals. To connect a physical device, choose
-          a supported connection path and select a discovered device. An adapter can be
-          ready before the hardware has been verified.
+          a supported connection path and select a discovered device. {HARDWARE_EVIDENCE_NOTICE}
         </p>
 
         {error && (

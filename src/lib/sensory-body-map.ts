@@ -74,6 +74,9 @@ export interface DerivedSensorySite {
   readonly activeStreamNotes: readonly string[];
 }
 
+/** Keep in sync with the published Sensory qualification records. */
+export const HARDWARE_EVIDENCE_NOTICE = "No physical device has been verified yet.";
+
 /** Map an honest integration status value and catalogue load state to a non-colour text label. */
 export function honestStatusLabel(
   status: SensoryStatus,

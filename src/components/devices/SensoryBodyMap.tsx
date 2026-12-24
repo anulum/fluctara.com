@@ -24,6 +24,7 @@ import {
 import {
   deriveSensorySiteStates,
   filterSensorySites,
+  HARDWARE_EVIDENCE_NOTICE,
   honestStatusLabel,
   liveStateLabel,
   type BrowserSensorBusSnapshot,
@@ -295,8 +296,8 @@ export function SensoryBodyMap({
             Sensory body map
           </h3>
           <p className="mt-1 text-sm text-muted">
-            Choose a sensor or trace a feedback loop. Organ motion is illustrative.
-            Hardware verification requires a separate device test.
+            Choose a sensor or trace a feedback loop. Organ motion is illustrative.{" "}
+            {HARDWARE_EVIDENCE_NOTICE}
           </p>
           <p className="mt-2 text-sm">
             <a className="text-accent underline" href="/human-holonomic-atlas/index.html">
