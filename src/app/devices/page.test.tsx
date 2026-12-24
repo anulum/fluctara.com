@@ -386,7 +386,7 @@ describe("DevicesPage", () => {
     render(<DevicesPage />);
     await user.click(await screen.findByRole("button", { name: /^Muse 2016 via BLED112/ }));
     const connect = await screen.findByRole("button", { name: "Connect Muse 2016 via BLED112" });
-    expect(screen.getByText(/TP9, AF7, AF8, TP10/)).toHaveTextContent(/256 Hz and motion at 52 Hz/);
+    expect(screen.getByText(/TP9, AF7, AF8, TP10/)).toHaveTextContent("256 Hz and motion at 52 Hz");
     expect(screen.queryByText("Add montage row")).not.toBeInTheDocument();
     const port = screen.getByLabelText("BLED112 serial port");
     await user.type(port, "   ");
