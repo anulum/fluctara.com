@@ -9,6 +9,7 @@
 // cognitive test battery used to measure its effect.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,7 +42,7 @@ function GammaContent() {
       })
       .catch((e) => {
         if (epoch !== loadEpochRef.current) return;
-        setError(e instanceof Error ? e.message : "Could not load the protocol");
+        setError(failureText(e, "Could not load the protocol"));
       });
   }, []);
 

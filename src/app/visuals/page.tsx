@@ -7,6 +7,7 @@
 // Fluctara — Authenticated visual capability gallery
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -39,7 +40,7 @@ export default function VisualsPage() {
         }
       })
       .catch((reason: unknown) => {
-        if (current) setError(reason instanceof Error ? reason.message : "Visual definitions could not be loaded");
+        if (current) setError(failureText(reason, "Visual definitions could not be loaded"));
       })
       .finally(() => {
         if (current) setLoading(false);

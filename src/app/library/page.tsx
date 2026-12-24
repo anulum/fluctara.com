@@ -7,6 +7,7 @@
 // Fluctara — Purchase library and encrypted offline custody
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -35,9 +36,7 @@ interface LibraryItem {
   asset: AssetPassport;
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : "The purchase library request failed";
-}
+const LIBRARY_REQUEST_FAILURE = "The purchase library request failed";
 
 function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`;
@@ -104,7 +103,7 @@ function AccountLibrary() {
     try {
       setOffline(await vault.list());
     } catch (vaultError) {
-      setError(errorMessage(vaultError));
+      setError(failureText(vaultError, LIBRARY_REQUEST_FAILURE));
     }
   }, [vault]);
 
@@ -126,7 +125,7 @@ function AccountLibrary() {
         ),
       );
     } catch (loadError) {
-      setError(errorMessage(loadError));
+      setError(failureText(loadError, LIBRARY_REQUEST_FAILURE));
       setItems([]);
     }
   }, []);
@@ -173,7 +172,7 @@ function AccountLibrary() {
         setCheckpoints((current) => ({ ...current, [key]: downloadError.checkpoint }));
         setError("Download interrupted. Resume uses a fresh short-lived ticket from the verified prefix.");
       } else {
-        setError(errorMessage(downloadError));
+        setError(failureText(downloadError, LIBRARY_REQUEST_FAILURE));
       }
     } finally {
       setBusy(null);
@@ -193,7 +192,7 @@ function AccountLibrary() {
       );
       setMessage(`${record.asset.asset_id} decrypted and verified.`);
     } catch (openError) {
-      setError(errorMessage(openError));
+      setError(failureText(openError, LIBRARY_REQUEST_FAILURE));
     } finally {
       setBusy(null);
     }
@@ -217,7 +216,7 @@ function AccountLibrary() {
       );
       setMessage("Purchase export verified and saved.");
     } catch (exportError) {
-      setError(errorMessage(exportError));
+      setError(failureText(exportError, LIBRARY_REQUEST_FAILURE));
     }
   };
 

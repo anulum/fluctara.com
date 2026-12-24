@@ -9,6 +9,7 @@
 // questionnaires with whether Fluctara may offer them.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -146,7 +147,7 @@ export default function TherapyPage() {
       })
       .catch((err) => {
         if (loadEpochRef.current !== epoch) return;
-        setError(err instanceof Error ? err.message : "Could not load therapy library");
+        setError(failureText(err, "Could not load therapy library"));
       });
   }, []);
 

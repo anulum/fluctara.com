@@ -21,9 +21,7 @@ import {
   type LabDraft,
 } from "./lab-form";
 
-function message(reason: unknown): string {
-  return failureText(reason, "Experimental Lab is unavailable");
-}
+const LAB_UNAVAILABLE = "Experimental Lab is unavailable";
 
 function identity(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -80,7 +78,7 @@ function CosmicLabContent() {
         if (active) setItems(response.items);
       })
       .catch((reason) => {
-        if (active) setError(message(reason));
+        if (active) setError(failureText(reason, LAB_UNAVAILABLE));
       });
     return () => {
       active = false;
@@ -120,7 +118,7 @@ function CosmicLabContent() {
       setStatus(editing ? "Exploration revision saved" : "Private exploration saved");
       reset();
     } catch (reason) {
-      if (activeRef.current) setError(message(reason));
+      if (activeRef.current) setError(failureText(reason, LAB_UNAVAILABLE));
     } finally {
       if (activeRef.current) setBusy("");
     }
@@ -153,7 +151,7 @@ function CosmicLabContent() {
       setStatus("Exploration content deleted; only value-free deletion evidence remains");
       setDeleteTarget(null);
     } catch (reason) {
-      if (activeRef.current) setError(message(reason));
+      if (activeRef.current) setError(failureText(reason, LAB_UNAVAILABLE));
     } finally {
       if (activeRef.current) setBusy("");
     }
@@ -171,7 +169,7 @@ function CosmicLabContent() {
       saveBlob(blob, `${item.exploration_id}-${kind}.zip`);
       setStatus(`${kind === "audition" ? "Audition" : "Reproducibility bundle"} downloaded`);
     } catch (reason) {
-      if (activeRef.current) setError(message(reason));
+      if (activeRef.current) setError(failureText(reason, LAB_UNAVAILABLE));
     } finally {
       if (activeRef.current) setBusy("");
     }

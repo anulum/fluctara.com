@@ -7,6 +7,7 @@
 // Fluctara — Static client-side Ed25519 Cymatic Resonance Card verifier (/verify/card)
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useState, type ChangeEvent } from "react";
 import {
   extractTokenFromInput,
@@ -65,7 +66,7 @@ export default function VerifyResonanceCardPage() {
       .catch((err) => {
         if (!active) return;
         if (fromHash) setTokenInput(fromHash);
-        setKeyError(err instanceof Error ? err.message : "Could not load public signing keys");
+        setKeyError(failureText(err, "Could not load public signing keys"));
       });
 
     return () => {

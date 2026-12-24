@@ -7,6 +7,7 @@
 // Fluctara — Privacy choices and browser-data controls
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -121,10 +122,6 @@ function selectedCorrection(
   );
 }
 
-function errorMessage(caught: unknown, fallback: string): string {
-  return caught instanceof Error ? caught.message : fallback;
-}
-
 /** Manage privacy consents, personal sovereignty records, data exports, and account erasure. */
 export default function PrivacyPage() {
   const { user, hydrated, logout } = useAuth();
@@ -224,7 +221,7 @@ function InterruptedErasureResume({
           "The scoped deletion retry session has expired or was already completed. Return to sign in if you need to inspect account status.",
         );
       } else {
-        setError(errorMessage(caught, "Could not resume the account deletion"));
+        setError(failureText(caught, "Could not resume the account deletion"));
       }
     } finally {
       if (activeRef.current) setBusy(false);
@@ -377,7 +374,7 @@ function PrivacyContent({
       setSovereignty(nextState.sovereignty);
     } catch (caught) {
       if (activeRef.current) {
-        setError(errorMessage(caught, "Could not load privacy controls"));
+        setError(failureText(caught, "Could not load privacy controls"));
       }
     }
   }, [fetchPrivacyState]);
@@ -394,7 +391,7 @@ function PrivacyContent({
       })
       .catch((caught: unknown) => {
         if (!cancelled) {
-          setError(errorMessage(caught, "Could not load privacy controls"));
+          setError(failureText(caught, "Could not load privacy controls"));
         }
       });
     return () => {
@@ -435,7 +432,7 @@ function PrivacyContent({
       }
     } catch (caught) {
       if (activeRef.current) {
-        setError(errorMessage(caught, "Could not save privacy choice"));
+        setError(failureText(caught, "Could not save privacy choice"));
       }
     } finally {
       if (activeRef.current) setBusyPurpose(null);
@@ -516,7 +513,7 @@ function PrivacyContent({
       }
     } catch (caught) {
       if (activeRef.current) {
-        setError(errorMessage(caught, "Could not save the correction"));
+        setError(failureText(caught, "Could not save the correction"));
       }
     } finally {
       if (activeRef.current) setBusyRight(null);
@@ -547,7 +544,7 @@ function PrivacyContent({
       }
     } catch (caught) {
       if (activeRef.current) {
-        setError(errorMessage(caught, "Could not delete the selected field"));
+        setError(failureText(caught, "Could not delete the selected field"));
       }
     } finally {
       if (activeRef.current) setBusyRight(null);
@@ -569,7 +566,7 @@ function PrivacyContent({
       setMessage(`${format === "machine" ? "Machine-readable" : "Human-readable"} export downloaded.`);
     } catch (caught) {
       if (activeRef.current) {
-        setError(errorMessage(caught, "Could not export personal data"));
+        setError(failureText(caught, "Could not export personal data"));
       }
     } finally {
       if (activeRef.current) setBusyRight(null);
@@ -616,7 +613,7 @@ function PrivacyContent({
       );
     } catch (caught) {
       if (activeRef.current) {
-        setError(errorMessage(caught, "Could not delete the account data"));
+        setError(failureText(caught, "Could not delete the account data"));
       }
     } finally {
       if (activeRef.current) setBusyRight(null);

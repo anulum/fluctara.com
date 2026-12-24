@@ -7,6 +7,7 @@
 // Fluctara — Public optional-mail unsubscribe confirmation client
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, type OptionalMailPurpose } from "@/lib/api";
@@ -45,7 +46,7 @@ export default function UnsubscribeClient({ initialToken }: UnsubscribeClientPro
       .catch((err: unknown) => {
         if (active) {
           setState("failed");
-          setMessage(err instanceof Error ? err.message : "Invalid or expired unsubscribe link");
+          setMessage(failureText(err, "Invalid or expired unsubscribe link"));
         }
       });
     return () => {

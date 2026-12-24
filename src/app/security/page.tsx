@@ -7,6 +7,7 @@
 // Fluctara — Security: enrol / manage TOTP two-factor authentication.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -36,10 +37,6 @@ function writePendingEnrollmentId(userId: string, enrollmentId: string | null): 
   } catch {
     /* sessionStorage unavailable */
   }
-}
-
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
 }
 
 /** Manage the signed-in account's two-factor authentication, passkeys, email, and sessions. */
@@ -112,7 +109,7 @@ function SecurityContent({
       const status = await api.mfaStatus();
       if (activeRef.current) setEnabled(status.enabled);
     } catch (e) {
-      if (activeRef.current) setError(errorMessage(e, "Could not read status"));
+      if (activeRef.current) setError(failureText(e, "Could not read status"));
     }
   }, []);
 
@@ -124,7 +121,7 @@ function SecurityContent({
         if (active) setEnabled(s.enabled);
       })
       .catch((e) => {
-        if (active) setError(errorMessage(e, "Could not read status"));
+        if (active) setError(failureText(e, "Could not read status"));
       });
     return () => {
       active = false;
@@ -145,7 +142,7 @@ function SecurityContent({
       }
       setStage("enrolling");
     } catch (e) {
-      if (activeRef.current) setError(errorMessage(e, "Enrollment failed"));
+      if (activeRef.current) setError(failureText(e, "Enrollment failed"));
     } finally {
       if (activeRef.current) {
         setEnrollPassword("");
@@ -179,7 +176,7 @@ function SecurityContent({
       await refreshStatus();
     } catch (e) {
       if (activeRef.current) {
-        const msg = errorMessage(e, "Could not confirm setup");
+        const msg = failureText(e, "Could not confirm setup");
         const likelyInterrupted =
           Boolean(enrollmentId) && !/invalid.*code|wrong.*code/i.test(msg);
         setSetupInterrupted(likelyInterrupted);
@@ -223,7 +220,7 @@ function SecurityContent({
       setStage("recovery");
     } catch (e) {
       if (activeRef.current) {
-        const msg = errorMessage(e, "Could not recover setup codes");
+        const msg = failureText(e, "Could not recover setup codes");
         if (/already enabled|expired|409/i.test(msg)) {
           writePendingEnrollmentId(userId, null);
           setPendingEnrollmentId(null);
@@ -261,7 +258,7 @@ function SecurityContent({
       setStage("recovery");
       await refreshStatus();
     } catch (e) {
-      if (activeRef.current) setError(errorMessage(e, "Could not regenerate recovery codes"));
+      if (activeRef.current) setError(failureText(e, "Could not regenerate recovery codes"));
     } finally {
       if (activeRef.current) setBusy(false);
     }
@@ -283,7 +280,7 @@ function SecurityContent({
       setStage("idle");
       await refreshStatus();
     } catch (e) {
-      if (activeRef.current) setError(errorMessage(e, "Invalid code"));
+      if (activeRef.current) setError(failureText(e, "Invalid code"));
     } finally {
       if (activeRef.current) setBusy(false);
     }
@@ -297,7 +294,7 @@ function SecurityContent({
       if (!activeRef.current) return;
       router.replace("/login");
     } catch (e) {
-      if (activeRef.current) setError(errorMessage(e, "Could not sign out all devices"));
+      if (activeRef.current) setError(failureText(e, "Could not sign out all devices"));
     } finally {
       if (activeRef.current) setBusy(false);
     }

@@ -8,6 +8,7 @@
 // NOAA SWPC, or the reason no measurement is available. No recommendation is derived.
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -50,7 +51,7 @@ export default function SpaceWeatherPage() {
       })
       .catch((e) => {
         if (loadEpochRef.current !== epoch) return;
-        setError(e instanceof Error ? e.message : "Could not load space weather");
+        setError(failureText(e, "Could not load space weather"));
       });
   }, []);
 
