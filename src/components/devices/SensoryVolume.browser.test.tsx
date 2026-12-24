@@ -722,6 +722,26 @@ it("lights the wrist contour at the original translucent skin opacity", async ()
   expect(edges).toBeGreaterThan(30);
 }, 30000);
 
+it("rotates through the release coordinates with or without an intermediate move", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  await screen.findByLabelText("Volume layers");
+  const overlay = container.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]")!;
+  overlay.scrollIntoView();
+  await screen.findByText("Yaw 0° · Tilt 0°");
+  for (const move of [false, true]) {
+    overlay.addEventListener("pointerdown", (event) => {
+      const { pointerId, clientX, clientY } = event;
+      if (move) {
+        fireEvent.pointerMove(overlay, { pointerId, clientX: clientX + 20, clientY: clientY + 10 });
+      }
+      fireEvent.pointerUp(overlay, { pointerId, clientX: clientX + 30, clientY: clientY + 20 });
+    }, { once: true });
+    await userEvent.click(overlay);
+    await screen.findByText(move ? "Yaw 41° · Tilt 21°" : "Yaw 21° · Tilt 10°");
+  }
+});
+
 it("keeps rotating when a second contact lifts and stops on primary cancellation", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
   click("3D volume");
