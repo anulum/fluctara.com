@@ -1095,6 +1095,28 @@ test("open a link to a body section with that section on the screen of a phone",
   }
 });
 
+test("shade only closed lung contours on the reference section", async ({ page }) => {
+  await page.goto("/human-holonomic-atlas/body.html#structure/male/lungs");
+  await expect(page.locator("#wname")).toContainText("Lungs");
+  await page.locator("#wl").fill("36");
+  const samples = await page.locator("#wx").evaluate((canvas: HTMLCanvasElement) => {
+    const ctx = canvas.getContext("2d")!;
+    const alpha = (x: number, y: number) => ctx.getImageData(x, y, 1, 1).data[3];
+    return {
+      open: alpha(339, 214),
+      closed: alpha(419, 232),
+      edge: alpha(376, 192),
+    };
+  });
+  expect(samples.open).toBe(0);
+  expect(samples.closed).toBeGreaterThan(0);
+  expect(samples.closed).toBeLessThan(samples.edge);
+  expect(samples.edge).toBeGreaterThanOrEqual(200);
+  await expect(page.locator("#wopen")).toHaveText("Lungs · 3 open contours shown without fill.");
+  await page.locator("#wl").fill("0");
+  await expect(page.locator("#wopen")).toBeEmpty();
+});
+
 test("lead from a body section to the same structure on the 3D body", async ({ page }) => {
   await page.goto("/human-holonomic-atlas/body.html#structure/female/uterus");
   const model = page.getByRole("link", { name: "Show it on the 3D body" });
