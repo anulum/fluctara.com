@@ -7,6 +7,7 @@
 // Fluctara — Personal N-of-1 Experiment Studio
 "use client";
 
+import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
@@ -56,7 +57,7 @@ function AccountStudies() {
       setError(null);
     } catch (cause) {
       if (loadEpochRef.current !== epoch) return;
-      setError(cause instanceof Error ? cause.message : "Could not load Experiment Studio");
+      setError(failureText(cause, "Could not load Experiment Studio"));
     }
   }, []);
 
