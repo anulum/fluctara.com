@@ -311,6 +311,40 @@ describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
     expect(measurement.rrIntervalsMs).toEqual([1000]);
   });
 
+  it("drops an incomplete RR packet without an error listener and reads the next one", async () => {
+    let notify: ((event: Event) => void) | null = null;
+    const characteristic: BleCharacteristicLike = {
+      value: null,
+      startNotifications: async () => characteristic,
+      stopNotifications: async () => characteristic,
+      addEventListener: (_type, listener) => {
+        notify = listener;
+      },
+      removeEventListener: () => {
+        notify = null;
+      },
+    };
+    const service = { getCharacteristic: async () => characteristic };
+    const server = { getPrimaryService: async () => service };
+    const bluetooth: NavigatorBluetoothLike = {
+      requestDevice: async () => ({
+        id: "strap", name: "Strap",
+        gatt: { connected: true, connect: async () => server, disconnect: () => undefined },
+      }),
+    };
+    const frames: number[][] = [];
+    const session = await connectBleHeartRateSensor({
+      bluetooth, onFrame: (frame) => frames.push(frame.samples.values),
+    });
+    for (const bytes of [[0x10, 60, 0], [0x00, 64]]) {
+      const value = new DataView(Uint8Array.from(bytes).buffer);
+      notify!({ target: { value } } as unknown as Event);
+    }
+    expect(frames).toEqual([[64]]);
+    await session.disconnect();
+    expect(notify).toBeNull();
+  });
+
   it("parses 8-bit/16-bit BPM, contact bits, energy expended, and 1/1024-s RR intervals", () => {
     expect(() => parseBleHeartRateMeasurement(new DataView(new ArrayBuffer(1)))).toThrow(
       /at least 2 bytes/,

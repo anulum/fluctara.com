@@ -368,7 +368,8 @@ export async function connectBleHeartRateSensor(options: {
     try {
       parsed = parseBleHeartRateMeasurement(view);
     } catch (error) {
-      options.onError?.(error instanceof Error ? error : new Error(String(error)));
+      // The parser and its DataView reads throw nothing but Error.
+      options.onError?.(error as Error);
       return;
     }
     const frame = bleHeartRateToSignalFrame(parsed, {
