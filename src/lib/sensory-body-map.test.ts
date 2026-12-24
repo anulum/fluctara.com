@@ -495,8 +495,8 @@ describe("sensory body map data and pure state derivation", () => {
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(68);
-  expect(new Set(associations).size).toBe(53);
+  expect(associations).toHaveLength(82);
+  expect(new Set(associations).size).toBe(67);
   const device = { device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash" };
   const sites = deriveSensorySiteStates(baseInput({
     catalog: [{ ...device, sample_rate: 0, eeg_channels: [] }],
@@ -542,3 +542,42 @@ it.each([["gforce_pro", "OYMotion gForcePro"], ["gforce_dual", "OYMotion gForceD
     ])).toEqual([["surface-emg", "not_integrated", "idle"]]);
   },
 );
+
+
+it.each([
+  [410, 2000, 0],
+  [411, 2000, 8],
+  [430, 512, 8],
+  [211, 2000, 64],
+  [212, 2000, 32],
+  [213, 2000, 16],
+  [214, 2000, 32],
+  [215, 2000, 64],
+  [221, 16000, 16],
+  [222, 16000, 32],
+  [223, 16000, 32],
+  [224, 16000, 64],
+  [225, 16000, 64],
+  [511, 4096, 24],
+] as const)("keeps eego EE-%i planned even if samples arrive", (model, sample_rate, count) => {
+  const device = {
+    device_type: `ant_neuro_ee_${model}`,
+    category: model === 410 ? "biofeedback" : "eeg",
+    display_name: `ANT Neuro eego EE-${model}`,
+  };
+  const sites = deriveSensorySiteStates(baseInput({
+    catalogState: "loaded",
+    catalog: [{
+      ...device, sample_rate, eeg_channels: Array.from({ length: count }, (_, i) => i + 1),
+      integration: "not_integrated", server_connectable: false,
+    }],
+    connections: {
+      eego: { ...device, samples_received: 2, last_sample_time: 10, connected_at: 1 },
+    },
+    deviceData: { device_id: "eego", timestamp: 10, eeg_channels: [[1]], emg_channels: [[2]] },
+  }));
+  expect(sites.filter(site => site.matchedCatalogEntries.length).map(site => [
+    site.spec.id, site.status, site.liveState,
+  ])).toEqual([["scalp-eeg", "not_integrated", "idle"]]);
+  expect(sites.some(site => site.spec.connectionDeviceTypes.includes(device.device_type))).toBe(false);
+});

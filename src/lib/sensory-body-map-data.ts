@@ -149,6 +149,24 @@ export const ANATOMY_SVG_PATHS: Readonly<Record<BodyView, AnatomySvgPaths>> = {
 };
 
 const SHARED_EXG = ["freeeeg32", "freeeeg128", "ironbci_32"] as const;
+// Planned eego electrode placements are catalogue entries only. The
+// driver can return either volts or ohms in the same rows.
+const EEGO_MODELS = [
+  "ant_neuro_ee_410",
+  "ant_neuro_ee_411",
+  "ant_neuro_ee_430",
+  "ant_neuro_ee_211",
+  "ant_neuro_ee_212",
+  "ant_neuro_ee_213",
+  "ant_neuro_ee_214",
+  "ant_neuro_ee_215",
+  "ant_neuro_ee_221",
+  "ant_neuro_ee_222",
+  "ant_neuro_ee_223",
+  "ant_neuro_ee_224",
+  "ant_neuro_ee_225",
+  "ant_neuro_ee_511",
+] as const;
 const MUSE_2016 = ["muse_2016", "muse_2016_bled"] as const;
 
 /** Complete set of 20 anatomical sensory measurement and actuation interfaces. */
@@ -164,7 +182,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary:
       "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, BrainBit, Enophone, Callibri, FreeEEG, IronBCI, Neurosity Crown, and LSL streams.",
     modalities: ["EEG", "Slow-wave phase", "Band power"],
-    catalogueDeviceTypes: ["synthetic_eeg", "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", "pieeg", ...MUSE_2016, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
+    catalogueDeviceTypes: ["synthetic_eeg", ...EEGO_MODELS, "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", "pieeg", ...MUSE_2016, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
     connectionDeviceTypes: [
       "synthetic_eeg",
       "openbci_cyton",
