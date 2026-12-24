@@ -269,7 +269,12 @@ export function parseBleHeartRateMeasurement(view: DataView): ParsedBleHeartRate
 
   const rrIntervalsMs: number[] = [];
   if (hasRrIntervals) {
-    while (offset + 2 <= view.byteLength) {
+    // HRS 1.0 §3.1.1.4 requires at least one complete uint16 when bit 4 is set.
+    const remaining = view.byteLength - offset;
+    if (remaining < 2 || remaining % 2 !== 0) {
+      throw new Error("BLE 0x2A37 missing or incomplete RR interval");
+    }
+    while (offset < view.byteLength) {
       const raw1024 = view.getUint16(offset, true);
       rrIntervalsMs.push((raw1024 * 1000) / 1024);
       offset += 2;
@@ -332,6 +337,8 @@ export function bleHeartRateToSignalFrame(
 export async function connectBleHeartRateSensor(options: {
   bluetooth: NavigatorBluetoothLike;
   onFrame: (frame: SignalFrameV1, parsed: ParsedBleHeartRate) => void;
+  /** Report invalid notifications without interrupting the next measurement. */
+  onError?: (error: Error) => void;
   streamId?: string;
   /** Cancel a pending chooser or connection before handing the session to its owner. */
   signal?: AbortSignal;
@@ -357,7 +364,13 @@ export async function connectBleHeartRateSensor(options: {
     const view = target?.value ?? characteristic?.value;
     if (!view) return;
     seq += 1;
-    const parsed = parseBleHeartRateMeasurement(view);
+    let parsed: ParsedBleHeartRate;
+    try {
+      parsed = parseBleHeartRateMeasurement(view);
+    } catch (error) {
+      options.onError?.(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
     const frame = bleHeartRateToSignalFrame(parsed, {
       streamId,
       sourceId,

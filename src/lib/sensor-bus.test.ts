@@ -295,6 +295,22 @@ describe("buildSignalFrame", () => {
 });
 
 describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
+  it("requires whole RR intervals when the measurement declares them", () => {
+    for (const bytes of [
+      [0x10, 60],
+      [0x10, 60, 0],
+      [0x10, 60, 0, 4, 0],
+      [0x19, 60, 0, 1, 0],
+      [0x19, 60, 0, 1, 0, 0, 4, 0],
+    ]) {
+      const view = new DataView(Uint8Array.from(bytes).buffer);
+      expect(() => parseBleHeartRateMeasurement(view)).toThrow(/RR interval/);
+    }
+    const packet = Uint8Array.of(0xff, 0x19, 60, 0, 1, 0, 0, 4, 0xff);
+    const measurement = parseBleHeartRateMeasurement(new DataView(packet.buffer, 1, 7));
+    expect(measurement.rrIntervalsMs).toEqual([1000]);
+  });
+
   it("parses 8-bit/16-bit BPM, contact bits, energy expended, and 1/1024-s RR intervals", () => {
     expect(() => parseBleHeartRateMeasurement(new DataView(new ArrayBuffer(1)))).toThrow(
       /at least 2 bytes/,
@@ -412,9 +428,11 @@ describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
       },
     };
 
+    const errors: Error[] = [];
     const frames: number[][] = [];
     const session = await connectBleHeartRateSensor({
       bluetooth: bt,
+      onError: (err) => errors.push(err),
       onFrame: (f) => frames.push(f.samples.values),
     });
     expect(session.label).toBe("ble-hr-device");
@@ -427,6 +445,12 @@ describe("BLE 0x180D / 0x2A37 parser and Web Bluetooth session", () => {
     characteristic.value = null;
     savedListener!({ target: { value: null } } as unknown as Event);
     expect(frames).toHaveLength(1);
+
+    const partial = new DataView(Uint8Array.of(0x10, 60, 0, 4, 0).buffer);
+    savedListener!({ target: { value: partial } } as unknown as Event);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]?.message).toMatch(/RR interval/);
+    expect(frames).toEqual([[1000]]);
 
     // Event target carries DataView directly
     const directView = new DataView(new Uint8Array([0x00, 64]).buffer);
