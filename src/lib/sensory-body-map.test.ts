@@ -341,6 +341,24 @@ describe("sensory body map data and pure state derivation", () => {
     },
   );
 
+  it("leaves a site idle when the device frame has no channel kind for it", () => {
+    const usb = {
+      device_type: "freeeeg32", category: "eeg", display_name: "FreeEEG32", samples_received: 4,
+      last_sample_time: 10, connected_at: 1,
+    };
+    const input = baseInput({
+      connections: { usb },
+      deviceData: { device_id: "usb", timestamp: 10, eeg_channels: [[1]], emg_channels: [[1]] },
+    });
+    const derive = (id: string) => {
+      const spec = SENSORY_SITE_SPECS.find((site) => site.id === id)!;
+      return deriveSensorySiteStates(input, [{ ...spec, connectionDeviceTypes: ["freeeeg32"] }])[0];
+    };
+    expect(derive("surface-emg").liveState).toBe("live");
+    expect(derive("wrist-autonomic").liveState).toBe("idle");
+    expect(derive("wrist-autonomic").activeStreamNotes).toEqual([]);
+  });
+
   it.each(["muse_2016", "muse_2016_bled"])(
     "keeps motion and EEG independent on %s",
     (device_type) => {
