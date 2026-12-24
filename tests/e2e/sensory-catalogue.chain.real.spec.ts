@@ -79,53 +79,63 @@ test("all directory sites and feedback endpoints resolve to the same anatomy", (
   expect(pairs.sort()).toEqual(published.sort());
 });
 
-test("open every published location from its real catalogue card without connecting", async ({ page }) => {
-  const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
-  await page.context().addCookies([
-    { name: "fl_access", value: operator.token, url: app_origin },
-    { name: "fl_csrf", value: operator.csrf, url: app_origin },
-  ]);
-  const writes: string[] = [];
-  page.on("request", request => {
-    const path = new URL(request.url()).pathname;
-    if (path.startsWith("/api/v1/devices/") && !["GET", "OPTIONS"].includes(request.method())) {
-      writes.push(path);
-    }
-  });
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  const response = page.waitForResponse("**/api/v1/devices/catalog");
-  await page.goto("/devices/");
-  const catalogue = await response;
-  expect(catalogue.status()).toBe(200);
-  const { devices }: { devices: DeviceCatalogEntry[] } = await catalogue.json();
-  const entries = publicDirectory().guide.device_directory;
-  expect(entries.length).toBeGreaterThan(0);
-  expect(devices.map(d => d.device_type).sort()).toEqual(entries.map(d => d.device_type).sort());
-  const map = page.getByRole("region", { name: "Sensory body map" });
-  for (const device of entries) {
-    const { device_type, display_name, integration, primary_site_id, site_ids } = device;
-    expect(devices.find(d => d.device_type === device_type)).toMatchObject({
-      device_type, display_name, integration,
+// Separate the three disjoint placement groups so a growing catalogue does not
+// put all round trips under one timeout. Each run checks the entire API inventory.
+for (const group of ["multiple sites", "scalp only", "other single sites"]) {
+  test(`open every published location from its real catalogue card without connecting: ${group}`, async ({ page }) => {
+    const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
+    await page.context().addCookies([
+      { name: "fl_access", value: operator.token, url: app_origin },
+      { name: "fl_csrf", value: operator.csrf, url: app_origin },
+    ]);
+    const writes: string[] = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/api/v1/devices/") && !["GET", "OPTIONS"].includes(request.method())) {
+        writes.push(path);
+      }
     });
-    expect(site_ids.length, device_type).toBeGreaterThan(0);
-    expect(site_ids[0]).toBe(primary_site_id);
-    const card = page.getByRole("group", { name: `Map sites for ${display_name}`, exact: true });
-    const buttons = card.getByRole("button");
-    await expect(buttons).toHaveCount(site_ids.length);
-    for (const [index, id] of site_ids.entries()) {
-      const site = SENSORY_SITE_SPECS.find(s => landmark(s.id) === landmark(id))!;
-      const origin = buttons.nth(index);
-      await expect(origin).toHaveText(site.label);
-      await origin.click();
-      const preview = map.getByRole("group", { name: `Explore ${display_name}`, exact: true });
-      await expect(preview).toBeFocused();
-      await expect(map.locator("g[data-site-id][aria-pressed=true]")).toHaveAttribute("data-site-id", site.id);
-      await preview.getByRole("button", { name: "Back to device" }).click();
-      await expect(origin).toBeFocused();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const response = page.waitForResponse("**/api/v1/devices/catalog");
+    await page.goto("/devices/");
+    const catalogue = await response;
+    expect(catalogue.status()).toBe(200);
+    const { devices }: { devices: DeviceCatalogEntry[] } = await catalogue.json();
+    const entries = publicDirectory().guide.device_directory;
+    expect(entries.length).toBeGreaterThan(0);
+    expect(devices.map(d => d.device_type).sort()).toEqual(entries.map(d => d.device_type).sort());
+    const map = page.getByRole("region", { name: "Sensory body map" });
+    let visited = 0;
+    for (const device of entries) {
+      const { device_type, display_name, integration, primary_site_id, site_ids } = device;
+      expect(devices.find(d => d.device_type === device_type)).toMatchObject({
+        device_type, display_name, integration,
+      });
+      expect(site_ids.length, device_type).toBeGreaterThan(0);
+      expect(site_ids[0]).toBe(primary_site_id);
+      const placement = site_ids.length > 1 ? "multiple sites"
+        : primary_site_id === "scalp-eeg" ? "scalp only" : "other single sites";
+      if (placement !== group) continue;
+      visited++;
+      const card = page.getByRole("group", { name: `Map sites for ${display_name}`, exact: true });
+      const buttons = card.getByRole("button");
+      await expect(buttons).toHaveCount(site_ids.length);
+      for (const [index, id] of site_ids.entries()) {
+        const site = SENSORY_SITE_SPECS.find(s => landmark(s.id) === landmark(id))!;
+        const origin = buttons.nth(index);
+        await expect(origin).toHaveText(site.label);
+        await origin.click();
+        const preview = map.getByRole("group", { name: `Explore ${display_name}`, exact: true });
+        await expect(preview).toBeFocused();
+        await expect(map.locator("g[data-site-id][aria-pressed=true]")).toHaveAttribute("data-site-id", site.id);
+        await preview.getByRole("button", { name: "Back to device" }).click();
+        await expect(origin).toBeFocused();
+      }
     }
-  }
-  expect(writes).toEqual([]);
-});
+    expect(visited).toBeGreaterThan(0);
+    expect(writes).toEqual([]);
+  });
+}
 
 test("Enophone, BrainBit and Muse send distinct connection settings and respect device qualification", async ({ page }) => {
   const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
@@ -328,6 +338,9 @@ test("3D annotations follow display density while the viewer stays open", async 
       });
       // Let Chromium deliver pending media query changes without resizing the page.
       await page.emulateMedia({ colorScheme: scale >= 2 ? "dark" : "light" });
+      // The CDP command can finish before Chromium applies the new density.
+      // Start the overlay assertion only when the page sees the requested scale.
+      await page.waitForFunction(ratio => window.devicePixelRatio === ratio, scale);
       await expect.poll(() => overlay.evaluate((canvas: HTMLCanvasElement, ratio) =>
         devicePixelRatio === ratio && canvas.clientWidth > 0 && canvas.clientHeight > 0 &&
         canvas.width === Math.round(canvas.clientWidth * Math.min(2, ratio)) &&
@@ -340,4 +353,43 @@ test("3D annotations follow display density while the viewer stays open", async 
   }
   await map.getByRole("button", { name: "2D atlas" }).click();
   await expect(overlay).toHaveCount(0);
+});
+
+test("compare female and male anatomy from the real catalogue in the same chest view", async ({ page }) => {
+  const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
+  await page.context().addCookies([
+    { name: "fl_access", value: operator.token, url: app_origin },
+    { name: "fl_csrf", value: operator.csrf, url: app_origin },
+  ]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/devices/");
+  const map = page.getByRole("region", { name: "Sensory body map" });
+  await map.getByRole("button", { name: "3D volume" }).click();
+  const reference = map.getByLabel("Reference anatomy", { exact: true });
+  const region = map.getByLabel("Atlas region", { exact: true });
+  const scene = map.locator(".volume-scene");
+  await scene.scrollIntoViewIfNeeded();
+  for (const variant of ["female", "male"]) {
+    const response = page.waitForResponse(res =>
+      new URL(res.url()).pathname === `/api/v1/catalogue/anatomy/${variant}`);
+    if (variant === "female") await reference.selectOption(variant);
+    else await map.getByRole("button", { name: "Compare male" }).click();
+    const pack = await response;
+    expect(pack.status()).toBe(200);
+    expect(pack.headers()["content-type"]).toContain("application/octet-stream");
+    await expect(reference).toBeEnabled({ timeout: 30_000 });
+    await expect(reference).toHaveValue(variant);
+    await expect(map.getByRole("button", { name: "Body atlas", exact: true })).toHaveAttribute("aria-pressed", "true");
+    if (variant === "female") await region.selectOption("chest");
+    await expect(region).toHaveValue("chest");
+    await expect.poll(() => scene.locator("canvas").first().evaluate((canvas: HTMLCanvasElement) => {
+      const gl = canvas.getContext("webgl2");
+      return Boolean(gl && !gl.isContextLost() && gl.getParameter(gl.CURRENT_PROGRAM));
+    })).toBe(true);
+  }
+  await map.getByRole("button", { name: "Compare female" }).click();
+  await expect(reference).toHaveValue("female");
+  await expect(region).toHaveValue("chest");
+  await map.getByRole("button", { name: "2D atlas" }).click();
+  await expect(scene).toHaveCount(0);
 });
