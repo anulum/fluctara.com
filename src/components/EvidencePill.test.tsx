@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ClaimEvidenceDisclosure } from "@/lib/claims-api";
+import { resolveReviewedEvidence } from "@/lib/reviewed-evidence";
 import {
   EVIDENCE_CLASSES_ORDER,
   EVIDENCE_LABELS,
@@ -85,5 +87,33 @@ describe("EvidencePill", () => {
     expect(
       screen.getByText("Mixed evidence: Established science · Esoteric tradition (r2,r1)"),
     ).toHaveAttribute("data-evidence-state", "mixed");
+  });
+
+  it("names every revision when several reviewed claims share one evidence class", () => {
+    const claim = (claim_id: string, revision: number): ClaimEvidenceDisclosure => ({
+      claim_id,
+      revision,
+      origin: "evidence_review",
+      stage: "replicated",
+      disposition: "active",
+      expired: false,
+      active_for_disclosure: true,
+      evidence_class: "established_science",
+      evidence_label: "Established science",
+      source: { source_id: "proto-1", source_version: "1", source_sha256: `sha256:${"a".repeat(64)}` },
+      evidence: [],
+      expires_at: "2099-01-01T00:00:00Z",
+    });
+    const disclosure = resolveReviewedEvidence({
+      disclosures: [claim("c1", 4), claim("c2", 7)],
+      claimsState: "ready",
+      sourceIds: ["proto-1"],
+    });
+
+    render(<EvidencePill disclosure={disclosure} />);
+
+    const pill = screen.getByText("Established science · r4,r7");
+    expect(pill).toHaveAttribute("data-evidence-state", "verified");
+    expect(pill).toHaveAttribute("data-claim-revisions", "4,7");
   });
 });
