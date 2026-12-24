@@ -543,6 +543,38 @@ describe("DevicesPage", () => {
     });
   });
 
+  it("keeps a serial board unconnected while its catalogue entry names no input rows", async () => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [localBoard("freeeeg32", "FreeEEG32", 512, 0)] });
+    apiMock.capabilities.mockResolvedValue([descriptor("freeeeg32", "present", "one")]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^FreeEEG32/ }));
+    const connect = await screen.findByRole("button", { name: "Connect FreeEEG32" });
+    await user.type(screen.getByLabelText("Local serial port"), "COM3");
+    expect(screen.getByText(/did not provide shared input rows/)).toHaveTextContent("Refresh the catalogue");
+    expect(screen.getByRole("button", { name: "Add montage row" })).toBeDisabled();
+    expect(connect).toBeDisabled();
+  });
+
+  it("blocks the connection again when a shared row loses its signal choice", async () => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [localBoard("freeeeg32", "FreeEEG32", 512, 32)] });
+    apiMock.capabilities.mockResolvedValue([descriptor("freeeeg32", "present", "one")]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^FreeEEG32/ }));
+    const connect = await screen.findByRole("button", { name: "Connect FreeEEG32" });
+    await user.type(screen.getByLabelText("Local serial port"), "COM3");
+    await user.click(screen.getByRole("button", { name: "Add montage row" }));
+    await user.type(screen.getByLabelText("Physical row 1"), "4");
+    const modality = screen.getByLabelText("Modality 1");
+    await user.selectOptions(modality, "emg");
+    expect(connect).toBeEnabled();
+    fireEvent.change(modality, { target: { value: "" } });
+    expect(modality).toHaveDisplayValue("Choose a signal");
+    expect(screen.getByText(/Choose EMG or ECG/)).toBeInTheDocument();
+    expect(connect).toBeDisabled();
+  });
+
   it("submits a valid BrainFlow montage only for the selected connection", async () => {
     apiMock.deviceCatalog.mockResolvedValue({
       devices: [{
