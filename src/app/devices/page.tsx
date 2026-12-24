@@ -130,6 +130,11 @@ function fixedBrainFlow(entry: DeviceCatalogEntry) {
   }
 }
 
+/** Discovery accepts an empty address. A supplied address must have six hexadecimal pairs. */
+function invalidBluetoothAddress(enabled: boolean, mac: string): boolean {
+  return enabled && mac !== "" && !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac);
+}
+
 /** Keep the port or Bluetooth address local to one selected headset and account. */
 function FixedBrainFlowConnection({
   legacy, bluetoothAddress = false, description, busy, name, onConnect,
@@ -145,7 +150,7 @@ function FixedBrainFlowConnection({
   const serial = port.trim();
   const [address, setAddress] = useState("");
   const mac = address.trim();
-  const invalidMac = bluetoothAddress && mac !== "" && !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac);
+  const invalidMac = invalidBluetoothAddress(bluetoothAddress, mac);
   return (
     <>
       <p className="w-full text-sm text-muted">
@@ -226,17 +231,11 @@ export default function DevicesPage() {
   return <DeviceWorkspace key={user.id} accountId={user.id} />;
 }
 
-/** Remount the device controls, streams and pending requests together on account changes. */
-function DeviceWorkspace({ accountId }: { accountId: string }) {
-  const delivery = useSyncExternalStore(
-    subscribeSessionDelivery,
-    sessionDeliveryState,
-    sessionDeliveryState,
-  );
-  const compiledAudioSlot = useSharedAudioSlot("session-compiled");
-  const protocolAudioSlot = useSharedAudioSlot("session-protocol");
-  const activeCompiledSession =
-    delivery.accountId === accountId ? delivery.compiled : null;
+/** Route MIDI to the playing slot first, then a loaded slot, retaining its level ceiling. */
+function midiAudioTarget(
+  compiledAudioSlot: ReturnType<typeof useSharedAudioSlot>,
+  protocolAudioSlot: ReturnType<typeof useSharedAudioSlot>,
+) {
   const activeMidiAudioSlot: SharedAudioSlotId | null = compiledAudioSlot.playing
     ? "session-compiled"
     : protocolAudioSlot.playing
@@ -252,6 +251,21 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
       : activeMidiAudioSlot === "session-protocol"
         ? protocolAudioSlot.levelCeiling
         : null;
+  return { activeMidiAudioSlot, activeAudioLevelCeiling };
+}
+
+/** Remount the device controls, streams and pending requests together on account changes. */
+function DeviceWorkspace({ accountId }: { accountId: string }) {
+  const delivery = useSyncExternalStore(
+    subscribeSessionDelivery,
+    sessionDeliveryState,
+    sessionDeliveryState,
+  );
+  const compiledAudioSlot = useSharedAudioSlot("session-compiled");
+  const protocolAudioSlot = useSharedAudioSlot("session-protocol");
+  const activeCompiledSession =
+    delivery.accountId === accountId ? delivery.compiled : null;
+  const { activeMidiAudioSlot, activeAudioLevelCeiling } = midiAudioTarget(compiledAudioSlot, protocolAudioSlot);
 
   const [catalog, setCatalog] = useState<DeviceCatalogEntry[]>([]);
   const [catalogState, setCatalogState] = useState<CatalogLoadState>("loading");

@@ -26,6 +26,36 @@ const PRESETS = [
 const INPUT_CLASS = "rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-foreground";
 const CONNECT_CLASS = "rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50";
 
+/** Validate assignments against the board's physical rows and reject duplicate preset-row pairs. */
+function validateMontage(rows: readonly DraftChannel[], sharedRows?: readonly number[]) {
+  const limit = sharedRows ? Math.min(64, sharedRows.length) : 64;
+
+  const montage = rows.flatMap<BrainFlowExgChannel>(({ preset, row, modality }) => {
+    const value = Number(row);
+    if (!/^\d+$/.test(row) || value > 65535 || !modality) return [];
+    if (sharedRows && (
+      preset !== 0 || !sharedRows.includes(value) || (modality !== "emg" && modality !== "ecg")
+    )) return [];
+    return [{ preset, row: value, modality }];
+  });
+  const distinctRows = new Set(montage.map(({ preset, row }) => `${preset}:${row}`));
+  const valid = rows.length <= limit && rows.length === montage.length && distinctRows.size === montage.length;
+  return { limit, montage, valid };
+}
+
+/** Describe the board's available physical inputs and their default assignments. */
+function montageGuidance(limit: number, sharedRows?: readonly number[]) {
+  const inputs = sharedRows?.every((row, index) => row === index + 1)
+    ? `1–${sharedRows.length}`
+    : sharedRows?.join(", ");
+
+  return limit === 0
+    ? "The catalogue did not provide shared input rows. Refresh the catalogue before connecting."
+    : sharedRows
+    ? `Physical rows ${inputs} default to EEG. Assign up to ${limit} inputs to EMG or ECG on the default preset for this connection. Remove a row to restore EEG.`
+    : "Assign shared rows using the connected board’s BrainFlow descriptor. Empty montage settings use the board defaults.";
+}
+
 /** Collect optional per-connection assignments using physical BrainFlow row indices. */
 export function BrainFlowMontageEditor({
   device,
@@ -44,22 +74,7 @@ export function BrainFlowMontageEditor({
   const [port, setPort] = useState("");
   const serial = sharedRows ? port.trim() : undefined;
   const modalities = sharedRows ? SERIAL_OVERRIDES : MODALITIES;
-  const limit = sharedRows ? Math.min(64, sharedRows.length) : 64;
-
-  const inputs = sharedRows?.every((row, index) => row === index + 1)
-    ? `1–${sharedRows.length}`
-    : sharedRows?.join(", ");
-
-  const montage = rows.flatMap<BrainFlowExgChannel>(({ preset, row, modality }) => {
-    const value = Number(row);
-    if (!/^\d+$/.test(row) || value > 65535 || !modality) return [];
-    if (sharedRows && (
-      preset !== 0 || !sharedRows.includes(value) || (modality !== "emg" && modality !== "ecg")
-    )) return [];
-    return [{ preset, row: value, modality }];
-  });
-  const distinctRows = new Set(montage.map(({ preset, row }) => `${preset}:${row}`));
-  const valid = rows.length <= limit && rows.length === montage.length && distinctRows.size === montage.length;
+  const { limit, montage, valid } = validateMontage(rows, sharedRows);
 
   function changeRow(id: number, fields: Partial<Omit<DraftChannel, "id">>) {
     setRows((current) => current.map((row) => row.id === id ? { ...row, ...fields } : row));
@@ -84,11 +99,7 @@ export function BrainFlowMontageEditor({
       <fieldset disabled={busy} className="grid gap-3 rounded-xl border border-border p-3 text-sm">
         <legend className="px-1 font-medium">ExG montage</legend>
         <p className="text-muted">
-          {limit === 0
-            ? "The catalogue did not provide shared input rows. Refresh the catalogue before connecting."
-            : sharedRows
-            ? `Physical rows ${inputs} default to EEG. Assign up to ${limit} inputs to EMG or ECG on the default preset for this connection. Remove a row to restore EEG.`
-            : "Assign shared rows using the connected board’s BrainFlow descriptor. Empty montage settings use the board defaults."}
+          {montageGuidance(limit, sharedRows)}
         </p>
         {rows.map(({ id, preset, row, modality }, index) => (
           <div key={id} className="flex flex-wrap items-end gap-2">

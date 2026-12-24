@@ -181,6 +181,17 @@ function observedChannels(site: string, frame: DeviceData): number {
   }
 }
 
+/** Count channels only in this connection's frame, using the site's modality for shared devices. */
+function connectionChannelCount(
+  data: SensoryBodyMapRuntimeInput["deviceData"],
+  connectionId: string,
+  site: string,
+  scoped: boolean,
+) {
+  const frame = data?.device_id === connectionId ? data : null;
+  return scoped ? frame && observedChannels(site, frame) : frame?.eeg_channels?.length;
+}
+
 /**
  * Reconcile static anatomical sensory specifications against live server connections,
  * browser sensor-bus streams, and shared audio playback without ever overstating
@@ -221,11 +232,8 @@ export function deriveSensorySiteStates(
         continue;
       }
       const isSynthetic = conn.device_type.startsWith("synthetic");
-      const frame = input.deviceData?.device_id === connectionId ? input.deviceData : null;
       const scoped = FRAME_SCOPED.has(conn.device_type);
-      const count = scoped
-        ? frame && observedChannels(spec.id, frame)
-        : frame?.eeg_channels?.length;
+      const count = connectionChannelCount(input.deviceData, connectionId, spec.id, scoped);
       if (scoped && !count) continue;
       const channelSuffix = count ? `, ${count} ch` : "";
       activeStreamNotes.push(`${conn.display_name} (${conn.samples_received} frames${channelSuffix})`);
