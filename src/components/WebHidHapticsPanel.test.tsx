@@ -43,6 +43,7 @@ describe("WebHidHapticsPanel", () => {
       />,
     );
 
+    expect(screen.getByText(/Per-session somatic safety confirmation/).closest('[lang="en"][translate="no"]')).toBeInTheDocument();
     const dsBtn = screen.getByRole("button", { name: "Pair DualSense" });
     const jcBtn = screen.getByRole("button", { name: "Pair Joy-Con LRA" });
     expect(dsBtn).toBeDisabled();

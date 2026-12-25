@@ -335,6 +335,7 @@ describe("ProtocolAudioPanel details", () => {
     render(<ProtocolAudioPanel kind="gamma" owner="owner-1" />);
     expect(await screen.findByText("40Hz Gamma Stimulation · suggested 60 min")).toBeInTheDocument();
     expect(screen.getByText("Do not use if you have")).toBeInTheDocument();
+    expect(screen.getByText("Severe hearing impairment").closest('[lang="en"][translate="no"]')).toBeInTheDocument();
     expect(screen.getByText("Severe hearing impairment")).toBeInTheDocument();
     expect(screen.getByText("Cited: Iaccarino et al., Nature 2016; Martorell et al., Cell 2019")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "40 Hz gamma" })).toBeInTheDocument();

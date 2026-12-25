@@ -233,6 +233,7 @@ describe("PrivacyPage", () => {
     const user = userEvent.setup();
     render(<PrivacyPage />);
     expect(await screen.findByText("Connected device and provider operation")).toBeInTheDocument();
+    expect(screen.getByText("Connected device and provider operation").closest('[lang="en"][translate="no"]')).toBeInTheDocument();
     expect(screen.getByText(/no tracking banner is shown/i)).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Policy region recorded with new choices"), "ch");
     await user.click(screen.getByRole("button", { name: "Allow" }));

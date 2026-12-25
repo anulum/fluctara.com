@@ -659,7 +659,7 @@ function PrivacyContent({
           </p>
         </section>
 
-        <section className="mt-6 space-y-3" aria-labelledby="optional-purposes">
+        <section lang="en" translate="no" className="mt-6 space-y-3" aria-labelledby="optional-purposes">
           <h2 id="optional-purposes" className="text-lg font-semibold">Optional purposes</h2>
           {(registry?.purposes.filter((purpose) => purpose.optional) ?? []).map((purpose) => {
             const decision = decisionsByPurpose.get(purpose.id);

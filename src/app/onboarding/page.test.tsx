@@ -199,6 +199,7 @@ describe("OnboardingPage calibration journey", () => {
 
     const save = screen.getByRole("button", { name: "Save calibration" });
     expect(save).toBeDisabled();
+    expect(screen.getByLabelText("Save personalisation choices").closest('[lang="en"][translate="no"]')).toBeInTheDocument();
     await user.click(screen.getByLabelText("Save personalisation choices"));
     expect(save).toBeEnabled();
     await user.click(save);

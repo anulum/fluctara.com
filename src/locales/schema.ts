@@ -72,6 +72,8 @@ export interface LocaleCatalogue {
     saveError: string;
     /** Interface language dropdown label. */
     interfaceLanguage: string;
+    /** Which text takes precedence and when reviewed translations are available. */
+    languageNotice: string;
     /** Pluralised count of available interface languages. */
     languagesAvailable: string;
     /** Accessibility fieldset legend. */

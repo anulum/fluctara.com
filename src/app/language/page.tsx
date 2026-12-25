@@ -266,6 +266,7 @@ function LanguageContent() {
             value={prefs.language}
             onChange={(e) => update("language", e.target.value)}
             aria-label={messages.language.interfaceLanguage}
+            aria-describedby="language-notice"
             className="mt-1 min-h-11 w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-foreground"
           >
             {languages.map((l) => (
@@ -278,6 +279,10 @@ function LanguageContent() {
             {formatMessage(messages.language.languagesAvailable, { count: languages.length }, prefs.language)}
           </span>
         </label>
+
+        <p id="language-notice" className="mt-2 text-sm text-muted">
+          {messages.language.languageNotice}
+        </p>
 
         <TimeZoneSetting />
 

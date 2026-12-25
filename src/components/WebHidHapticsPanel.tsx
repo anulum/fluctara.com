@@ -296,7 +296,7 @@ export function WebHidHapticsPanel({
         </p>
       ) : (
         <>
-          <fieldset className="mt-3 space-y-1.5 rounded-lg border border-border/60 p-3">
+          <fieldset lang="en" translate="no" className="mt-3 space-y-1.5 rounded-lg border border-border/60 p-3">
             <legend className="px-1 text-xs font-medium text-muted">
               Per-session somatic safety confirmation (required)
             </legend>

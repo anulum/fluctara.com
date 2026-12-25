@@ -125,7 +125,9 @@ describe("LanguagePage", () => {
     const user = userEvent.setup();
     render(<LanguagePage />);
     const select = await screen.findByLabelText("Interface language");
+    expect(select).toHaveAccessibleDescription(/English is the default.*English text takes precedence/);
     await user.selectOptions(select, "sk");
+    expect(select).toHaveAccessibleDescription(/rozhoduje anglické znenie.*odbornou kontrolou/);
 
     expect(
       await screen.findByRole("heading", { name: "Jazyk a prístupnosť" }),

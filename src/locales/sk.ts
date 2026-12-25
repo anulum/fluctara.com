@@ -70,6 +70,8 @@ export const SK_CATALOGUE: LocaleCatalogue = {
     loadError: "Jazyky sa nepodarilo načítať",
     saveError: "Nastavenia sa nepodarilo uložiť",
     interfaceLanguage: "Jazyk rozhrania",
+    languageNotice:
+      "Predvoleným jazykom je angličtina. Pri rozdieloch v preklade rozhoduje anglické znenie. Bezpečnostné informácie, súhlasy a kontraindikácie zostávajú v angličtine, kým ich preklad neprejde odbornou kontrolou.",
     languagesAvailable:
       "{count, plural, =0 {Žiadne dostupné jazyky} one {# dostupný jazyk} few {# dostupné jazyky} many {# dostupného jazyka} other {# dostupných jazykov}}",
     accessibility: "Prístupnosť",

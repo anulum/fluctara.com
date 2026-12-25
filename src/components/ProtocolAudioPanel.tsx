@@ -156,7 +156,7 @@ export function ProtocolAudioPanel({ kind, owner }: ProtocolAudioPanelProps) {
         </p>
       )}
       {info && info.contraindications.length > 0 && (
-        <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
+        <div lang="en" translate="no" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-400">
           <p className="font-medium">Do not use if you have</p>
           <ul className="mt-1 list-disc pl-5">
             {info.contraindications.map((item) => (

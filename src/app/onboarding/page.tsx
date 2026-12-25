@@ -336,7 +336,7 @@ function StepContent({
     );
   }
   return (
-    <div className="space-y-5 text-sm">
+    <div lang="en" translate="no" className="space-y-5 text-sm">
       <div className="rounded-xl border border-border bg-surface-2 p-4">
         <h2 className="font-medium">What will be saved</h2>
         <ul className="mt-2 space-y-1 text-muted">

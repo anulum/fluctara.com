@@ -70,6 +70,8 @@ export const EN_CATALOGUE: LocaleCatalogue = {
     loadError: "Could not load languages",
     saveError: "Could not save preferences",
     interfaceLanguage: "Interface language",
+    languageNotice:
+      "English is the default. If translations differ, the English text takes precedence. Safety information, consent forms and contraindications stay in English until their translations have been reviewed.",
     languagesAvailable:
       "{count, plural, =0 {No languages available} one {# language available} other {# languages available}}",
     accessibility: "Accessibility",
