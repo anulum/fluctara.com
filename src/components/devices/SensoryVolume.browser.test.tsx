@@ -153,6 +153,13 @@ it("distinguishes fresh device cadence from synthetic, invalid and stale frames"
   const expired = { ...connection, recent_signals: {} };
   rerender(<SensoryBodyMap {...props} connections={{ a: expired }} deviceData={fresh} />);
   expect(await screen.findByText(fallback)).toBeVisible();
+  const strap = { ...connection, device_type: "generic_ble_hr", display_name: "BLE strap" };
+  const bpmOnly = { device_id: "a", timestamp: Date.now() / 1000, hr_bpm: 75 };
+  rerender(<SensoryBodyMap {...props} connections={{ a: strap }} deviceData={bpmOnly} />);
+  expect(await screen.findByText(fallback)).toBeVisible();
+  const interval = { ...bpmOnly, hr_rr_ms: 802 };
+  rerender(<SensoryBodyMap {...props} connections={{ a: strap }} deviceData={interval} />);
+  expect(await screen.findByText(/BLE strap · R–R 802 ms/)).toBeVisible();
   const recorded = { ...fresh, hr_rr_ms: 815, frame: { source: { simulated: true } } };
   rerender(<SensoryBodyMap {...props} connections={{ a: connection }} deviceData={recorded} />);
   expect(await screen.findByText(/Simulated · R–R 815 ms/)).toBeVisible();

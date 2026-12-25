@@ -881,3 +881,36 @@ it.each([
     ["surface-emg", "simulated", ["Explore (4 samples, 1 ch) · simulated"]],
   ]);
 });
+
+it.each(["generic_ble_hr", "movesense_hr2", "movesense_flash"])(
+  "requires a measured heart signal from the matching %s connection",
+  (device_type) => {
+    const strap: DeviceConnection = {
+      device_type, category: "hr", display_name: "Strap", connected_at: 10,
+      samples_received: 0, last_sample_time: null,
+    };
+    const state = (deviceData: SensoryBodyMapRuntimeInput["deviceData"], connection = strap) =>
+      deriveSensorySiteStates(baseInput({ connections: { strap: connection }, deviceData }))
+        .find(site => site.spec.id === "chest-hr")!.liveState;
+    const sample = { device_id: "strap", timestamp: 11, hr_bpm: 72 };
+    expect(state(null)).toBe("idle");
+    expect(state({ ...sample, device_id: "other" })).toBe("idle");
+    expect(state({ ...sample, hr_bpm: 0, hr_rr_ms: Infinity })).toBe("idle");
+    expect(state(sample)).toBe("live");
+    expect(state({ device_id: "strap", timestamp: 11, rr_intervals_ms: [833] })).toBe("live");
+    expect(state(sample, { ...strap, recent_signals: {} })).toBe("idle");
+    const rr = { channels: 1, remaining_ms: 900, simulated: false };
+    expect(state(null, { ...strap, recent_signals: { rr } })).toBe("live");
+  },
+);
+
+it("waits for a Bluetooth strap reading after the browser connects", () => {
+  const sessions = [makeSession("ble.hr", "Heart strap")];
+  const state = (readings: ProjectedChannelSummary[]) =>
+    deriveSensorySiteStates(baseInput({
+      busSnapshot: { sessions, projections: { "ble.hr": readings }, busError: null },
+    })).find(site => site.spec.id === "chest-hr")!.liveState;
+  expect(state([])).toBe("idle");
+  expect(state([makeProjection("tier2_macro_control")])).toBe("live");
+  expect(state([makeProjection("inactive")])).toBe("refused");
+});

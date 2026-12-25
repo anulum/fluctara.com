@@ -150,6 +150,11 @@ export const ANATOMY_SVG_PATHS: Readonly<Record<BodyView, AnatomySvgPaths>> = {
   },
 };
 
+/** Sources that can deliver measured beat intervals, shared with the 3D pulse. */
+export const HEART_INTERVAL_SOURCES: readonly string[] = [
+  "generic_ble_hr", "polar_h10", "synthetic_hr", "movesense_hr2", "movesense_flash",
+];
+
 const SHARED_EXG = [...SHARED_EXG_SELECTORS.keys()];
 // Planned eego electrode placements are catalogue entries only. The
 // driver can return either volts or ohms in the same rows.
@@ -347,7 +352,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Single-lead chest ECG and beat-to-beat R–R intervals for HRV and 0.1 Hz RSA pacing.",
     modalities: ["ECG", "R–R intervals", "HRV"],
     catalogueDeviceTypes: ["synthetic_hr", "polar_h10", "movesense_hr2", "movesense_flash", "lief", "callibri_ecg", ...SHARED_EXG],
-    connectionDeviceTypes: ["polar_h10", "synthetic_hr", "callibri_ecg", ...SHARED_EXG],
+    connectionDeviceTypes: ["polar_h10", "synthetic_hr", "callibri_ecg", "movesense_hr2", "movesense_flash", ...SHARED_EXG],
     browserStreamPrefixes: ["ble.polar_pmd", "ble.hr"],
     plannedDevices: [],
     audioOutput: false,
@@ -363,7 +368,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Standard Bluetooth SIG 0x180D heart-rate straps and Polar Verity Sense optical PPI.",
     modalities: ["Heart rate", "R–R intervals", "Optical PPI"],
     catalogueDeviceTypes: ["generic_ble_hr", "polar_verity", "heartmath"],
-    connectionDeviceTypes: ["ble_hr_generic", "polar_h10", "synthetic_hr"],
+    connectionDeviceTypes: HEART_INTERVAL_SOURCES,
     browserStreamPrefixes: ["ble.hr", "ble.polar_verity.ppi"],
     plannedDevices: [],
     audioOutput: false,
@@ -444,7 +449,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Interstitial glucose telemetry via future vendor-authorised bridges.",
     modalities: ["Glucose"],
     catalogueDeviceTypes: ["dexcom", "freestyle_libre"],
-    connectionDeviceTypes: ["dexcom_cgm", "freestyle_libre"],
+    connectionDeviceTypes: ["dexcom", "freestyle_libre"],
     browserStreamPrefixes: [],
     plannedDevices: ["Dexcom", "FreeStyle Libre"],
     audioOutput: false,
@@ -484,7 +489,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
       "These imports cannot drive live feedback.",
     modalities: ["Sleep duration", "HRV", "Activity"],
     catalogueDeviceTypes: ["oura_ring", "whoop_band", "fitbit", "garmin", "samsung_health", "huawei_health", "apple_watch", "withings", "eightsleep", "terra_unified"],
-    connectionDeviceTypes: ["apple_watch", "garmin_watch"],
+    connectionDeviceTypes: ["apple_watch", "garmin"],
     browserStreamPrefixes: [],
     plannedDevices: ["Apple Watch", "Garmin"],
     audioOutput: false,

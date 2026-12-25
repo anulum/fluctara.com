@@ -103,6 +103,8 @@ export interface DeviceData {
   light_channels?: number[][];
   /** Estimated charge as a percentage. */
   battery_channels?: number[][];
+  /** Heart rate supplied by the device, independent of beat interval availability. */
+  hr_bpm?: number | null;
   /** The latest inter-beat (RR) interval in milliseconds, when the frame carries heartbeats. */
   hr_rr_ms?: number | null;
   /** Every inter-beat interval in the frame, in milliseconds, when it carries several. */

@@ -101,6 +101,12 @@ for (const group of ["multiple sites", "scalp only", "other single sites"]) {
     const catalogue = await response;
     expect(catalogue.status()).toBe(200);
     const { devices }: { devices: DeviceCatalogEntry[] } = await catalogue.json();
+    const types = new Set(devices.map(device => device.device_type));
+    for (const site of SENSORY_SITE_SPECS) {
+      for (const type of [...site.connectionDeviceTypes, ...site.catalogueDeviceTypes]) {
+        expect(types.has(type), site.id + " references an unknown device: " + type).toBe(true);
+      }
+    }
     const entries = publicDirectory().guide.device_directory;
     expect(entries.length).toBeGreaterThan(0);
     expect(devices.map(d => d.device_type).sort()).toEqual(entries.map(d => d.device_type).sort());

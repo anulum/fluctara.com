@@ -11,6 +11,7 @@ import type { DeviceCatalogEntry, DeviceConnection, DeviceData } from "@/lib/api
 import type { BrowserSensorSession, ProjectedChannelSummary } from "@/lib/sensor-bus";
 import {
   FEEDBACK_LOOP_SPECS,
+  HEART_INTERVAL_SOURCES,
   SENSORY_SITE_SPECS,
   type BodyView,
   type CatalogLoadState,
@@ -152,12 +153,24 @@ function resolveCatalogStatus(
   return "not_integrated";
 }
 
-function siteStreams(session: BrowserSensorSession, spec: SensorySiteSpec): readonly string[] {
+/** Opening the strap is not evidence of a beat. Wait for its first channel. */
+function siteStreams(
+  session: BrowserSensorSession,
+  spec: SensorySiteSpec,
+  projections: BrowserSensorBusSnapshot["projections"],
+): readonly string[] {
+  if (session.streamId === "ble.hr" && !projections[session.streamId]?.length) return [];
   const matches = (id: string) => spec.browserStreamPrefixes.some(prefix => id.startsWith(prefix));
   const children = session.childStreamIds ?? [];
   const selected = children.filter(matches);
   if (selected.length || !matches(session.streamId)) return selected;
   return children.length ? children : [session.streamId];
+}
+
+/** BPM can light the marker. Only a measured interval can animate the pulse. */
+function hasHeartReading(frame: DeviceData): boolean {
+  const values = [frame.hr_bpm, frame.hr_rr_ms, ...(frame.rr_intervals_ms ?? [])];
+  return values.some(value => typeof value === "number" && Number.isFinite(value) && value > 0);
 }
 
 // A connection can expose several distinct channels or independently sampled presets.
@@ -166,7 +179,7 @@ const FRAME_SCOPED = new Set([
   ...SHARED_EXG_SELECTORS.keys(),
   "muse_2", "muse_s", "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled", "enophone",
   "callibri_emg", "callibri_eeg", "callibri_ecg",
-  "shimmer3_gsr_plus", "lsl_stream",
+  "shimmer3_gsr_plus", "lsl_stream", "generic_ble_hr", "movesense_hr2", "movesense_flash",
 ]);
 
 function observedChannels(site: string, frame: DeviceData): number {
@@ -179,6 +192,7 @@ function observedChannels(site: string, frame: DeviceData): number {
     case "wrist-autonomic":
       return frame.eda_channels?.filter(row => row.some(x => Number.isFinite(x) && x > 0)).length ?? 0;
     case "chest-ecg": return populated(frame.ecg_channels);
+    case "chest-hr": return hasHeartReading(frame) ? 1 : 0;
     case "head-motion": return populated(frame.accel_channels) + populated(frame.gyro_channels);
     default: return 0;
   }
@@ -193,7 +207,7 @@ function connectionNote(conn: DeviceConnection, count: number | null | undefined
 
 /** A summary can veto an old frame even while its timestamp still looks fresh. */
 export function acceptsPulseFrame(conn: DeviceConnection): boolean {
-  if (!["polar_h10", "ble_hr_generic", "synthetic_hr"].includes(conn.device_type)) return false;
+  if (!HEART_INTERVAL_SOURCES.includes(conn.device_type)) return false;
   if (!conn.recent_signals) return true;
   const rr = conn.recent_signals.rr;
   return !!rr && rr.channels > 0 && rr.remaining_ms > 0 && Number.isFinite(rr.remaining_ms);
@@ -302,7 +316,7 @@ export function deriveSensorySiteStates(
     }
 
     for (const session of spec.browserStreamPrefixes.length ? busSessions : []) {
-      const candidateStreamIds = siteStreams(session, spec);
+      const candidateStreamIds = siteStreams(session, spec, busProjections);
       if (!candidateStreamIds.length) continue;
       let streamGated = false;
       for (const streamId of candidateStreamIds) {
