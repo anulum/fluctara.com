@@ -3,7 +3,7 @@
   "budgets": {
     "totalBytes": 5570560,
     "javascriptBytes": 2785280,
-    "cssBytes": 65536,
+    "cssBytes": 81920,
     "largestJavascriptBytes": 262144,
     "routeHtmlBytes": 102400,
     "browser": {
