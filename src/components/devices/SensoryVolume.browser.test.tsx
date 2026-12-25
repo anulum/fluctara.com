@@ -813,6 +813,33 @@ it("frames both hands through rotation on the female and male references", async
   }
 }, 30000);
 
+it("draws the skin solid on its own and lets the inner layers show through it", async () => {
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const layer = await screen.findByLabelText("Volume layers");
+  const canvas = container.querySelector<HTMLCanvasElement>(".volume-scene canvas")!;
+  const gl = canvas.getContext("webgl2")!;
+  canvas.scrollIntoView();
+  /** Median alpha of a patch on the thigh, away from the lungs and the heart. */
+  const thigh = async (preset: string) => {
+    fireEvent.change(layer, { target: { value: preset } });
+    // Wait for the section refinement timer and its queued paint.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    fireEvent.input(screen.getByLabelText("Cut depth from the front"), { target: { value: "18" } });
+    await new Promise(requestAnimationFrame);
+    const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+    gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    const row = Math.round(canvas.height * 0.32) * canvas.width;
+    const covered = [];
+    for (let x = 0; x < canvas.width; x++) covered.push(pixels[(row + x) * 4 + 3]);
+    const skin = covered.filter((alpha) => alpha > 60).sort((a, b) => a - b);
+    expect(skin.length).toBeGreaterThan(8);
+    return skin[Math.floor(skin.length / 2)] / 255;
+  };
+  expect(await thigh("skin")).toBeGreaterThan(0.75);
+  expect(await thigh("combined")).toBeLessThan(0.65);
+}, 30000);
+
 it("lights the wrist contour at the original translucent skin opacity", async () => {
   serveReferenceFiles();
   const { container } = render(<SensoryBodyMap {...props} />);
