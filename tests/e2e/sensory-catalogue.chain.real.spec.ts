@@ -261,15 +261,19 @@ test("a sign-in in another tab retires the expanded anatomy and catalogue inspec
   const pack = page.waitForResponse(response =>
     new URL(response.url()).pathname === "/api/v1/catalogue/anatomy/female" &&
     response.request().method() === "GET");
-  await map.getByLabel("Reference anatomy").selectOption("female");
+  const reference = map.getByLabel("Reference anatomy", { exact: true });
+  await reference.selectOption("female");
   expect((await pack).status()).toBe(shipsAtlas ? 200 : 404);
+  // Response headers arrive before the mesh is decoded and uploaded.
+  // Both a successful mount and a refused pack re-enable the selector.
+  await expect(reference).toBeEnabled({ timeout: 30_000 });
   const expand = map.getByRole("button", { name: "Expand 3D" });
   const dialog = page.getByRole("dialog", { name: "Expanded anatomy" });
   if (shipsAtlas) {
-    await expect(map.getByLabel("Reference anatomy")).toHaveValue("female");
+    await expect(reference).toHaveValue("female");
   } else {
     await expect(map.getByText("Reference anatomy unavailable. The illustrative volume is active.")).toBeVisible();
-    await expect(map.getByLabel("Reference anatomy")).toHaveValue("");
+    await expect(reference).toHaveValue("");
   }
   await expand.click();
   await expect(dialog.getByText(shipsAtlas ? "Female · Human Reference Atlas" : "Illustrative volume")).toBeVisible();
