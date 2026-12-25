@@ -46,6 +46,20 @@ interface DevicesBusMessage {
   code?: string;
 }
 
+/** Return the channels an admitted frame projects to, and none for a refused frame. */
+function projectedChannels(message: DevicesBusMessage) {
+  return message.admitted === false ? [] : message.projection?.channels ?? [];
+}
+
+/** Say whether the server refused a message because the biometric choice is missing. */
+function needsBiometricChoice(message: DevicesBusMessage): boolean {
+  return (
+    socketRefusedForChoice(message, "PUR-BIOMETRIC") ||
+    message.type === "biometric_choice_required" ||
+    message.code === "biometric_choice_required"
+  );
+}
+
 // Match devices.orchestrator.SIGNAL_WINDOW_MS for receipt on the local display clock.
 const SIGNAL_WINDOW_MS = 4500;
 
@@ -283,14 +297,10 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
       if (parsed.type === "sensor_stream_unplugged" || parsed.type === "frame_ingested") {
         if (!parsed.stream_id || !streams.accepts(parsed)) return;
         const sid = parsed.stream_id;
-        const chans = parsed.admitted === false ? [] : parsed.projection?.channels ?? [];
+        const chans = projectedChannels(parsed);
         streams.received(sid, chans.length > 0);
         setProjections((prev) => ({ ...prev, [sid]: chans }));
-      } else if (
-        socketRefusedForChoice(parsed, "PUR-BIOMETRIC") ||
-        parsed.type === "biometric_choice_required" ||
-        parsed.code === "biometric_choice_required"
-      ) {
+      } else if (needsBiometricChoice(parsed)) {
         refuseBiometrics(parsed.msg);
       } else if (parsed.type === "error" && parsed.msg) {
         setBusError(parsed.msg);

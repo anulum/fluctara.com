@@ -410,6 +410,12 @@ function separateMarkers(ctx, points, selected, width, height) {
 
 // Annotate the selected site only when there is clear space on the same
 // side. A leader ends at the marker and never replaces the sensor hit area.
+// Name the role of a site and, when known, the state of its signal.
+function siteDetail(site, covered) {
+	const role = covered ? 'Behind skin' : site.output ? 'Output' : 'Input';
+	return site.stateLabel ? role + ' · ' + site.stateLabel : role;
+}
+
 function selectedLabel(ctx, points, id, width, height) {
 	if (width < 510) return;
 	const point = points.find(p => p.site.id === id);
@@ -422,8 +428,7 @@ function selectedLabel(ctx, points, id, width, height) {
 	const baseline = Math.min(height - 29, Math.max(32, y));
 	ctx.save();
 	ctx.font = '600 14px system-ui';
-	const role = covered ? 'Behind skin' : site.output ? 'Output' : 'Input';
-	const detail = site.stateLabel ? role + ' · ' + site.stateLabel : role;
+	const detail = siteDetail(site, covered);
 	const titleWidth = ctx.measureText(site.label).width;
 	ctx.font = '12px monospace';
 	const span = Math.max(124, titleWidth + 8, ctx.measureText(detail).width + 8);
@@ -649,8 +654,9 @@ function controllerSize(width) {
 }
 
 // Keep the input/output glyph and the depth dashes independent of signal status.
-function drawSignal(ctx, x, y, radius, state) {
+function drawSignal(ctx, x, y, focus, state) {
 	if (state !== 'live' && state !== 'simulated') return;
+	const radius = focus ? 11 : 8;
 	ctx.save();
 	ctx.lineWidth = 1.75;
 	ctx.strokeStyle = state === 'live' ? '#34d399' : '#fbbf24';
@@ -779,7 +785,7 @@ function drawPaths(ctx, points, state, seconds, width, height, probing, lanes) {
 			ctx.lineTo(x, y + 4);
 		} else ctx.arc(x, y, 2.4, 0, Math.PI * 2);
 		ctx.fill();
-		drawSignal(ctx, x, y, focus ? 11 : 8, site.state);
+		drawSignal(ctx, x, y, focus, site.state);
 		// Keep the role glyph and the dashed behind-skin outline visible.
 		if (selected && state.controller) {
 			ctx.strokeStyle = '#ffffff';
