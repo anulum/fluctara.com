@@ -174,6 +174,8 @@ const EEGO_MODELS = [
   "ant_neuro_ee_225",
   "ant_neuro_ee_511",
 ] as const;
+/** USB recorders whose onboard motion has no fixed anatomical placement. */
+export const KNIGHT_BOARDS = ["neuropawn_knight", "neuropawn_knight_imu"] as const;
 const MUSE_EEG_MOTION = [
   "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled",
 ] as const;
@@ -191,13 +193,13 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary:
       "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, BrainBit, Enophone, Callibri, FreeEEG, IronBCI, Neurosity Crown, and LSL streams.",
     modalities: ["EEG", "Slow-wave phase", "Band power"],
-    catalogueDeviceTypes: ["synthetic_eeg", ...EEGO_MODELS, "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", "pieeg", ...MUSE_EEG_MOTION, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
+    catalogueDeviceTypes: ["synthetic_eeg", ...EEGO_MODELS, "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", ...KNIGHT_BOARDS, "pieeg", ...MUSE_EEG_MOTION, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
     connectionDeviceTypes: [
       "synthetic_eeg",
       "muse_2",
       "muse_s",
       "brainbit",
-      "brainbit_bled", "enophone",
+      "brainbit_bled", "enophone", ...KNIGHT_BOARDS,
       ...MUSE_EEG_MOTION,
       "callibri_eeg",
       ...SHARED_EXG,

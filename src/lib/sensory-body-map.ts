@@ -12,6 +12,7 @@ import type { BrowserSensorSession, ProjectedChannelSummary } from "@/lib/sensor
 import {
   FEEDBACK_LOOP_SPECS,
   HEART_INTERVAL_SOURCES,
+  KNIGHT_BOARDS,
   SENSORY_SITE_SPECS,
   type BodyView,
   type CatalogLoadState,
@@ -181,6 +182,7 @@ function hasHeartReading(frame: DeviceData): boolean {
 // Older servers only identify the most recent frame across all connections.
 const FRAME_SCOPED = new Set([
   ...SHARED_EXG_SELECTORS.keys(),
+  ...KNIGHT_BOARDS,
   "muse_2", "muse_s", "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled", "enophone",
   "callibri_emg", "callibri_eeg", "callibri_ecg",
   "shimmer3_gsr_plus", "lsl_stream", "generic_ble_hr", "movesense_hr2", "movesense_flash",

@@ -515,6 +515,30 @@ describe("DevicesPage", () => {
     });
   });
 
+  it.each([
+    ["neuropawn_knight", "NeuroPawn Knight", 21],
+    ["neuropawn_knight_imu", "NeuroPawn Knight IMU", 57],
+  ] as const)("requires a USB serial port for %s and describes input activation", async (type, name, width) => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [localBoard(type, name, 125, 8)] });
+    apiMock.capabilities.mockResolvedValue([descriptor(type, "present", "recorder")]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: label => label.startsWith(name) }));
+    const connect = await screen.findByRole("button", { name: "Connect " + name });
+    expect(screen.getByText(/enables all eight EEG inputs/)).toHaveTextContent(`${width}-byte packets at 125 Hz`);
+    expect(screen.queryByLabelText(/MAC address/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Add montage row")).not.toBeInTheDocument();
+    const port = screen.getByLabelText("Knight USB serial port");
+    await user.type(port, "  ");
+    expect(connect).toBeDisabled();
+    await user.type(port, "COM9 ");
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: type, discovery_device_id: "recorder",
+      serial_port: "COM9", allow_unqualified_device: false,
+    });
+  });
+
   it("keeps the Muse 2016 fixed EEG layout and confines the serial port to its BLED112 route", async () => {
     apiMock.deviceCatalog.mockResolvedValue({ devices: [
       localBoard("muse_2016", "Muse 2016", 256, 4),

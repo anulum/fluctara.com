@@ -175,10 +175,18 @@ test("Enophone, BrainBit and Muse send distinct connection settings and respect 
   await checkLocalSources(page, boards);
 });
 
-test("Shimmer and LSL keep their local inputs separate and respect device qualification", async ({ page }) => {
+test("Knight, Shimmer and LSL keep their local inputs separate and respect device qualification", async ({ page }) => {
   const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
   const register = await localRegistration(page, operator.token);
   const boards = [
+    {
+      type: "neuropawn_knight", name: "NeuroPawn Knight", label: "Knight USB serial port",
+      invalid: "   ", key: "serial_port", value: "COM9",
+    },
+    {
+      type: "neuropawn_knight_imu", name: "NeuroPawn Knight IMU", label: "Knight USB serial port",
+      invalid: "   ", key: "serial_port", value: "/dev/ttyACM1",
+    },
     {
       type: "shimmer3_gsr_plus", name: "Shimmer3 GSR+", label: "Shimmer3 Bluetooth serial port",
       invalid: "   ", key: "serial_port", value: "/dev/rfcomm0",

@@ -555,9 +555,10 @@ describe("sensory body map data and pure state derivation", () => {
     ]);
   });
 
-  it("requires EEG samples from the connected Enophone", () => {
+  it.each(["enophone", "neuropawn_knight", "neuropawn_knight_imu"])(
+    "requires EEG from the connected %s and ignores recorder motion", (device_type) => {
     const headset = {
-      device_type: "enophone", category: "eeg", display_name: "Enophone",
+      device_type, category: "eeg", display_name: device_type,
       samples_received: 18, last_sample_time: 10, connected_at: 1,
     };
     const active = (device_id: string, eeg_channels: number[][]) =>
@@ -726,8 +727,12 @@ describe("sensory body map data and pure state derivation", () => {
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(107);
-  expect(new Set(associations).size).toBe(73);
+  expect(associations).toHaveLength(109);
+  expect(new Set(associations).size).toBe(75);
+  for (const model of ["neuropawn_knight", "neuropawn_knight_imu"]) {
+    expect(SENSORY_SITE_SPECS.filter(site => site.catalogueDeviceTypes.includes(model))
+      .map(site => site.id)).toEqual(["scalp-eeg"]);
+  }
   const device = { device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash" };
   const sites = deriveSensorySiteStates(baseInput({
     catalog: [{ ...device, sample_rate: 0, eeg_channels: [] }],

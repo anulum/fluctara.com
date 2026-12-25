@@ -129,17 +129,21 @@ function sharedInputs(entry: DeviceCatalogEntry | null) {
   } : undefined;
 }
 
+const SERIAL_INPUTS = {
+  bled: { label: "BLED112 serial port", placeholder: "COM3 or /dev/ttyACM0" },
+  shimmer: { label: "Shimmer3 Bluetooth serial port", placeholder: "COM5 or /dev/rfcomm0" },
+  knight: { label: "Knight USB serial port", placeholder: "COM3 or /dev/ttyACM0" },
+} as const;
+
 interface SourceSettings {
   description: string;
-  legacy: boolean;
-  field?: "shimmer" | "lsl" | "mac";
+  field?: keyof typeof SERIAL_INPUTS | "lsl" | "mac" | undefined;
 }
 
 function sourceSettings(entry: DeviceCatalogEntry): SourceSettings | null {
   const mode = CALLIBRI_MODES.get(entry.device_type);
   if (mode) {
     return {
-      legacy: false,
       description: `One ${mode} channel at ${entry.sample_rate} Hz. Use one mode at a time on this Callibri Yellow.`,
     };
   }
@@ -149,21 +153,24 @@ function sourceSettings(entry: DeviceCatalogEntry): SourceSettings | null {
 /** Connection controls for local streams, serial sensors and the paired Enophone. */
 function localSource(type: string): SourceSettings | null {
   switch (type) {
+    case "neuropawn_knight":
+    case "neuropawn_knight_imu":
+      return {
+        field: "knight",
+        description: `Confirm ${type === "neuropawn_knight" ? 21 : 57}-byte packets at 125 Hz. Connecting enables all eight EEG inputs at gain 12. Allow ten seconds for startup. Verify the settings on the board.`,
+      };
     case "shimmer3_gsr_plus":
       return {
-        legacy: false,
         field: "shimmer",
         description: "Pair the original Shimmer3 GSR+ with the server computer. Enter its Bluetooth serial port for skin conductance. Shimmer3R is not supported.",
       };
     case "lsl_stream":
       return {
-        legacy: false,
         field: "lsl",
         description: "Enter the exact EEG outlet name on the server network. Leave it blank to use the first available EEG stream.",
       };
     case "enophone":
       return {
-        legacy: false,
         field: "mac",
         description: "Fixed EEG channels in BrainFlow order: A2, A1, C4, C3. 250 Hz.",
       };
@@ -178,19 +185,19 @@ function fixedHeadset(entry: DeviceCatalogEntry): SourceSettings | null {
     case "brainbit":
     case "brainbit_bled":
       return {
-        legacy: entry.device_type === "brainbit_bled",
+        field: entry.device_type === "brainbit_bled" ? "bled" : undefined,
         description: "Fixed EEG channels in BrainFlow order: T3, T4, O1, O2. Reference at Fpz. 250 Hz.",
       };
     case "muse_s_bled":
     case "muse_2_bled":
       return {
-        legacy: true,
+        field: "bled",
         description: "Keep only the intended headset discoverable. Connect one Muse at a time via BLED112. Default p21 records TP9, AF7, AF8, TP10 at 256 Hz and motion at 52 Hz.",
       };
     case "muse_2016":
     case "muse_2016_bled":
       return {
-        legacy: entry.device_type === "muse_2016_bled",
+        field: entry.device_type === "muse_2016_bled" ? "bled" : undefined,
         description: "Fixed EEG channels in BrainFlow order: TP9, AF7, AF8, TP10. EEG at 256 Hz and motion at 52 Hz.",
       };
     default:
@@ -205,22 +212,22 @@ function invalidBluetoothAddress(enabled: boolean, mac: string): boolean {
 
 /** Show the appropriate port label or optional EEG outlet name. */
 function SourceInput({ field, busy, target, setTarget }: {
-  field: SourceSettings["field"];
+  field: keyof typeof SERIAL_INPUTS | "lsl";
   busy: boolean;
   target: string;
   setTarget: (value: string) => void;
 }) {
-  const lsl = field === "lsl";
+  const serial = field === "lsl" ? undefined : SERIAL_INPUTS[field];
   return (
     <label className="text-sm text-muted">
       <span className="block">
-        {lsl ? "EEG stream name (optional)" : field === "shimmer" ? "Shimmer3 Bluetooth serial port" : "BLED112 serial port"}
+        {serial?.label ?? "EEG stream name (optional)"}
       </span>
       <input
-        required={!lsl}
+        required={!!serial}
         autoComplete="off"
         spellCheck={false}
-        placeholder={lsl ? undefined : field === "shimmer" ? "COM5 or /dev/rfcomm0" : "COM3 or /dev/ttyACM0"}
+        placeholder={serial?.placeholder}
         disabled={busy}
         value={target}
         onChange={(event) => setTarget(event.target.value)}
@@ -237,7 +244,7 @@ function sourceBlocked(busy: boolean, invalidMac: boolean, needsPort: boolean, v
 
 /** Keep connection settings local to one discovered source and account. */
 function DeviceSourceConnection({
-  legacy, field, description, busy, name, onConnect,
+  field, description, busy, name, onConnect,
 }: SourceSettings & {
   busy: boolean;
   name: string;
@@ -245,7 +252,7 @@ function DeviceSourceConnection({
 }) {
   const [target, setTarget] = useState("");
   const value = target.trim();
-  const needsPort = legacy || field === "shimmer";
+  const needsPort = field !== undefined && Object.hasOwn(SERIAL_INPUTS, field);
   const lsl = field === "lsl";
   const bluetoothAddress = field === "mac";
   const invalidMac = invalidBluetoothAddress(bluetoothAddress, value);
@@ -280,7 +287,7 @@ function DeviceSourceConnection({
           )}
         </div>
       )}
-      {(needsPort || lsl) && (
+      {field && field !== "mac" && (
         <SourceInput field={field} busy={busy} target={target} setTarget={setTarget} />
       )}
       <button
