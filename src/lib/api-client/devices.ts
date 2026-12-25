@@ -66,7 +66,14 @@ export interface DeviceConnection {
   /** Counts only. Missing on older servers, empty when the connection has no fresh readings. */
   recent_signals?: Partial<Record<
     "eeg" | "ecg" | "emg" | "eog" | "accel" | "gyro" | "eda" | "rr",
-    { channels: number; simulated: boolean; remaining_ms: number }
+    {
+      /** Channels of this signal that delivered fresh readings. */
+      channels: number;
+      /** True when the readings come from a simulation. */
+      simulated: boolean;
+      /** Milliseconds until the readings no longer count as fresh. */
+      remaining_ms: number;
+    }
   >>;
   /** When the last frame arrived, in seconds since the Unix epoch, or `null` before the first. */
   last_sample_time: number | null;
@@ -84,7 +91,13 @@ export interface DeviceData {
    */
   eeg_channels?: number[][] | null;
   /** Provenance of the canonical signal, when supplied by the adapter. */
-  frame?: { source: { simulated: boolean } };
+  frame?: {
+    /** Where the readings of the frame come from. */
+    source: {
+      /** True when the readings come from a simulation. */
+      simulated: boolean;
+    };
+  };
   /** Skin conductance samples in microsiemens, one row per EDA channel. */
   eda_channels?: number[][];
   /** Muscle voltage channels present in this frame. */

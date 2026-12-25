@@ -1018,5 +1018,10 @@ export function midiAudioTarget(
       : activeMidiAudioSlot === "session-protocol"
         ? protocolAudioSlot.levelCeiling
         : null;
-  return { activeMidiAudioSlot, activeAudioLevelCeiling };
+  return {
+    /** Slot that MIDI changes reach, or `null` while neither slot holds audio. */
+    activeMidiAudioSlot,
+    /** Level limit of that slot, or `null` without one. */
+    activeAudioLevelCeiling,
+  };
 }
