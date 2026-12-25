@@ -1048,12 +1048,17 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
 
     let refused = false;
     let admitted = false;
+    let detached = false;
+    let reconfigured = false;
     page.on("websocket", (socket) => {
       if (new URL(socket.url()).pathname !== "/ws/devices") return;
       socket.on("framereceived", ({ payload }) => {
         const frame = JSON.parse(String(payload));
         if (frame.code === "privacy_choice_required" && frame.purpose === "PUR-BIOMETRIC") refused = true;
+        if (frame.stream_id !== "ble.hr") return;
+        if (frame.type === "sensor_bus_configured" && detached) reconfigured = true;
         if (frame.type === "frame_ingested" && frame.admitted) admitted = true;
+        if (frame.type === "sensor_stream_unplugged") detached = true;
       });
     });
     await page.goto("/devices");
@@ -1079,12 +1084,54 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
       await expect(card.getByText("Allowed", { exact: true })).toBeVisible();
       await pair.click();
       await expect.poll(() => admitted).toBe(true);
+      const projected = bus.getByText(/· φ .* rad · q/);
+      await expect(projected).toBeVisible();
+      const map = page.getByRole("region", { name: "Sensory body map" });
+      const marker = map.locator('g[data-site-id="chest-hr"]');
+      const ring = map.getByTestId("pulse-ring-chest-hr");
+      const expectReading = async (state: "live" | "idle") => {
+        await expect(marker).toHaveAttribute("data-live-state", state);
+        await expect(marker).toHaveAccessibleName(new RegExp(`— ${state}$`, "i"));
+        await expect(ring).toHaveCount(state === "live" ? 1 : 0);
+      };
+      await expectReading("live");
+      // Pause only the BLE source. A silent paired strap must lose its live marker.
+      await page.evaluate(() => document.documentElement.setAttribute("data-c1-hold-notifications", ""));
+      const silent = await readSyntheticStrap(page);
+      expect(silent).toMatchObject({ connected: true, notifying: true });
+      await expect(projected).toHaveCount(0, { timeout: 10_000 });
+      await expectReading("idle");
+      expect(await readSyntheticStrap(page)).toEqual(silent);
+      expect(detached).toBe(false);
+      await page.evaluate(() => document.documentElement.removeAttribute("data-c1-hold-notifications"));
+      await expectReading("live");
+      expect((await readSyntheticStrap(page)).notifications).toBeGreaterThan(silent.notifications);
+      await bus.getByRole("button", { name: "Unplug stream" }).click();
+      await expect.poll(stopped).toBe(true);
+      await expect.poll(() => detached).toBe(true);
+      await expect(projected).toHaveCount(0);
+      const previous = await readSyntheticStrap(page);
+      await page.evaluate(() => document.documentElement.setAttribute("data-c1-hold-notifications", ""));
+      admitted = false;
+      await pair.click();
+      await expect.poll(() => reconfigured).toBe(true);
+      await expect(bus.getByText(/Awaiting first admitted SignalFrame/)).toBeVisible();
+      await expect(projected).toHaveCount(0);
+      expect((await readSyntheticStrap(page)).notifications).toBe(previous.notifications);
+      expect(admitted).toBe(false);
+      await expectReading("idle");
+      await page.evaluate(() => document.documentElement.removeAttribute("data-c1-hold-notifications"));
+      await expect.poll(() => admitted).toBe(true);
+      expect((await readSyntheticStrap(page)).notifications).toBeGreaterThan(previous.notifications);
+      await expect(projected).toBeVisible();
+      await expectReading("live");
       await expect(bus.getByRole("button", { name: "Unplug stream" })).toBeVisible();
       await card.getByRole("button", { name: "Withdraw", exact: true }).click();
       await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
       await expect.poll(stopped).toBe(true);
       await expect(bus.getByRole("button", { name: "Unplug stream" })).toHaveCount(0);
       await expect(pair).toBeEnabled();
+      await expect(ring).toHaveCount(0);
     } finally {
       await privacy.close();
     }

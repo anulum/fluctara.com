@@ -43,6 +43,8 @@ export async function installSyntheticHeartRateStrap(context: BrowserContext): P
     characteristic.startNotifications = async () => {
       if (timer === null) {
         timer = window.setInterval(() => {
+          // Keep the transport connected while the C1 test waits for a new configuration.
+          if (document.documentElement.hasAttribute("data-c1-hold-notifications")) return;
           const rrMs = rrIntervalsMs[state.notifications % rrIntervalsMs.length] ?? 820;
           const rr = Math.round((rrMs * 1024) / 1000);
           const bytes = new Uint8Array([0x10, Math.round(60_000 / rrMs), rr & 0xff, rr >> 8]);

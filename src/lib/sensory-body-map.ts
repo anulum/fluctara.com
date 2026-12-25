@@ -158,11 +158,8 @@ function siteStreams(
   session: BrowserSensorSession,
   spec: SensorySiteSpec,
 ): readonly string[] {
-  const matches = (id: string) => spec.browserStreamPrefixes.some(prefix => id.startsWith(prefix));
-  const children = session.childStreamIds ?? [];
-  const selected = children.filter(matches);
-  if (selected.length || !matches(session.streamId)) return selected;
-  return children.length ? children : [session.streamId];
+  const ids = session.childStreamIds?.length ? session.childStreamIds : [session.streamId];
+  return ids.filter(id => spec.browserStreamPrefixes.some(prefix => id.startsWith(prefix)));
 }
 
 /** Browser OpenBCI adapters send cortical EEG, unlike configurable BrainFlow rows. */
@@ -170,7 +167,7 @@ function streamReading(id: string, projections: BrowserSensorBusSnapshot["projec
   const channels = projections[id] ?? [];
   const openBCI = id.startsWith("openbci.");
   const relevant = openBCI ? channels.filter(channel => channel.measure_id === "eeg.cortical") : channels;
-  if (!relevant.length) return openBCI || id === "ble.hr" ? "pending" : "live";
+  if (!relevant.length) return "pending";
   return relevant.every(channel => channel.tier === "inactive") ? "gated" : "live";
 }
 

@@ -511,11 +511,38 @@ describe("sensory body map data and pure state derivation", () => {
     },
   );
 
+  it("clears browser sites on transport loss and restores only measured channels", () => {
+    const sessions = [
+      makeSession("ble.polar_pmd", "Polar H10", ["ecg", "rr", "edr", "acc"].map(id => `ble.polar_pmd.${id}`)),
+      makeSession("ble.muse", "Muse S", ["ble.muse.eeg.tp9", "ble.muse.gyro"]),
+      makeSession("ble.polar_verity", "Verity", ["ble.polar_verity.ppg", "ble.polar_verity.ppi", "ble.polar_verity.acc"]),
+      makeSession("serial.biosignal", "Respiration belt"),
+    ];
+    const sites = (projections: BrowserSensorBusSnapshot["projections"]) =>
+      deriveSensorySiteStates(baseInput({ busSnapshot: { sessions, projections, busError: null } }))
+        .filter(site => site.liveState !== "idle" || site.activeStreamNotes.length)
+        .map(site => [site.spec.id, site.liveState]);
+    const active = [makeProjection("tier2_macro_control")];
+    expect(sites({})).toEqual([]);
+    expect(sites({ "ble.polar_pmd.rr": active })).toEqual([["chest-ecg", "live"]]);
+    expect(sites({ "ble.polar_pmd.ecg": active, "ble.polar_pmd.acc": [makeProjection("inactive")] }))
+      .toEqual([["chest-ecg", "live"], ["chest-motion", "refused"]]);
+    expect(sites({ "ble.polar_pmd.acc": active })).toEqual([["chest-motion", "live"]]);
+    expect(sites({ "ble.polar_pmd.rr": [], "ble.muse.eeg.tp9": [] })).toEqual([]);
+    expect(sites({ "ble.muse.gyro": active })).toEqual([["head-motion", "live"]]);
+    expect(sites({ "ble.polar_verity.ppi": active })).toEqual([["chest-hr", "live"]]);
+    expect(sites({ "ble.polar_verity.ppg": active })).toEqual([["wrist-autonomic", "live"]]);
+    expect(sites({ "serial.biosignal": active })).toEqual([["thorax-breath", "live"]]);
+    expect(sites({})).toEqual([]);
+  });
+
   it("keeps Muse browser sites independent when optical input is absent or gated", () => {
     const live = (ids: string[]) => deriveSensorySiteStates(baseInput({
       busSnapshot: {
         sessions: [makeSession("ble.muse", "Muse S", ids)],
-        projections: { "ble.muse.ppg2": [makeProjection("inactive")] },
+        projections: Object.fromEntries(ids.map(id => [
+          id, [makeProjection(id === "ble.muse.ppg2" ? "inactive" : "tier2_macro_control")],
+        ])),
         busError: null,
       },
     })).filter(site => site.liveState !== "idle").map(site => [site.spec.id, site.liveState]);
@@ -616,8 +643,8 @@ describe("sensory body map data and pure state derivation", () => {
 
   it("clears live state immediately and surfaces refused state after biometric refusal teardown", () => {
     const activeBefore: BrowserSensorBusSnapshot = {
-      sessions: [makeSession("ble.polar_pmd", "Polar H10 PMD")],
-      projections: { "ble.polar_pmd": [makeProjection("tier1_sub_cycle_phase_lock")] },
+      sessions: [makeSession("ble.polar_pmd", "Polar H10 PMD", ["ble.polar_pmd.ecg"])],
+      projections: { "ble.polar_pmd.ecg": [makeProjection("tier1_sub_cycle_phase_lock")] },
       busError: null,
     };
     const before = deriveSensorySiteStates(baseInput({ busSnapshot: activeBefore }));

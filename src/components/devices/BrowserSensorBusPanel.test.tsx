@@ -20,6 +20,7 @@ class MockWs {
   static instances: MockWs[] = [];
   readyState = MockWs.CONNECTING;
   onmessage: ((ev: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
   sent: string[] = [];
   throwOnClose = false;
@@ -76,7 +77,8 @@ describe("BrowserSensorBusPanel", () => {
     ).toBeDisabled();
   });
 
-  it("pairs a BLE 0x180D sensor, queues configure + ingest_frame, renders Tier 1 state, and hot-unplugs", async () => {
+  function installStrap() {
+    const listeners: Array<(ev: Event) => void> = [];
     let charListener: ((ev: Event) => void) | null = null;
     let stopCalled = 0;
     const pending = Promise.withResolvers<void>();
@@ -100,6 +102,7 @@ describe("BrowserSensorBusPanel", () => {
                 },
                 addEventListener: (_t: string, fn: (ev: Event) => void) => {
                   charListener = fn;
+                  listeners.push(fn);
                 },
                 removeEventListener: () => {
                   charListener = null;
@@ -134,6 +137,79 @@ describe("BrowserSensorBusPanel", () => {
     };
     vi.stubGlobal("navigator", { bluetooth: btMock, serial: serialMock });
 
+    return {
+      listeners,
+      pending,
+      get listener() { return charListener; },
+      get stops() { return stopCalled; },
+      delay() { delayPairing = true; },
+    };
+  }
+
+  it.each(["connecting", "open"])(
+    "keeps delayed notifications and replies out of a new strap while %s",
+    async phase => {
+      const { listeners } = installStrap();
+      const user = userEvent.setup();
+      render(<BrowserSensorBusPanel />);
+      const pair = screen.getByRole("button", { name: /Pair BLE Heart Rate & RR/ });
+      await user.click(pair);
+      const ws = MockWs.instances[0];
+      if (phase === "open") act(() => ws.triggerOpen());
+      const notify = (index: number) => act(() => {
+        const value = new DataView(new Uint8Array([0x10, 60, 0, 4]).buffer);
+        listeners[index]({ target: { value } } as unknown as Event);
+      });
+      notify(0);
+      await user.click(screen.getByRole("button", { name: "Unplug stream" }));
+      const reply = (type: string, admitted = true, socket = ws) => act(() => {
+        const channels = [{ tier: "tier2_macro_control", phase_rad: 1.5, quality: 0.92 }];
+        const message = { type, stream_id: "ble.hr", admitted, projection: { channels } };
+        socket.onmessage?.({ data: JSON.stringify(message) });
+      });
+      reply("frame_ingested");
+      await user.click(pair);
+      expect(await screen.findByText(/Awaiting first admitted SignalFrame/)).toBeInTheDocument();
+      if (phase === "connecting") {
+        act(() => ws.triggerOpen());
+        expect(ws.sent.map(raw => JSON.parse(raw).action)).toEqual(["configure_sensor_bus"]);
+      } else {
+        reply("frame_ingested");
+        expect(screen.queryByText(/Tier 2 · Macro rate control/)).toBeNull();
+        reply("sensor_stream_unplugged");
+      }
+      const before = ws.sent.length;
+      notify(0);
+      expect(ws.sent).toHaveLength(before);
+      notify(1);
+      expect(ws.sent).toHaveLength(before + 1);
+      reply("frame_ingested");
+      expect(await screen.findByText(/Tier 2 · Macro rate control/)).toBeInTheDocument();
+      act(() => {
+        ws.close();
+        ws.onclose?.();
+      });
+      expect(screen.getByText(/Awaiting first admitted SignalFrame/)).toBeInTheDocument();
+      notify(1);
+      const replacement = MockWs.instances[1];
+      act(() => replacement.triggerOpen());
+      expect(replacement.sent.map(raw => JSON.parse(raw).action)).toEqual([
+        "configure_sensor_bus",
+        "ingest_frame",
+      ]);
+      reply("frame_ingested");
+      act(() => ws.onerror?.());
+      expect(screen.queryByText(/Sensor bus WebSocket connection error/)).toBeNull();
+      expect(screen.queryByText(/Tier 2 · Macro rate control/)).toBeNull();
+      reply("frame_ingested", true, replacement);
+      expect(screen.getByText(/Tier 2 · Macro rate control/)).toBeInTheDocument();
+      reply("frame_ingested", false, replacement);
+      expect(screen.getByText(/Awaiting first admitted SignalFrame/)).toBeInTheDocument();
+    },
+  );
+
+  it("pairs a BLE 0x180D sensor, queues configure + ingest_frame, renders Tier 1 state, and hot-unplugs", async () => {
+    const strap = installStrap();
     const user = userEvent.setup();
     const { unmount } = render(<BrowserSensorBusPanel />);
 
@@ -150,7 +226,7 @@ describe("BrowserSensorBusPanel", () => {
     // Emit BLE notification while socket is OPEN
     act(() => {
       const dv = new DataView(new Uint8Array([0x10, 60, 0x00, 0x04]).buffer);
-      charListener!({ target: { value: dv } } as unknown as Event);
+      strap.listener!({ target: { value: dv } } as unknown as Event);
     });
     expect(JSON.parse(ws.sent[1]).action).toBe("ingest_frame");
 
@@ -205,7 +281,7 @@ describe("BrowserSensorBusPanel", () => {
 
     // Hot-unplug BLE stream sends unplug_sensor_stream
     await user.click(screen.getAllByRole("button", { name: "Unplug stream" })[0]);
-    expect(stopCalled).toBe(1);
+    expect(strap.stops).toBe(1);
     expect(
       ws.sent.some((s) => {
         const m = JSON.parse(s);
@@ -217,14 +293,14 @@ describe("BrowserSensorBusPanel", () => {
     ws.throwOnClose = true;
     // A browser may deliver notifications while the previous account's
     // connection is still being established, even after the page unmounts.
-    delayPairing = true;
+    strap.delay();
     await user.click(screen.getByRole("button", { name: /Pair BLE Heart Rate & RR/ }));
     unmount();
     const dv = new DataView(new Uint8Array([0x10, 60, 0x00, 0x04]).buffer);
-    charListener!({ target: { value: dv } } as unknown as Event);
-    await act(async () => { pending.resolve(); });
+    strap.listener!({ target: { value: dv } } as unknown as Event);
+    await act(async () => { strap.pending.resolve(); });
     expect(MockWs.instances).toHaveLength(1);
-    expect(stopCalled).toBe(2);
+    expect(strap.stops).toBe(2);
   });
 
   it("handles missing runtime navigator APIs and non-Error pairing failures", async () => {
@@ -546,7 +622,10 @@ describe("BrowserSensorBusPanel", () => {
     };
     vi.stubGlobal("navigator", { bluetooth: btMock });
     const user = userEvent.setup();
-    render(<BrowserSensorBusPanel />);
+    const observed: string[][] = [];
+    render(<BrowserSensorBusPanel onSnapshotChange={({ projections }) => {
+      observed.push(Object.keys(projections));
+    }} />);
     await user.click(screen.getByRole("button", { name: /Pair Polar H10 PMD/i }));
     expect(await screen.findByText(/Polar H10 \(ble\.polar_pmd\)/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: /Pair Muse 2 \/ S/i }));
@@ -613,6 +692,62 @@ describe("BrowserSensorBusPanel", () => {
     expect(unpluggedIds).toEqual(
       expect.arrayContaining(["ble.muse.eeg.tp9", "ble.muse.eeg.af7", "ble.muse.eeg.af8", "ble.muse.eeg.tp10"]),
     );
+
+    const museIds = configuredIds.filter(id => id?.startsWith("ble.muse."));
+    expect([...unpluggedIds].sort()).toEqual(museIds.sort());
+    expect(ws.readyState).toBe(MockWs.OPEN);
+    const project = (id: string) => act(() => {
+      const channels = [{ stream_id: id, tier: "tier2_macro_control", phase_rad: 0.5, quality: 0.95 }];
+      const message = { type: "frame_ingested", stream_id: id, admitted: true, projection: { channels } };
+      ws.onmessage?.({ data: JSON.stringify(message) });
+    });
+    // Muse detach acknowledgements are still outstanding on the shared socket.
+    vi.useFakeTimers();
+    try {
+      project("ble.polar_pmd.ecg");
+      project("ble.polar_pmd.rr");
+      act(() => { vi.advanceTimersByTime(3000); });
+      project("ble.polar_pmd.rr");
+      act(() => { vi.advanceTimersByTime(1499); });
+      expect(observed.at(-1)).toEqual(["ble.polar_pmd.ecg", "ble.polar_pmd.rr"]);
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(observed.at(-1)).toEqual(["ble.polar_pmd.rr"]);
+      act(() => { vi.advanceTimersByTime(3000); });
+      expect(observed.at(-1)).toEqual([]);
+      expect(screen.getByText(/Awaiting first admitted SignalFrame/)).toBeVisible();
+      expect(ws.readyState).toBe(MockWs.OPEN);
+    } finally {
+      vi.useRealTimers();
+    }
+    const afterDetach = observed.length;
+    project("ble.polar_pmd.rr");
+    expect(observed.at(-1)).toEqual(["ble.polar_pmd.rr"]);
+    project("ble.muse.eeg.tp9");
+    expect(observed.slice(afterDetach).flat()).not.toContain("ble.muse.eeg.tp9");
+    expect(await screen.findByText(/ble\.polar_pmd\.rr · Tier 2/)).toBeVisible();
+    expect(MockWs.instances).toHaveLength(1);
+
+    // The socket can fail before the browser dispatches its close event.
+    await user.click(screen.getByRole("button", { name: /Pair Muse 2 \/ S/i }));
+    const staleReply = ws.onmessage;
+    // Reject further writes to the existing transport buffer.
+    Object.freeze(ws.sent);
+    ws.throwOnClose = true;
+    await user.click(screen.getAllByRole("button", { name: "Unplug stream" })[1]);
+    expect(observed.at(-1)).toEqual([]);
+    expect(ws.readyState).toBe(MockWs.CLOSED);
+    expect(screen.getByText(/Polar H10 \(ble\.polar_pmd\)/)).toBeVisible();
+    act(() => staleReply?.({ data: JSON.stringify({
+      type: "frame_ingested", stream_id: "ble.polar_pmd.rr", admitted: true,
+      projection: { channels: [{ tier: "tier2_macro_control", phase_rad: 1, quality: 0.8 }] },
+    }) }));
+    expect(observed.at(-1)).toEqual([]);
+    expect(screen.getByText(/Awaiting first admitted SignalFrame/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /Pair Muse 2 \/ S/i }));
+    expect(MockWs.instances).toHaveLength(2);
+    const replacement = MockWs.instances[1];
+    act(() => replacement.triggerOpen());
+    expect(replacement.sent.map(raw => JSON.parse(raw).stream_id).sort()).toEqual(museIds);
   });
 
   it("recovers Polar and Muse pairing controls at the 3000 ms deadline while a Polar GATT write remains pending", async () => {
