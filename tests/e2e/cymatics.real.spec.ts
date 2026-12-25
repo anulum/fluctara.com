@@ -10,6 +10,7 @@ import { chromium, expect, test, type Page, type APIResponse } from "@playwright
 import { KINDS } from "../../src/lib/cymatics/contracts";
 import { cymaticsMessages } from "../../src/lib/cymatics/messages";
 import { SESSION_EPOCH_KEY } from "../../src/lib/session-transition";
+import { attachWithNativeTabs } from "../native-tabs";
 
 interface LocalSession { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
 
@@ -446,7 +447,7 @@ test("in-flight: account replacement discards an actual image reply from the pre
 test("visibility: an actual background tab pauses audio and discards its in-flight spectrum", async ({ page: viewport }) => {
   const owner = await chromium.launch({ headless: false, args: ["--remote-debugging-port=9227"] });
   try {
-    const attached = await chromium.connectOverCDP("http://127.0.0.1:9227", { noDefaults: true });
+    const attached = await attachWithNativeTabs(9227);
     try {
       const context = attached.contexts()[0];
       const page = await context.newPage();

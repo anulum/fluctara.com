@@ -8,6 +8,7 @@
 import { createServer } from "node:net";
 import { chromium, type Browser } from "playwright";
 import { PlaywrightBrowserProvider, playwright } from "@vitest/browser-playwright";
+import { attachWithNativeTabs } from "./native-tabs";
 
 /** Reserve an ephemeral loopback port for this owned browser's debugging listener. */
 async function loopbackPort(): Promise<number> {
@@ -28,7 +29,7 @@ class SignalBrowserProvider extends PlaywrightBrowserProvider {
       const port = await loopbackPort();
       this.owner = await chromium.launch({ channel: "chromium", headless: false, args: [`--remote-debugging-port=${port}`] });
       try {
-        this.browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { noDefaults: true, timeout: 5000 });
+        this.browser = await attachWithNativeTabs(port);
         this.persistentContext = this.browser.contexts()[0];
       } catch (failure) { await this.owner.close(); this.owner = null; throw failure; }
     }
