@@ -997,3 +997,26 @@ export function useActiveSharedAudioSource(): ActiveSharedAudioSource | null {
     noActiveSource,
   );
 }
+
+/** Route MIDI to the playing slot first, then a loaded slot, retaining its level ceiling. */
+export function midiAudioTarget(
+  compiledAudioSlot: SharedAudioPlayerState,
+  protocolAudioSlot: SharedAudioPlayerState,
+) {
+  const activeMidiAudioSlot: SharedAudioSlotId | null = compiledAudioSlot.playing
+    ? "session-compiled"
+    : protocolAudioSlot.playing
+      ? "session-protocol"
+      : compiledAudioSlot.src
+        ? "session-compiled"
+        : protocolAudioSlot.src
+          ? "session-protocol"
+          : null;
+  const activeAudioLevelCeiling =
+    activeMidiAudioSlot === "session-compiled"
+      ? compiledAudioSlot.levelCeiling
+      : activeMidiAudioSlot === "session-protocol"
+        ? protocolAudioSlot.levelCeiling
+        : null;
+  return { activeMidiAudioSlot, activeAudioLevelCeiling };
+}

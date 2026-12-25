@@ -85,7 +85,7 @@ export default defineConfig({
         define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         test: {
           name: "sensory-browser",
-          include: ["src/components/devices/SensoryVolume{,.offline}.browser.test.tsx", "src/lib/outputCapability.browser.test.ts", "src/components/ConsumerOutputPanel.browser.test.tsx"],
+          include: ["src/components/devices/SensoryVolume{,.offline}.browser.test.tsx", "src/lib/outputCapability.browser.test.ts", "src/lib/midi-audio-target.browser.test.ts", "src/components/ConsumerOutputPanel.browser.test.tsx"],
           sequence: { groupOrder: 4 },
           setupFiles: ["./vitest.setup.ts"],
           testTimeout: 15000,

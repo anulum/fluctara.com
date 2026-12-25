@@ -31,7 +31,7 @@ import {
 } from "@/lib/sensory-body-map";
 import type { CatalogLoadState } from "@/lib/sensory-body-map-data";
 import { sessionDeliveryState, subscribeSessionDelivery } from "@/lib/session-delivery";
-import { useSharedAudioSlot, type SharedAudioSlotId } from "@/lib/shared-audio-player";
+import { midiAudioTarget, useSharedAudioSlot } from "@/lib/shared-audio-player";
 import {
   api,
   type CapabilityDescriptor,
@@ -372,29 +372,6 @@ export default function DevicesPage() {
   }
 
   return <DeviceWorkspace key={user.id} accountId={user.id} />;
-}
-
-/** Route MIDI to the playing slot first, then a loaded slot, retaining its level ceiling. */
-function midiAudioTarget(
-  compiledAudioSlot: ReturnType<typeof useSharedAudioSlot>,
-  protocolAudioSlot: ReturnType<typeof useSharedAudioSlot>,
-) {
-  const activeMidiAudioSlot: SharedAudioSlotId | null = compiledAudioSlot.playing
-    ? "session-compiled"
-    : protocolAudioSlot.playing
-      ? "session-protocol"
-      : compiledAudioSlot.src
-        ? "session-compiled"
-        : protocolAudioSlot.src
-          ? "session-protocol"
-          : null;
-  const activeAudioLevelCeiling =
-    activeMidiAudioSlot === "session-compiled"
-      ? compiledAudioSlot.levelCeiling
-      : activeMidiAudioSlot === "session-protocol"
-        ? protocolAudioSlot.levelCeiling
-        : null;
-  return { activeMidiAudioSlot, activeAudioLevelCeiling };
 }
 
 /** Remount the device controls, streams and pending requests together on account changes. */
