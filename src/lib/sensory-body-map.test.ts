@@ -162,38 +162,44 @@ describe("sensory body map data and pure state derivation", () => {
     }
   });
 
-  it("keeps Google Health imports idle on a mixed wearable site even with stale Fitbit telemetry", () => {
-    const fitbit: DeviceCatalogEntry = {
-      device_type: "fitbit", category: "wearable", display_name: "Fitbit",
+  it.each([
+    ["fitbit", "Fitbit", "Google Health"],
+    ["oura_ring", "Oura Ring", "Oura"],
+    ["whoop_band", "WHOOP Band", "WHOOP"],
+    ["withings", "Withings", "Withings"],
+  ])("keeps imports idle even with stale %s telemetry", (device_type, display_name, provider) => {
+    const imported: DeviceCatalogEntry = {
+      device_type, category: "wearable", display_name,
       sample_rate: 0, eeg_channels: [], server_connectable: false,
       integration: "adapter_implemented_unqualified",
       paths: [{
         transport: "cloud_oauth", status: "adapter_implemented_unqualified",
-        requirement: "Import saved readings through Google Health with fresh Google OAuth consent.",
+        requirement: `Import saved readings through ${provider} with OAuth consent.`,
       }],
     };
-    const oura: DeviceCatalogEntry = {
-      device_type: "oura_ring", category: "wearable", display_name: "Oura Ring",
+    const garmin: DeviceCatalogEntry = {
+      device_type: "garmin", category: "wearable", display_name: "Garmin",
       sample_rate: 0, eeg_channels: [], server_connectable: false, integration: "not_integrated",
     };
     const sites = deriveSensorySiteStates(baseInput({
-      catalog: [fitbit, oura],
+      catalog: [imported, garmin],
       connections: {
         stale: {
-          device_type: "fitbit", category: "wearable", display_name: "Fitbit",
+          device_type, category: "wearable", display_name,
           samples_received: 42, last_sample_time: 2, connected_at: 1,
         },
       },
       deviceData: { device_id: "stale", timestamp: 2, hr_rr_ms: 820 },
     }));
     const wrist = sites.find(site => site.spec.id === "wrist-wearables")!;
-    expect(wrist.matchedCatalogEntries).toEqual([oura, fitbit]);
+    expect(wrist.matchedCatalogEntries).toHaveLength(2);
+    expect(wrist.matchedCatalogEntries).toEqual(expect.arrayContaining([imported, garmin]));
     expect(wrist.status).toBe("adapter_implemented_unqualified");
-    expect(wrist.spec.summary).toContain("Google Health");
-    expect(wrist.spec.plannedDevices.join(" ")).not.toContain("Fitbit");
+    expect(wrist.spec.summary).toContain(provider);
+    expect(wrist.spec.plannedDevices.join(" ").toLowerCase()).not.toContain(display_name.split(" ")[0].toLowerCase());
     expect(wrist.liveState).toBe("idle");
     expect(wrist.activeStreamNotes).toEqual([]);
-    expect(sites.some(site => site.spec.connectionDeviceTypes.includes("fitbit"))).toBe(false);
+    expect(sites.some(site => site.spec.connectionDeviceTypes.includes(device_type))).toBe(false);
     expect(sites.some(site => site.liveState === "live")).toBe(false);
     expect(filterSensorySites(sites, {
       view: "anterior", direction: "loop", status: "all",

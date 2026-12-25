@@ -46,18 +46,35 @@ function isSynthetic(deviceType: string): boolean {
   return deviceType.startsWith("synthetic");
 }
 
-function isFitbitImport(entry: DeviceCatalogEntry): boolean {
-  return entry.device_type === "fitbit" &&
-    entry.server_connectable === false &&
+// These providers supply historical records even when a stale device poll reports samples.
+const IMPORT_PROVIDERS = new Map([
+  ["fitbit", "Google Health"],
+  ["oura_ring", "Oura"],
+  ["whoop_band", "WHOOP"],
+  ["withings", "Withings"],
+]);
+
+/** Show sync instructions only for an implemented cloud path on this server. */
+function importProvider(entry: DeviceCatalogEntry): string | undefined {
+  return entry.server_connectable === false &&
     entry.integration === "adapter_implemented_unqualified" &&
     entry.paths?.some(path =>
       path.transport === "cloud_oauth" && path.status === "adapter_implemented_unqualified"
-    ) === true;
+    ) === true
+    ? IMPORT_PROVIDERS.get(entry.device_type)
+    : undefined;
+}
+
+/** An import cannot participate in hardware discovery, even with inconsistent legacy flags. */
+function supportsDiscovery(entry: DeviceCatalogEntry | null): boolean {
+  return entry?.server_connectable === true && !isSynthetic(entry.device_type) &&
+    !IMPORT_PROVIDERS.has(entry.device_type);
 }
 
 function unavailableConnectionMessage(entry: DeviceCatalogEntry): string {
-  if (isFitbitImport(entry)) {
-    return "Fitbit sync imports saved readings only. Live connections and feedback loops are unavailable.";
+  const provider = importProvider(entry);
+  if (provider) {
+    return `${entry.display_name} sync imports saved readings only. In the built-in web app, open Settings → Integrations → ${provider}. Live connections and feedback loops are unavailable.`;
   }
   if (entry.device_type === "emotibit" && entry.integration === "not_integrated") {
     return "Live EmotiBit connections are disabled. The backend can replay audited channels from existing files after a version check.";
@@ -348,7 +365,9 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
     try {
       const [s, d] = await Promise.all([api.deviceStatus(), api.deviceData()]);
       if (statusEpochRef.current !== epoch) return;
-      setConnections(s.connections);
+      setConnections(Object.fromEntries(
+        Object.entries(s.connections).filter(([, connection]) => !IMPORT_PROVIDERS.has(connection.device_type)),
+      ));
       setData(d);
     } catch {
       // a transient poll failure should not clear the screen
@@ -391,10 +410,8 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
   const selectedEntry = catalog.find((d) => d.device_type === selected) ?? null;
   const source = selectedEntry && sourceSettings(selectedEntry);
   const sharedBoard = selectedEntry && SERIAL_BOARDS.has(selectedEntry.device_type);
-  const physicalConnectable = Boolean(
-    selectedEntry && !isSynthetic(selectedEntry.device_type) && selectedEntry.server_connectable,
-  );
-  const matching = selectedEntry
+  const physicalConnectable = supportsDiscovery(selectedEntry);
+  const matching = physicalConnectable && selectedEntry
     ? descriptors.filter((descriptor) => connectable(descriptor, selectedEntry.device_type))
     : [];
   const chosen = matching.find((descriptor) => descriptor.descriptor_id === descriptorId) ?? matching[0] ?? null;
@@ -486,6 +503,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             {catalog.map((d) => {
               const on = selected === d.device_type;
+              const provider = importProvider(d);
               const mode = CALLIBRI_MODES.get(d.device_type);
               const sites = SENSORY_SITE_SPECS.filter(site => site.catalogueDeviceTypes.includes(d.device_type));
               return (
@@ -501,7 +519,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
                     <p className="font-medium">{d.display_name}</p>
                     <p className="mt-1 text-xs text-muted">
                       {d.category}
-                      {isFitbitImport(d) ? " · Google Health sync only" : d.sample_rate > 0 ? ` · ${d.sample_rate} Hz` : ""}
+                      {provider ? ` · ${provider} sync only` : d.sample_rate > 0 ? ` · ${d.sample_rate} Hz` : ""}
                       {mode ? ` · 1 ${mode} channel` : d.eeg_channels.length > 0 ? ` · ${d.eeg_channels.length} ch` : ""}
                     </p>
                     {d.integration && (
@@ -550,7 +568,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
             </ul>
           )}
 
-          {selectedEntry && !isSynthetic(selectedEntry.device_type) && !selectedEntry.server_connectable && (
+          {selectedEntry && !isSynthetic(selectedEntry.device_type) && !physicalConnectable && (
             <p className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
               {unavailableConnectionMessage(selectedEntry)}
             </p>

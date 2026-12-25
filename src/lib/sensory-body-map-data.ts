@@ -476,14 +476,15 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     views: ["anterior"],
     coords: { anterior: { x: 220, y: 248 } },
     summary:
-      "Overnight sleep, recovery, and HRV summaries from consumer rings and watches. " +
-      "Importing saved Fitbit readings through Google Health requires fresh Google OAuth consent. " +
+      "Compare sleep duration and activity over time. Available readings vary by provider. " +
+      "Once configured, Oura, WHOOP and Withings can import saved records with your consent. " +
+      "Fitbit imports through Google Health require fresh Google OAuth consent. " +
       "These imports cannot drive live feedback.",
-    modalities: ["Sleep stages", "HRV", "Activity"],
+    modalities: ["Sleep duration", "HRV", "Activity"],
     catalogueDeviceTypes: ["oura_ring", "whoop_band", "fitbit", "garmin", "samsung_health", "huawei_health", "apple_watch", "withings", "eightsleep", "terra_unified"],
-    connectionDeviceTypes: ["oura_ring", "whoop_band", "apple_watch", "garmin_watch"],
+    connectionDeviceTypes: ["apple_watch", "garmin_watch"],
     browserStreamPrefixes: [],
-    plannedDevices: ["Oura", "Whoop", "Apple Watch", "Garmin", "Withings"],
+    plannedDevices: ["Apple Watch", "Garmin"],
     audioOutput: false,
   },
   {

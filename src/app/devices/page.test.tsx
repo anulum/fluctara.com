@@ -85,6 +85,13 @@ function localBoard(device_type: string, display_name: string, sample_rate: numb
   };
 }
 
+const IMPORTS = [
+  { device_type: "fitbit", display_name: "Fitbit", provider: "Google Health" },
+  { device_type: "oura_ring", display_name: "Oura Ring", provider: "Oura" },
+  { device_type: "whoop_band", display_name: "WHOOP Band", provider: "WHOOP" },
+  { device_type: "withings", display_name: "Withings", provider: "Withings" },
+];
+
 const CONN: DeviceConnection = {
   device_type: "synthetic_eeg",
   category: "eeg",
@@ -192,47 +199,84 @@ describe("DevicesPage", () => {
     expect(apiMock.capabilities).not.toHaveBeenCalled();
   });
 
-  it("explains Fitbit imports without offering discovery or a live connection", async () => {
-    const requirement = "Import Fitbit readings in Settings → Integrations → Google Health " +
-      "with fresh Google OAuth consent. No live device stream.";
+  it.each(IMPORTS)("explains $display_name imports without discovery or live connection", async ({
+    device_type, display_name, provider,
+  }) => {
+    const requirement = `Import ${display_name} readings in Settings → Integrations → ${provider} with OAuth consent.`;
     apiMock.deviceCatalog.mockResolvedValue({ devices: [{
-      device_type: "fitbit", category: "wearable", display_name: "Fitbit",
+      device_type, category: "wearable", display_name,
       sample_rate: 0, eeg_channels: [], server_connectable: false,
       integration: "adapter_implemented_unqualified",
       paths: [{ transport: "cloud_oauth", status: "adapter_implemented_unqualified", requirement }],
     }] });
     const user = userEvent.setup();
     render(<DevicesPage />);
-    const card = await screen.findByRole("button", { name: /^Fitbit/ });
-    expect(card).toHaveTextContent("Google Health sync only");
+    const card = await screen.findByRole("button", { name: name => name.startsWith(display_name) });
+    expect(card).toHaveTextContent(`${provider} sync only`);
     expect(card).toHaveTextContent("Adapter ready · hardware unverified");
     expect(card).not.toHaveTextContent("0 Hz");
     await user.click(card);
-    expect(screen.getByRole("list", { name: "Fitbit connection paths" })).toHaveTextContent(requirement);
-    expect(screen.getByText(/Fitbit sync imports saved readings only/)).toHaveTextContent(
-      "Live connections and feedback loops are unavailable.",
+    expect(screen.getByRole("list", { name: `${display_name} connection paths` })).toHaveTextContent(requirement);
+    expect(screen.getByText(text => text.startsWith(`${display_name} sync imports saved readings only`))).toHaveTextContent(
+      `In the built-in web app, open Settings → Integrations → ${provider}. Live connections and feedback loops are unavailable.`,
     );
-    expect(screen.queryByText("Fitbit cannot be connected from this app yet.")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Connect Fitbit/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(`${display_name} cannot be connected from this app yet.`)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: `Connect ${display_name}` })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Discovered device")).not.toBeInTheDocument();
     expect(apiMock.capabilities).not.toHaveBeenCalled();
     expect(apiMock.connectDevice).not.toHaveBeenCalled();
   });
 
-  it("does not advertise Fitbit sync when the server still lists a planned cloud path", async () => {
+  it.each(IMPORTS)("does not advertise $display_name sync for a planned cloud path", async ({
+    device_type, display_name, provider,
+  }) => {
     apiMock.deviceCatalog.mockResolvedValue({ devices: [{
-      device_type: "fitbit", category: "wearable", display_name: "Fitbit",
+      device_type, category: "wearable", display_name,
       sample_rate: 0, eeg_channels: [], server_connectable: false,
       integration: "not_integrated",
       paths: [{ transport: "cloud_oauth", status: "not_integrated", requirement: "Unavailable." }],
     }] });
     const user = userEvent.setup();
     render(<DevicesPage />);
-    const card = await screen.findByRole("button", { name: /^Fitbit/ });
-    expect(card).not.toHaveTextContent("Google Health sync only");
+    const card = await screen.findByRole("button", { name: name => name.startsWith(display_name) });
+    expect(card).not.toHaveTextContent(`${provider} sync only`);
     await user.click(card);
-    expect(screen.getByText("Fitbit cannot be connected from this app yet.")).toBeInTheDocument();
+    expect(screen.getByText(`${display_name} cannot be connected from this app yet.`)).toBeInTheDocument();
     expect(apiMock.capabilities).not.toHaveBeenCalled();
+  });
+
+  it("retains live samples while excluding stale imports from Connected", async () => {
+    const stale = Object.fromEntries(IMPORTS.map(({ device_type, display_name }) => [
+      device_type, { ...CONN, device_type, display_name, category: "wearable", samples_received: 777 },
+    ]));
+    apiMock.deviceStatus.mockResolvedValue({ connections: { ...stale, live: CONN } });
+    apiMock.deviceData.mockResolvedValue({ device_id: "oura_ring", timestamp: 1, eeg_channels: [[1]] });
+    render(<DevicesPage />);
+    expect(await screen.findByText(/live · 42 samples/)).toBeInTheDocument();
+    expect(screen.queryByText(/777 samples/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Disconnect" })).toHaveLength(1);
+  });
+
+  it.each([
+    { server_connectable: true, transport: "cloud_oauth", status: "adapter_implemented_unqualified" },
+    { server_connectable: false, transport: "cloud_oauth", status: "not_integrated" },
+    { server_connectable: false, transport: "web_bluetooth", status: "adapter_implemented_unqualified" },
+  ])("refuses contradictory WHOOP capabilities %o", async ({ server_connectable, transport, status }) => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [{
+      device_type: "whoop_band", category: "wearable", display_name: "WHOOP Band",
+      sample_rate: 0, eeg_channels: [], server_connectable,
+      integration: "adapter_implemented_unqualified",
+      paths: [{ transport, status, requirement: "Check configuration." }],
+    }] });
+    apiMock.capabilities.mockResolvedValue([descriptor("whoop_band", "present", "stale")]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    const card = await screen.findByRole("button", { name: /^WHOOP Band/ });
+    expect(card).not.toHaveTextContent("sync only");
+    await user.click(card);
+    expect(screen.getByText("WHOOP Band cannot be connected from this app yet.")).toBeInTheDocument();
+    expect(apiMock.capabilities).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Connect WHOOP Band" })).not.toBeInTheDocument();
   });
 
   it("shows the EmotiBit driver hold without offering discovery, montage or live connection", async () => {
