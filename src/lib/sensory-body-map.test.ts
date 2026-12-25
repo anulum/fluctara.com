@@ -14,6 +14,7 @@ import {
   SENSORY_SITE_SPECS,
 } from "@/lib/sensory-body-map-data";
 import {
+  acceptsPulseFrame,
   deriveSensorySiteStates,
   filterSensorySites,
   honestStatusLabel,
@@ -864,6 +865,8 @@ it("separates motion and EEG on one board and ignores a stale account frame", ()
     ["head-motion", "live", ["Headset (4 samples, 6 ch)"]],
   ]);
   expect(sites({ ...source, recent_signals: {} })).toEqual([]);
+  // A summary has no field for optical brain signals, so it cannot mark that site as live.
+  expect(sites({ ...source, device_type: "mendi_fnirs" })).toEqual([]);
   expect(sites({ ...source, recent_signals: {
     eeg: { channels: 1, remaining_ms: 0, simulated: false },
   } })).toEqual([]);
@@ -934,6 +937,8 @@ it.each(["generic_ble_hr", "movesense_hr2", "movesense_flash"])(
     expect(state(sample, { ...strap, recent_signals: {} })).toBe("idle");
     const rr = { channels: 1, remaining_ms: 900, simulated: false };
     expect(state(null, { ...strap, recent_signals: { rr } })).toBe("live");
+    expect(acceptsPulseFrame(strap)).toBe(true);
+    expect(acceptsPulseFrame({ ...strap, recent_signals: {} })).toBe(false);
   },
 );
 

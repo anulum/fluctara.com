@@ -933,6 +933,26 @@ describe("DevicesPage", () => {
     expect(await screen.findByText("No devices connected.")).toBeInTheDocument();
   });
 
+  it("keeps the shown frame until its own device is disconnected", async () => {
+    const other = { ...CONN, display_name: "Second headset" };
+    apiMock.deviceStatus
+      .mockResolvedValueOnce({ connections: { abc: CONN, other } })
+      .mockResolvedValueOnce({ connections: { abc: CONN } })
+      .mockResolvedValue({ connections: {} });
+    apiMock.deviceData.mockResolvedValue({ timestamp: 1, eeg_channels: [[1], [2]], device_id: "abc" });
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    expect(await screen.findByText(/2 ch simulated/)).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Disconnect" })[1]);
+    expect(apiMock.disconnectDevice).toHaveBeenLastCalledWith("other");
+    await waitFor(() => expect(apiMock.deviceStatus).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/2 ch simulated/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Disconnect" }));
+    expect(apiMock.disconnectDevice).toHaveBeenLastCalledWith("abc");
+    expect(await screen.findByText("No devices connected.")).toBeInTheDocument();
+    expect(screen.queryByText(/2 ch simulated/)).toBeNull();
+  });
+
   it("omits the live channel count when the frame has no channels", async () => {
     apiMock.deviceStatus.mockResolvedValue({ connections: { abc: CONN } });
     apiMock.deviceData.mockResolvedValue({
