@@ -6,8 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Connection selectors for assignable BrainFlow electrodes
 
-/** BrainFlow boards 0, 2 and 1 expose EOG on the same rows as EEG, EMG and ECG. */
-export const OPENBCI_EXG = ["openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion"] as const;
+const SERIAL_OPENBCI = ["openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion"] as const;
+
+/** Both Ganglion transports expose the same four assignable inputs. */
+export const OPENBCI_EXG = [...SERIAL_OPENBCI, "openbci_ganglion_native"] as const;
 
 const STANDARD = ["emg", "ecg"] as const;
 const WITH_EOG = [...STANDARD, "eog"] as const;
@@ -19,7 +21,8 @@ export function sharedModalities(type: string) {
 
 /** Local transport selector for boards with assignable physical inputs. */
 export const SHARED_EXG_SELECTORS: ReadonlyMap<string, "serial_port" | "mac_address"> = new Map([
-  ...OPENBCI_EXG.map(type => [type, "serial_port"] as const),
+  ...SERIAL_OPENBCI.map(type => [type, "serial_port"] as const),
+  ["openbci_ganglion_native", "mac_address"],
   ["freeeeg32", "serial_port"],
   ["freeeeg128", "serial_port"],
   ["ironbci_32", "serial_port"],

@@ -226,7 +226,7 @@ test("Mentalab sends only the selected electrode and paired address before quali
   await checkLocalSources(page, boards);
 });
 
-test("OpenBCI sends a dongle port and a physical EOG row before qualification", async ({ page }) => {
+test("OpenBCI sends the selected port or native BLE address with a physical EOG row", async ({ page }) => {
   const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
   const register = await localRegistration(page, operator.token);
   const boards = [
@@ -236,6 +236,11 @@ test("OpenBCI sends a dongle port and a physical EOG row before qualification", 
   ].map(model => ({
     ...model, label: "Local serial port", key: "serial_port", invalid: " ", value: "COM6",
   }));
+  boards.push({
+    type: "openbci_ganglion_native", name: "OpenBCI Ganglion (native BLE)", lastRow: 4,
+    label: "Ganglion BLE MAC address", key: "mac_address",
+    invalid: "02:1B:2C:3D:4E:5G", value: "02:1b:2C:3d:4E:5f",
+  });
   for (const { type, name } of boards) await register(type, name);
   await page.context().addCookies([
     { name: "fl_access", value: operator.token, url: app_origin },

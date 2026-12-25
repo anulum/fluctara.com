@@ -22,6 +22,7 @@ type SharedInput = {
   selector: "serial_port" | "mac_address";
   modalities: readonly ("emg" | "ecg" | "eog")[];
   optionalMac: boolean;
+  nativeBle: boolean;
 };
 
 type MontageSettings = Pick<ConnectDeviceBody, "brainflow_exg_montage" | "serial_port" | "mac_address">;
@@ -78,25 +79,33 @@ function montageTarget(shared: SharedInput | undefined, target: string) {
   return { bluetooth, invalidAddress, ready, value };
 }
 
-/** Show the board's required port or classic Bluetooth pairing instructions. */
+/** Each Bluetooth driver has its own address requirements and startup settings. */
+function bluetoothSettings(nativeBle: boolean) {
+  return nativeBle ? {
+    label: "Ganglion BLE MAC address",
+    help: "Use firmware 3. Copy the exact address from this computer’s Bluetooth list, including letter case. No dongle is needed. Motion is off at startup.",
+  } : {
+    label: "Paired Bluetooth MAC address",
+    help: "Pair using classic Bluetooth. Confirm all inputs are enabled at 250 Hz before connecting. Use the legacy packet format. BLE and USB are unsupported.",
+  };
+}
+
+/** Show the port or the address required by the selected transport. */
 function MontageTarget({
-  bluetooth, invalidAddress, busy, target, setTarget,
+  bluetooth, nativeBle, invalidAddress, busy, target, setTarget,
 }: {
   bluetooth: boolean;
+  nativeBle: boolean;
   invalidAddress: boolean;
   busy: boolean;
   target: string;
   setTarget: (target: string) => void;
 }) {
+  const settings = bluetoothSettings(nativeBle);
   return (
     <div className="grid gap-1 text-sm text-muted">
-      <label htmlFor="montage-target">{bluetooth ? "Paired Bluetooth MAC address" : "Local serial port"}</label>
-      {bluetooth && (
-        <p id="montage-pairing">
-          Pair using classic Bluetooth. Confirm all inputs are enabled at 250 Hz before connecting.
-          Use the legacy packet format. BLE and USB are unsupported.
-        </p>
-      )}
+      <label htmlFor="montage-target">{bluetooth ? settings.label : "Local serial port"}</label>
+      {bluetooth && <p id="montage-pairing">{settings.help}</p>}
       <input
         id="montage-target"
         required
@@ -193,6 +202,7 @@ export function BrainFlowMontageEditor({
       {shared && (
         <MontageTarget
           bluetooth={bluetooth}
+          nativeBle={shared.nativeBle}
           invalidAddress={invalidAddress}
           busy={busy}
           target={target}

@@ -125,6 +125,7 @@ function sharedInputs(entry: DeviceCatalogEntry | null) {
     rows: entry.eeg_channels ?? [],
     selector,
     modalities: sharedModalities(entry.device_type),
+    nativeBle: entry.device_type === "openbci_ganglion_native",
     optionalMac: entry.device_type === "openbci_ganglion",
   } : undefined;
 }

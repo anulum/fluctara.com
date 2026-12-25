@@ -666,6 +666,41 @@ describe("DevicesPage", () => {
     expect(screen.getByRole("button", { name: `Connect ${name}` })).toBeDisabled();
   });
 
+  it("selects a native Ganglion by its exact BLE address without opening a dongle", async () => {
+    const type = "openbci_ganglion_native";
+    const name = "OpenBCI Ganglion (native BLE)";
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [localBoard(type, name, 200, 4)] });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor(type, "present", "one"), descriptor(type, "present", "two"),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: label => label.startsWith(name) }));
+    const connect = await screen.findByRole("button", { name: `Connect ${name}` });
+    const address = screen.getByLabelText("Ganglion BLE MAC address");
+    expect(address).toHaveAccessibleDescription(/firmware 3.*letter case/i);
+    expect(screen.queryByLabelText(/serial port/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/classic Bluetooth/)).not.toBeInTheDocument();
+    expect(connect).toBeDisabled();
+    await user.type(address, "02:1B:2C:3D:4E:5G");
+    expect(connect).toBeDisabled();
+    const mac = "02:1b:2C:3d:4E:5f";
+    await user.clear(address);
+    await user.type(address, ` ${mac} `);
+    await user.click(screen.getByRole("button", { name: "Add montage row" }));
+    await user.type(screen.getByLabelText("Physical row 1"), "4");
+    await user.selectOptions(screen.getByLabelText("Modality 1"), "eog");
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: type, discovery_device_id: "one", allow_unqualified_device: false,
+      mac_address: mac, brainflow_exg_montage: [{ preset: 0, row: 4, modality: "eog" }],
+    });
+    await user.selectOptions(screen.getByLabelText("Discovered device"), "two");
+    expect(screen.getByLabelText("Ganglion BLE MAC address")).toHaveValue("");
+    expect(screen.queryByLabelText("Physical row 1")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Connect ${name}` })).toBeDisabled();
+  });
+
   it.each([
     ["openbci_cyton", "OpenBCI Cyton", 8, 250],
     ["openbci_cyton_daisy", "OpenBCI Cyton+Daisy", 16, 125],

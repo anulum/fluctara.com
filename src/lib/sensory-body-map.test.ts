@@ -728,8 +728,8 @@ describe("sensory body map data and pure state derivation", () => {
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(109);
-  expect(new Set(associations).size).toBe(75);
+  expect(associations).toHaveLength(113);
+  expect(new Set(associations).size).toBe(76);
   for (const model of ["neuropawn_knight", "neuropawn_knight_imu"]) {
     expect(SENSORY_SITE_SPECS.filter(site => site.catalogueDeviceTypes.includes(model))
       .map(site => site.id)).toEqual(["scalp-eeg"]);
@@ -953,7 +953,7 @@ it("waits for a Bluetooth strap reading after the browser connects", () => {
   expect(state([makeProjection("inactive")])).toBe("refused");
 });
 
-it.each(["openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion"])(
+it.each(["openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "openbci_ganglion_native"])(
   "marks only the measured inputs of the selected %s board",
   device_type => {
     const board = { device_type, display_name: device_type, category: "eeg" };
@@ -969,7 +969,7 @@ it.each(["openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion"])(
   },
 );
 
-it.each(["openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion"])(
+it.each(["openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "openbci_ganglion_native"])(
   "keeps %s eye electrodes independent of expired EEG and unrelated heart frames",
   device_type => {
     const board: DeviceConnection = {
