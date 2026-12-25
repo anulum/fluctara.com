@@ -1272,3 +1272,113 @@ it("visits multiple Muse sites and returns focus without choosing a new connecti
   expect(origin).toHaveFocus();
   expect(screen.getByRole("button", { name: /^Muse 2/ })).toHaveAttribute("aria-pressed", "false");
 });
+
+it("keeps independent sensor markers until each signal expires during a poll failure", async () => {
+  vi.useFakeTimers();
+  try {
+    const eeg = { channels: 4, simulated: true, remaining_ms: 2400 };
+    const eda = { channels: 1, simulated: false, remaining_ms: 900 };
+    apiMock.deviceStatus.mockResolvedValueOnce({ connections: {
+      slow: { ...CONN, device_type: "muse_2", display_name: "Headset", recent_signals: { eeg } },
+      fast: { ...CONN, device_type: "shimmer3_gsr_plus", display_name: "Wrist", recent_signals: { eda } },
+    } }).mockRejectedValue(new Error("offline"));
+    render(<DevicesPage />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByText("slow · 42 samples · 4 ch simulated")).toBeInTheDocument();
+    const marker = (name: RegExp) => screen.getByRole("button", { name });
+    expect(marker(/^Scalp EEG —/)).toHaveAttribute("data-live-state", "simulated");
+    expect(marker(/^Skin Temp, EDA & Wrist PPG.*Measures.*Live$/)).toHaveAttribute("data-live-state", "live");
+    expect(apiMock.deviceData).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.queryByRole("button", { name: /^Skin Temp, EDA & Wrist PPG.*Measures.*Live$/ })).toBeNull();
+    expect(marker(/^Scalp EEG —/)).toHaveAttribute("data-live-state", "simulated");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(apiMock.deviceStatus).toHaveBeenCalledTimes(2);
+    expect(marker(/^Scalp EEG —/)).toHaveAttribute("data-live-state", "idle");
+    expect(screen.getByText("slow · 42 samples")).toBeInTheDocument();
+    expect(screen.getByText("fast · 42 samples")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("never requests a legacy frame for a status response from a previous account", async () => {
+  let deliver!: (status: { connections: Record<string, DeviceConnection> }) => void;
+  const pending = new Promise<{ connections: Record<string, DeviceConnection> }>(resolve => {
+    deliver = resolve;
+  });
+  apiMock.deviceStatus.mockReturnValueOnce(pending);
+  const { rerender } = render(<DevicesPage />);
+  await waitFor(() => expect(apiMock.deviceStatus).toHaveBeenCalledTimes(1));
+  authState.user = { id: "2", email: "second@b.c", display_name: "Second" };
+  rerender(<DevicesPage />);
+  await waitFor(() => expect(apiMock.deviceStatus).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    deliver({ connections: { old: CONN } });
+    await pending;
+  });
+  expect(apiMock.deviceData).not.toHaveBeenCalled();
+  expect(screen.getByText("No devices connected.")).toBeInTheDocument();
+});
+
+it("keeps a confirmed disconnect through a failed refresh and a sibling expiry", async () => {
+  vi.useFakeTimers();
+  try {
+    const eeg = { channels: 4, simulated: true, remaining_ms: 4000 };
+    const first = { ...CONN, recent_signals: { eeg } };
+    const second = { ...CONN, recent_signals: { eeg: { ...eeg, remaining_ms: 900 } } };
+    apiMock.deviceStatus.mockResolvedValueOnce({ connections: { first, second } })
+      .mockRejectedValue(new Error("offline"));
+    render(<DevicesPage />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: "Disconnect" })[0]);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(apiMock.disconnectDevice).toHaveBeenCalledWith("first");
+    expect(screen.queryByText(/^first ·/)).toBeNull();
+    expect(screen.getByText("second · 42 samples · 4 ch simulated")).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(screen.queryByText(/^first ·/)).toBeNull();
+    expect(screen.getByText("second · 42 samples · simulated")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Scalp EEG —/ })).toHaveAttribute("data-live-state", "idle");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("shows and expires summaries while the raw pulse frame is pending", async () => {
+  vi.useFakeTimers();
+  try {
+    const rr = { channels: 1, simulated: true, remaining_ms: 900 };
+    const heart = { ...CONN, device_type: "synthetic_hr", recent_signals: { rr } };
+    apiMock.deviceStatus.mockResolvedValue({ connections: { heart } });
+    let resolve!: () => void;
+    apiMock.deviceData.mockReturnValue(new Promise(done => {
+      resolve = () => done({ device_id: "heart", timestamp: Date.now() / 1000, hr_rr_ms: 820 });
+    }));
+    render(<DevicesPage />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(apiMock.deviceData).toHaveBeenCalledTimes(1);
+    const marker = () => screen.getByRole("button", { name: /^Bluetooth Heart Rate —/ });
+    expect(marker()).toHaveAttribute("data-live-state", "simulated");
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(marker()).toHaveAttribute("data-live-state", "idle");
+    await act(async () => { resolve(); });
+    expect(marker()).toHaveAttribute("data-live-state", "idle");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps the 3D pulse frame available without losing summary markers on frame failure", async () => {
+  const rr = { channels: 1, simulated: true, remaining_ms: 4000 };
+  const heart = { ...CONN, device_type: "synthetic_hr", recent_signals: { rr } };
+  apiMock.deviceStatus.mockResolvedValue({ connections: { heart } });
+  apiMock.deviceData.mockRejectedValue(new Error("frame unavailable"));
+  render(<DevicesPage />);
+  await waitFor(() => expect(apiMock.deviceData).toHaveBeenCalled());
+  expect(await screen.findByText("heart · 42 samples · simulated")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /^Bluetooth Heart Rate —/ }))
+    .toHaveAttribute("data-live-state", "simulated");
+});

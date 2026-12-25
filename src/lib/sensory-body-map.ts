@@ -161,7 +161,7 @@ function siteStreams(session: BrowserSensorSession, spec: SensorySiteSpec): read
 }
 
 // A connection can expose several distinct channels or independently sampled presets.
-// Only the latest identified frame can confirm which of these sites received data.
+// Older servers only identify the most recent frame across all connections.
 const FRAME_SCOPED = new Set([
   ...SHARED_EXG_SELECTORS.keys(),
   "muse_2", "muse_s", "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled", "enophone",
@@ -191,26 +191,64 @@ function connectionNote(conn: DeviceConnection, count: number | null | undefined
   return `${conn.display_name} (${conn.samples_received} ${unit}${channelSuffix})`;
 }
 
-/** Attribute both channel data and replay provenance to the reporting connection. */
-function connectionTelemetry(id: string, conn: DeviceConnection, data: DeviceData | null) {
-  const matched = data?.device_id === id ? data : null;
-  const simulated = conn.simulated || conn.device_type.startsWith("synthetic") || matched?.frame?.source?.simulated;
-  return { frame: matched, simulated };
+/** A summary can veto an old frame even while its timestamp still looks fresh. */
+export function acceptsPulseFrame(conn: DeviceConnection): boolean {
+  if (!["polar_h10", "ble_hr_generic", "synthetic_hr"].includes(conn.device_type)) return false;
+  if (!conn.recent_signals) return true;
+  const rr = conn.recent_signals.rr;
+  return !!rr && rr.channels > 0 && rr.remaining_ms > 0 && Number.isFinite(rr.remaining_ms);
+}
+
+type SignalCounts = NonNullable<DeviceConnection["recent_signals"]>;
+const SITE_SIGNALS: Record<string, readonly (keyof SignalCounts)[]> = {
+  "scalp-eeg": ["eeg"],
+  "eyes-gaze": ["eog"],
+  "chest-ecg": ["ecg"],
+  "chest-hr": ["rr"],
+  "head-motion": ["accel", "gyro"],
+  "chest-motion": ["accel", "gyro"],
+  "surface-emg": ["emg"],
+  "wrist-autonomic": ["eda"],
+};
+
+/** Independent presets can arrive between polls and have different expiry times. */
+function recentReading(site: string, signals: SignalCounts, simulated: boolean) {
+  let count = 0;
+  for (const key of SITE_SIGNALS[site] ?? []) {
+    const value = signals[key];
+    if (!value || !(value.remaining_ms > 0) || !(value.channels > 0)) continue;
+    count += value.channels;
+    simulated ||= value.simulated;
+  }
+  return { count, simulated, active: count > 0 };
+}
+
+/** Use a device's summary when available, including an explicitly empty summary. */
+function connectionTelemetry(site: string, id: string, conn: DeviceConnection, data: DeviceData | null) {
+  const simulated = Boolean(conn.simulated || conn.device_type.startsWith("synthetic"));
+  if (conn.recent_signals) return recentReading(site, conn.recent_signals, simulated);
+  return legacyReading(site, id, conn, data, simulated);
+}
+
+/** Older servers only report the most recent frame for the whole account. */
+function legacyReading(site: string, id: string, conn: DeviceConnection, data: DeviceData | null, simulated: boolean) {
+  const frame = data?.device_id === id ? data : null;
+  const scoped = FRAME_SCOPED.has(conn.device_type);
+  const count = frame ? observedChannels(site, frame) : 0;
+  return {
+    count,
+    simulated: simulated || frame?.frame?.source?.simulated,
+    active: !scoped || count > 0,
+  };
 }
 
 /** Describe only measured EEG rows and keep simulated sources identifiable between frames. */
 export function connectedDeviceReading(id: string, conn: DeviceConnection, data: DeviceData | null) {
-  const { frame, simulated } = connectionTelemetry(id, conn, data);
-  const channels = frame ? observedChannels("scalp-eeg", frame) : 0;
+  const { count: channels, simulated } = connectionTelemetry("scalp-eeg", id, conn, data);
   const unit = conn.samples_received === 1 ? "sample" : "samples";
   const source = simulated ? "simulated" : "live";
   const detail = channels ? ` · ${channels} ch ${source}` : simulated ? " · simulated" : "";
   return `${id} · ${conn.samples_received} ${unit}${detail}`;
-}
-
-/** Use the site's modality for shared inputs. */
-function connectionChannelCount(frame: DeviceData | null, site: string, scoped: boolean) {
-  return scoped ? frame && observedChannels(site, frame) : frame?.eeg_channels?.length;
 }
 
 /**
@@ -252,11 +290,10 @@ export function deriveSensorySiteStates(
       if (!spec.connectionDeviceTypes.includes(conn.device_type)) {
         continue;
       }
-      const { frame, simulated } = connectionTelemetry(connectionId, conn, input.deviceData);
-      const scoped = FRAME_SCOPED.has(conn.device_type);
-      const count = connectionChannelCount(frame, spec.id, scoped);
-      if (scoped && !count) continue;
-      activeStreamNotes.push(connectionNote(conn, count));
+      const { count, simulated, active } = connectionTelemetry(spec.id, connectionId, conn, input.deviceData);
+      if (!active) continue;
+      const note = connectionNote(conn, count);
+      activeStreamNotes.push(simulated && conn.recent_signals ? `${note} · simulated` : note);
       if (simulated) {
         hasSimulated = true;
       } else {

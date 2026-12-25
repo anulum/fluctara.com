@@ -63,6 +63,11 @@ export interface DeviceConnection {
   samples_received: number;
   /** True for a simulated connection even before its next frame arrives. */
   simulated?: boolean;
+  /** Counts only. Missing on older servers, empty when the connection has no fresh readings. */
+  recent_signals?: Partial<Record<
+    "eeg" | "ecg" | "emg" | "eog" | "accel" | "gyro" | "eda" | "rr",
+    { channels: number; simulated: boolean; remaining_ms: number }
+  >>;
   /** When the last frame arrived, in seconds since the Unix epoch, or `null` before the first. */
   last_sample_time: number | null;
   /** When the connection opened, in seconds since the Unix epoch. */

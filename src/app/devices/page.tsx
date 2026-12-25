@@ -23,6 +23,7 @@ import { SENSORY_SITE_SPECS } from "@/lib/sensory-body-map-data";
 import { SensoryBodyMap, type SensoryBodyMapProps } from "@/components/devices/SensoryBodyMap";
 import { MidiInteropPanel } from "@/components/MidiInteropPanel";
 import {
+  acceptsPulseFrame,
   HARDWARE_EVIDENCE_NOTICE,
   connectedDeviceReading,
   honestStatusLabel,
@@ -293,6 +294,66 @@ function DeviceSourceConnection({
   );
 }
 
+type Connections = Record<string, DeviceConnection>;
+
+/** Start the lifetime at request time so network latency cannot extend a reading. */
+function freshConnections(connections: Connections, elapsed: number) {
+  let next = Infinity;
+  const visible: Connections = {};
+  for (const [id, conn] of Object.entries(connections)) {
+    if (!conn.recent_signals) {
+      visible[id] = conn;
+      continue;
+    }
+    const signals = Object.entries(conn.recent_signals).filter(([, value]) => {
+      const left = value.remaining_ms - elapsed;
+      if (!Number.isFinite(left) || left <= 0) return false;
+      next = Math.min(next, left);
+      return true;
+    });
+    visible[id] = { ...conn, recent_signals: Object.fromEntries(signals) };
+  }
+  return { visible, next };
+}
+
+/** Expire stale markers even if a subsequent status request stalls or fails. */
+function useSignalExpiry() {
+  const [connections, setConnections] = useState<Connections>({});
+  const latest = useRef({ incoming: {} as Connections, started: 0 });
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const show = useCallback((incoming: Connections, started: number) => {
+    clearTimeout(timer.current);
+    latest.current = { incoming, started };
+    function update() {
+      const { visible, next } = freshConnections(incoming, performance.now() - started);
+      setConnections(visible);
+      if (Number.isFinite(next)) timer.current = setTimeout(update, Math.ceil(next));
+    }
+    update();
+  }, []);
+  const remove = useCallback((id: string) => {
+    const { incoming, started } = latest.current;
+    const remaining = { ...incoming };
+    delete remaining[id];
+    show(remaining, started);
+  }, [show]);
+  return [connections, show, remove] as const;
+}
+
+/** The 3D pulse needs the interval itself. Other modern markers need only counts. */
+function needsDeviceFrame(connection: DeviceConnection) {
+  return !connection.recent_signals || acceptsPulseFrame(connection);
+}
+
+/** Imported recordings have no live readings. */
+async function liveConnections(): Promise<Connections> {
+  const status = await api.deviceStatus();
+  return Object.fromEntries(
+    Object.entries(status.connections).filter(([, connection]) => !IMPORT_PROVIDERS.has(connection.device_type)),
+  );
+}
+
 /**
  * Render the authenticated device manager for inspecting biosignal adapters,
  * connecting synthetic or discovered devices, and polling live stream status.
@@ -351,7 +412,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
 
   const [catalog, setCatalog] = useState<DeviceCatalogEntry[]>([]);
   const [catalogState, setCatalogState] = useState<CatalogLoadState>("loading");
-  const [connections, setConnections] = useState<Record<string, DeviceConnection>>({});
+  const [connections, showConnections, removeConnection] = useSignalExpiry();
   const [data, setData] = useState<DeviceData | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [inspection, setInspection] = useState<SensoryBodyMapProps["inspection"]>();
@@ -370,16 +431,20 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
   const refresh = useCallback(async () => {
     const epoch = ++statusEpochRef.current;
     try {
-      const [s, d] = await Promise.all([api.deviceStatus(), api.deviceData()]);
-      if (statusEpochRef.current !== epoch) return;
-      setConnections(Object.fromEntries(
-        Object.entries(s.connections).filter(([, connection]) => !IMPORT_PROVIDERS.has(connection.device_type)),
-      ));
-      setData(d);
+      const started = performance.now();
+      const isCurrent = () => statusEpochRef.current === epoch;
+      const current = await liveConnections();
+      if (!isCurrent()) return;
+      // Start expiry immediately, even when the optional frame is slow or missing.
+      showConnections(current, started);
+      const frame = Object.values(current).some(needsDeviceFrame)
+        ? await api.deviceData().catch(() => null)
+        : null;
+      if (isCurrent()) setData(frame);
     } catch {
       // a transient poll failure should not clear the screen
     }
-  }, []);
+  }, [showConnections]);
 
   useEffect(() => {
     const accountEpoch = ++accountEpochRef.current;
@@ -478,13 +543,15 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
       try {
         await api.disconnectDevice(deviceId);
         if (accountEpochRef.current !== accountEpoch) return;
+        removeConnection(deviceId);
+        setData(current => current?.device_id === deviceId ? null : current);
         await refresh();
       } catch (e) {
         if (accountEpochRef.current !== accountEpoch) return;
         setError(failureText(e, "Could not disconnect"));
       }
     },
-    [refresh],
+    [refresh, removeConnection],
   );
 
   return (

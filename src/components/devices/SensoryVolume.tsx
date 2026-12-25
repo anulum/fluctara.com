@@ -8,7 +8,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { DerivedSensorySite } from "@/lib/sensory-body-map";
+import { acceptsPulseFrame, type DerivedSensorySite } from "@/lib/sensory-body-map";
 import type { DeviceConnection, DeviceData } from "@/lib/api";
 import type { BodyView } from "@/lib/sensory-body-map-data";
 import "./sensory-volume.css";
@@ -85,6 +85,13 @@ interface VolumeProps {
   onUnavailable: (hadFocus: boolean) => void;
 }
 
+/** Any simulation flag rules out displaying the interval as a physical reading. */
+function pulseLabel(connection: DeviceConnection, frame: DeviceData) {
+  const simulated = connection.device_type === "synthetic_hr" || connection.simulated ||
+    connection.recent_signals?.rr?.simulated || frame.frame?.source?.simulated;
+  return simulated ? "Simulated" : connection.display_name;
+}
+
 // Only a connected heart-rate source may pace the illustration. The renderer
 // checks freshness on every frame, including when polling stalls.
 function pulseSource({ frame, connections, blocked }: VolumeProps) {
@@ -93,7 +100,7 @@ function pulseSource({ frame, connections, blocked }: VolumeProps) {
   const interval = frame.hr_rr_ms ?? frame.rr_intervals_ms?.at(-1);
   if (
     !connection ||
-    !["polar_h10", "ble_hr_generic", "synthetic_hr"].includes(connection.device_type) ||
+    !acceptsPulseFrame(connection) ||
     frame.timestamp < connection.connected_at ||
     !interval ||
     !Number.isFinite(interval) ||
@@ -104,7 +111,7 @@ function pulseSource({ frame, connections, blocked }: VolumeProps) {
   return {
     interval,
     timestamp: frame.timestamp * 1000,
-    source: connection.device_type === "synthetic_hr" ? "Simulated" : connection.display_name,
+    source: pulseLabel(connection, frame),
   };
 }
 

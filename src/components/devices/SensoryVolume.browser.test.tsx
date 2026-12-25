@@ -145,6 +145,17 @@ it("distinguishes fresh device cadence from synthetic, invalid and stale frames"
     />,
   );
   expect(await screen.findByText(fallback)).toBeVisible();
+  const rr = { channels: 1, remaining_ms: 4000, simulated: true };
+  const replay = { ...connection, recent_signals: { rr } };
+  const fresh = { ...frame, timestamp: Date.now() / 1000 };
+  rerender(<SensoryBodyMap {...props} connections={{ a: replay }} deviceData={fresh} />);
+  expect(await screen.findByText(/Simulated · R–R 820 ms/)).toBeVisible();
+  const expired = { ...connection, recent_signals: {} };
+  rerender(<SensoryBodyMap {...props} connections={{ a: expired }} deviceData={fresh} />);
+  expect(await screen.findByText(fallback)).toBeVisible();
+  const recorded = { ...fresh, hr_rr_ms: 815, frame: { source: { simulated: true } } };
+  rerender(<SensoryBodyMap {...props} connections={{ a: connection }} deviceData={recorded} />);
+  expect(await screen.findByText(/Simulated · R–R 815 ms/)).toBeVisible();
   const synthetic = { ...connection, device_type: "synthetic_hr" };
   rerender(
     <SensoryBodyMap

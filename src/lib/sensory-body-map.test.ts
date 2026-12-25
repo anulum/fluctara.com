@@ -810,3 +810,74 @@ it("takes channel counts and simulation labels only from the reporting EEG conne
   });
   expect(scalp("disconnected", true)).toMatchObject({ liveState: "idle", activeStreamNotes: [] });
 });
+
+it("separates motion and EEG on one board and ignores a stale account frame", () => {
+  const source: DeviceConnection = {
+    device_type: "muse_2", display_name: "Headset", category: "eeg",
+    connected_at: 1, last_sample_time: 2, samples_received: 4,
+    recent_signals: {
+      eeg: { channels: 4, remaining_ms: 20, simulated: true },
+      accel: { channels: 3, remaining_ms: 2500, simulated: false },
+      gyro: { channels: 3, remaining_ms: 2400, simulated: false },
+    },
+  };
+  const sites = (board: DeviceConnection) => deriveSensorySiteStates(baseInput({
+    connections: { board },
+    deviceData: { timestamp: 2, device_id: "board", eeg_channels: [[1]] },
+  })).filter(site => site.liveState !== "idle")
+    .map(site => [site.spec.id, site.liveState, site.activeStreamNotes]);
+  expect(sites(source)).toEqual([
+    ["scalp-eeg", "simulated", ["Headset (4 samples, 4 ch) · simulated"]],
+    ["head-motion", "live", ["Headset (4 samples, 6 ch)"]],
+  ]);
+  expect(sites({ ...source, recent_signals: {} })).toEqual([]);
+  expect(sites({ ...source, recent_signals: {
+    eeg: { channels: 1, remaining_ms: 0, simulated: false },
+  } })).toEqual([]);
+});
+
+it("keeps slower LSL EEG visible while faster Muse playback owns the latest frame", () => {
+  const common = { category: "eeg", connected_at: 1, last_sample_time: 2 };
+  const inlet = {
+    ...common, device_type: "lsl_stream", display_name: "Lab", samples_received: 8,
+    recent_signals: { eeg: { channels: 2, simulated: false, remaining_ms: 500 } },
+  };
+  const headset = {
+    ...common, device_type: "muse_2", display_name: "Muse", samples_received: 512,
+    recent_signals: { eeg: { channels: 4, simulated: true, remaining_ms: 4400 } },
+  };
+  const scalp = deriveSensorySiteStates(baseInput({
+    connections: { inlet, headset },
+    deviceData: { device_id: "headset", timestamp: 2, eeg_channels: [[1], [2], [3], [4]],
+      frame: { source: { simulated: true } } },
+  })).find(site => site.spec.id === "scalp-eeg");
+  expect(scalp).toMatchObject({
+    liveState: "live",
+    activeStreamNotes: ["Lab (8 samples, 2 ch)", "Muse (512 samples, 4 ch) · simulated"],
+  });
+});
+
+it.each([
+  "mentalab_explore_4", "mentalab_explore_8", "mentalab_explore_plus_8", "mentalab_explore_plus_32",
+])("keeps independent electrode readings on %s when the recorder moves", (device_type) => {
+  const board: DeviceConnection = {
+    device_type, display_name: "Explore", category: "eeg",
+    connected_at: 1, last_sample_time: 2, samples_received: 4,
+    recent_signals: {
+      eeg: { channels: 2, remaining_ms: 0, simulated: false },
+      ecg: { channels: 1, remaining_ms: 300, simulated: false },
+      emg: { channels: 1, remaining_ms: 400, simulated: true },
+      accel: { channels: 3, remaining_ms: 1000, simulated: false },
+    },
+  };
+  const states = deriveSensorySiteStates(baseInput({
+    connections: { board },
+    deviceData: { device_id: "board", timestamp: 2, eeg_channels: [[1], [2]] },
+  }));
+  expect(states.filter(site => site.liveState !== "idle").map(site => [
+    site.spec.id, site.liveState, site.activeStreamNotes,
+  ])).toEqual([
+    ["chest-ecg", "live", ["Explore (4 samples, 1 ch)"]],
+    ["surface-emg", "simulated", ["Explore (4 samples, 1 ch) · simulated"]],
+  ]);
+});
