@@ -439,22 +439,34 @@ describe("sensory body map data and pure state derivation", () => {
     expect(chestEcg.activeStreamNotes).toEqual(["Polar H10 (55 samples)"]);
   });
 
-  it.each(["freeeeg32", "freeeeg128", "ironbci_32"])(
+  it.each([
+    "freeeeg32", "freeeeg128", "ironbci_32",
+    "mentalab_explore_4", "mentalab_explore_8", "mentalab_explore_plus_8", "mentalab_explore_plus_32",
+  ])(
     "only lights sites with measured rows for %s",
     (device_type) => {
+      for (const key of ["catalogueDeviceTypes", "connectionDeviceTypes"] as const) {
+        const locations = SENSORY_SITE_SPECS.filter(site => site[key].includes(device_type));
+        expect(locations.map(site => site.id)).toEqual(["scalp-eeg", "chest-ecg", "surface-emg"]);
+      }
       const conn = {
         device_type, category: "eeg", display_name: device_type, samples_received: 4,
         last_sample_time: 10, connected_at: 1,
       };
       const active = (frame: NonNullable<SensoryBodyMapRuntimeInput["deviceData"]>) =>
-        deriveSensorySiteStates(baseInput({ connections: { usb: conn }, deviceData: frame }))
-          .filter(site => site.liveState === "live").map(site => site.spec.id);
-      const base = { device_id: "usb", timestamp: 10 };
-      expect(active({ ...base, eeg_channels: [[0]] })).toEqual(["scalp-eeg"]);
-      expect(active({ ...base, emg_channels: [[1]], ecg_channels: [[2]] })).toEqual([
-        "chest-ecg", "surface-emg",
+        deriveSensorySiteStates(baseInput({ connections: { recorder: conn }, deviceData: frame }))
+          .filter(site => site.liveState !== "idle").map(site => [site.spec.id, site.liveState]);
+      const base = { device_id: "recorder", timestamp: 10 };
+      expect(active({ ...base, eeg_channels: [[0]] })).toEqual([["scalp-eeg", "live"]]);
+      const mixed = { ...base, emg_channels: [[1]], ecg_channels: [[2]] };
+      expect(active(mixed)).toEqual([["chest-ecg", "live"], ["surface-emg", "live"]]);
+      expect(active({ ...mixed, frame: { source: { simulated: true } } })).toEqual([
+        ["chest-ecg", "simulated"], ["surface-emg", "simulated"],
       ]);
       expect(active({ ...base, emg_channels: [[], [NaN]] })).toEqual([]);
+      // The recorder's location is unknown. Its own movement or heat cannot identify a body site.
+      expect(active({ ...base, accel_channels: [[1]], gyro_channels: [[0]], magnetometer_channels: [[2]] })).toEqual([]);
+      expect(active({ ...base, device_temperature_channels: [[26]], light_channels: [[120]], battery_channels: [[82]] })).toEqual([]);
       expect(active({ ...base, device_id: "other", emg_channels: [[1]] })).toEqual([]);
     },
   );
@@ -686,8 +698,8 @@ describe("sensory body map data and pure state derivation", () => {
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(86);
-  expect(new Set(associations).size).toBe(69);
+  expect(associations).toHaveLength(98);
+  expect(new Set(associations).size).toBe(73);
   const device = { device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash" };
   const sites = deriveSensorySiteStates(baseInput({
     catalog: [{ ...device, sample_rate: 0, eeg_channels: [] }],

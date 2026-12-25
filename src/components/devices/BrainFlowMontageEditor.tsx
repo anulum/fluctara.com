@@ -8,7 +8,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { BrainFlowExgChannel } from "@/lib/api";
+import type { BrainFlowExgChannel, ConnectDeviceBody } from "@/lib/api";
 
 interface DraftChannel extends Omit<BrainFlowExgChannel, "row" | "modality"> {
   id: number;
@@ -17,7 +17,14 @@ interface DraftChannel extends Omit<BrainFlowExgChannel, "row" | "modality"> {
 }
 
 const MODALITIES = ["eeg", "emg", "ecg", "eog"] as const;
-const SERIAL_OVERRIDES = ["emg", "ecg"] as const;
+type SharedInput = {
+  rows: readonly number[];
+  selector: "serial_port" | "mac_address";
+};
+
+type MontageSettings = Pick<ConnectDeviceBody, "brainflow_exg_montage" | "serial_port" | "mac_address">;
+
+const SHARED_OVERRIDES = ["emg", "ecg"] as const;
 const PRESETS = [
   { value: 0, label: "Default" },
   { value: 1, label: "Auxiliary" },
@@ -56,24 +63,70 @@ function montageGuidance(limit: number, sharedRows?: readonly number[]) {
     : "Assign shared rows using the connected board’s BrainFlow descriptor. Empty montage settings use the board defaults.";
 }
 
+/** Validate the selected transport independently of the draft electrode assignments. */
+function montageTarget(shared: SharedInput | undefined, target: string) {
+  const value = target.trim();
+  const bluetooth = shared?.selector === "mac_address";
+  const invalidAddress = bluetooth && value !== "" && !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(value);
+  const ready = !shared || (value !== "" && !invalidAddress);
+  return { bluetooth, invalidAddress, ready, value };
+}
+
+/** Show the board's required port or classic Bluetooth pairing instructions. */
+function MontageTarget({
+  bluetooth, invalidAddress, busy, target, setTarget,
+}: {
+  bluetooth: boolean;
+  invalidAddress: boolean;
+  busy: boolean;
+  target: string;
+  setTarget: (target: string) => void;
+}) {
+  return (
+    <div className="grid gap-1 text-sm text-muted">
+      <label htmlFor="montage-target">{bluetooth ? "Paired Bluetooth MAC address" : "Local serial port"}</label>
+      {bluetooth && (
+        <p id="montage-pairing">
+          Pair using classic Bluetooth. Confirm all inputs are enabled at 250 Hz before connecting.
+          Use the legacy packet format. BLE and USB are unsupported.
+        </p>
+      )}
+      <input
+        id="montage-target"
+        required
+        autoComplete="off"
+        aria-invalid={invalidAddress}
+        aria-describedby={invalidAddress ? "montage-pairing montage-error" : bluetooth ? "montage-pairing" : undefined}
+        placeholder={bluetooth ? "AA:BB:CC:DD:EE:FF" : "COM3 or /dev/ttyACM0"}
+        disabled={busy}
+        value={target}
+        onChange={(event) => setTarget(event.target.value)}
+        className={`${INPUT_CLASS} w-full max-w-sm font-mono`}
+      />
+      {invalidAddress && <p id="montage-error">Enter six hexadecimal pairs separated by colons.</p>}
+    </div>
+  );
+}
+
 /** Collect optional per-connection assignments using physical BrainFlow row indices. */
 export function BrainFlowMontageEditor({
   device,
-  sharedRows,
+  shared,
   busy,
   onConnect,
 }: {
   device: string;
   busy: boolean;
-  /** Shared default-preset row indices for serial FreeEEG and IronBCI boards. */
-  sharedRows?: readonly number[];
-  onConnect: (montage?: BrainFlowExgChannel[], port?: string) => void;
+  /** Physical electrode rows and the selector for this transport. */
+  shared?: SharedInput;
+  onConnect: (settings: MontageSettings) => void;
 }) {
   const [rows, setRows] = useState<DraftChannel[]>([]);
   const nextId = useRef(0);
-  const [port, setPort] = useState("");
-  const serial = sharedRows ? port.trim() : undefined;
-  const modalities = sharedRows ? SERIAL_OVERRIDES : MODALITIES;
+  const [target, setTarget] = useState("");
+  const sharedRows = shared?.rows;
+  const { bluetooth, invalidAddress, ready, value } = montageTarget(shared, target);
+  const modalities = sharedRows ? SHARED_OVERRIDES : MODALITIES;
   const { limit, montage, valid } = validateMontage(rows, sharedRows);
 
   function changeRow(id: number, fields: Partial<Omit<DraftChannel, "id">>) {
@@ -82,25 +135,18 @@ export function BrainFlowMontageEditor({
 
   return (
     <div className="grid w-full gap-3">
-      {sharedRows && (
-        <label className="grid gap-1 text-sm text-muted">
-          Local serial port
-          <input
-            required
-            autoComplete="off"
-            placeholder="COM3 or /dev/ttyACM0"
-            disabled={busy}
-            value={port}
-            onChange={(event) => setPort(event.target.value)}
-            className={`${INPUT_CLASS} w-full max-w-sm font-mono`}
-          />
-        </label>
+      {shared && (
+        <MontageTarget
+          bluetooth={bluetooth}
+          invalidAddress={invalidAddress}
+          busy={busy}
+          target={target}
+          setTarget={setTarget}
+        />
       )}
       <fieldset disabled={busy} className="grid gap-3 rounded-xl border border-border p-3 text-sm">
         <legend className="px-1 font-medium">ExG montage</legend>
-        <p className="text-muted">
-          {montageGuidance(limit, sharedRows)}
-        </p>
+        <p className="text-muted">{montageGuidance(limit, sharedRows)}</p>
         {rows.map(({ id, preset, row, modality }, index) => (
           <div key={id} className="flex flex-wrap items-end gap-2">
             {!sharedRows && (
@@ -170,9 +216,12 @@ export function BrainFlowMontageEditor({
       </fieldset>
       <button
         type="button"
-        disabled={busy || !valid || limit === 0 || serial === ""}
+        disabled={busy || !valid || limit === 0 || !ready}
         className={`w-fit ${CONNECT_CLASS}`}
-        onClick={() => onConnect(montage.length > 0 ? montage : undefined, serial)}
+        onClick={() => onConnect({
+          ...(shared && { [shared.selector]: value }),
+          ...(montage.length > 0 && { brainflow_exg_montage: montage }),
+        })}
       >
         {busy ? "Connecting…" : `Connect ${device}`}
       </button>

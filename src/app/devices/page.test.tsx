@@ -585,6 +585,63 @@ describe("DevicesPage", () => {
     });
   });
 
+  it("refuses a paired Explore when the catalogue omits its electrode rows", async () => {
+    const type = "mentalab_explore_4";
+    const name = "Mentalab Explore 4";
+    const incomplete = { ...localBoard(type, name, 250, 4), eeg_channels: undefined };
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [incomplete] });
+    apiMock.capabilities.mockResolvedValue([descriptor(type, "present", "one")]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: label => label.startsWith(name) }));
+    const connect = await screen.findByRole("button", { name: `Connect ${name}` });
+    await user.type(screen.getByLabelText("Paired Bluetooth MAC address"), "02:1B:2C:3D:4E:5F");
+    expect(screen.getByText(/did not provide shared input rows/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add montage row" })).toBeDisabled();
+    expect(connect).toBeDisabled();
+  });
+
+  it.each([
+    ["mentalab_explore_4", "Mentalab Explore 4", 4],
+    ["mentalab_explore_8", "Mentalab Explore 8", 8],
+    ["mentalab_explore_plus_8", "Mentalab Explore+ 8", 8],
+    ["mentalab_explore_plus_32", "Mentalab Explore+ 32", 32],
+  ] as const)("pairs %s with its own address and physical inputs", async (type, name, count) => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [localBoard(type, name, 250, count)] });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor(type, "present", "one"), descriptor(type, "present", "two"),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: label => label.startsWith(name) }));
+    const connect = await screen.findByRole("button", { name: `Connect ${name}` });
+    const address = screen.getByLabelText("Paired Bluetooth MAC address");
+    expect(screen.queryByLabelText(/serial port/i)).not.toBeInTheDocument();
+    expect(connect).toBeDisabled();
+    const mac = "02:1B:2C:3D:4E:5F";
+    await user.type(address, "02:1B:2C:3D:4E:5G");
+    expect(connect).toBeDisabled();
+    expect(address).toHaveAttribute("aria-invalid", "true");
+    await user.clear(address);
+    await user.type(address, ` ${mac} `);
+    await user.click(screen.getByRole("button", { name: "Add montage row" }));
+    expect(screen.queryByLabelText("Preset 1")).not.toBeInTheDocument();
+    const row = screen.getByLabelText("Physical row 1");
+    await user.selectOptions(screen.getByLabelText("Modality 1"), "ecg");
+    fireEvent.change(row, { target: { value: String(count + 1) } });
+    expect(connect).toBeDisabled();
+    fireEvent.change(row, { target: { value: String(count) } });
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: type, discovery_device_id: "one", allow_unqualified_device: false,
+      mac_address: mac, brainflow_exg_montage: [{ preset: 0, row: count, modality: "ecg" }],
+    });
+    await user.selectOptions(screen.getByLabelText("Discovered device"), "two");
+    expect(screen.getByLabelText("Paired Bluetooth MAC address")).toHaveValue("");
+    expect(screen.queryByLabelText("Physical row 1")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Connect ${name}` })).toBeDisabled();
+  });
+
   it.each([
     ["freeeeg32", "FreeEEG32", 32, 512],
     ["freeeeg128", "FreeEEG128", 128, 256],

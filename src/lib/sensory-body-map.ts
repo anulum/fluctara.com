@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Pure runtime state derivation and filtering for the in-app sensory body map
 
+import { SHARED_EXG_SELECTORS } from "@/lib/brainflow-exg";
 import type { DeviceCatalogEntry, DeviceConnection, DeviceData } from "@/lib/api";
 import type { BrowserSensorSession, ProjectedChannelSummary } from "@/lib/sensor-bus";
 import {
@@ -162,7 +163,7 @@ function siteStreams(session: BrowserSensorSession, spec: SensorySiteSpec): read
 // A connection can expose several distinct channels or independently sampled presets.
 // Only the latest identified frame can confirm which of these sites received data.
 const FRAME_SCOPED = new Set([
-  "freeeeg32", "freeeeg128", "ironbci_32",
+  ...SHARED_EXG_SELECTORS.keys(),
   "muse_2", "muse_s", "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled", "enophone",
   "callibri_emg", "callibri_eeg", "callibri_ecg",
   "shimmer3_gsr_plus", "lsl_stream",

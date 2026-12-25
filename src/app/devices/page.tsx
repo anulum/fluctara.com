@@ -9,6 +9,7 @@
 // physical device where an adapter exists, and watch samples arrive live.
 "use client";
 
+import { SHARED_EXG_SELECTORS } from "@/lib/brainflow-exg";
 import { structureFragment } from "@/lib/structure-fragment";
 import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -114,7 +115,13 @@ const CALLIBRI_MODES = new Map([
   ["callibri_emg", "EMG"],
   ["callibri_ecg", "ECG"],
 ]);
-const SERIAL_BOARDS = new Set(["freeeeg32", "freeeeg128", "ironbci_32"]);
+
+/** Keep the transport bound to its physical inputs, including an incomplete catalogue entry. */
+function sharedInputs(entry: DeviceCatalogEntry | null) {
+  if (!entry) return undefined;
+  const selector = SHARED_EXG_SELECTORS.get(entry.device_type);
+  return selector ? { rows: entry.eeg_channels ?? [], selector } : undefined;
+}
 
 interface SourceSettings {
   description: string;
@@ -409,7 +416,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
 
   const selectedEntry = catalog.find((d) => d.device_type === selected) ?? null;
   const source = selectedEntry && sourceSettings(selectedEntry);
-  const sharedBoard = selectedEntry && SERIAL_BOARDS.has(selectedEntry.device_type);
+  const sharedBoard = sharedInputs(selectedEntry);
   const physicalConnectable = supportsDiscovery(selectedEntry);
   const matching = physicalConnectable && selectedEntry
     ? descriptors.filter((descriptor) => connectable(descriptor, selectedEntry.device_type))
@@ -520,7 +527,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
                     <p className="mt-1 text-xs text-muted">
                       {d.category}
                       {provider ? ` · ${provider} sync only` : d.sample_rate > 0 ? ` · ${d.sample_rate} Hz` : ""}
-                      {mode ? ` · 1 ${mode} channel` : d.eeg_channels.length > 0 ? ` · ${d.eeg_channels.length} ch` : ""}
+                      {mode ? ` · 1 ${mode} channel` : d.eeg_channels?.length ? ` · ${d.eeg_channels.length} ch` : ""}
                     </p>
                     {d.integration && (
                       <p className="mt-1 text-xs text-muted">{STATUS_LABEL[d.integration]}</p>
@@ -664,14 +671,13 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
                   key={`${accountId}:${selectedEntry.device_type}:${chosen.descriptor_id}`}
                   device={selectedEntry.display_name}
                   busy={busy}
-                  sharedRows={sharedBoard ? selectedEntry.eeg_channels : undefined}
-                  onConnect={(montage, port) =>
+                  shared={sharedBoard}
+                  onConnect={settings =>
                     void connect({
                       device_type: selectedEntry.device_type,
                       discovery_device_id: chosen.descriptor_id,
                       allow_unqualified_device: allowUnqualified,
-                      ...(port && { serial_port: port }),
-                      ...(montage && { brainflow_exg_montage: montage }),
+                      ...settings,
                     })
                   }
                 />

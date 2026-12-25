@@ -6,6 +6,8 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Anatomical sensory body map contract data (measurements, outputs, and loops)
 
+import { SHARED_EXG_SELECTORS } from "@/lib/brainflow-exg";
+
 /** Anatomical viewing plane rendered by the body figure. */
 export type BodyView = "anterior" | "posterior";
 
@@ -148,7 +150,7 @@ export const ANATOMY_SVG_PATHS: Readonly<Record<BodyView, AnatomySvgPaths>> = {
   },
 };
 
-const SHARED_EXG = ["freeeeg32", "freeeeg128", "ironbci_32"] as const;
+const SHARED_EXG = [...SHARED_EXG_SELECTORS.keys()];
 // Planned eego electrode placements are catalogue entries only. The
 // driver can return either volts or ohms in the same rows.
 const EEGO_MODELS = [

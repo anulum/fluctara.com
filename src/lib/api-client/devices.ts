@@ -90,6 +90,14 @@ export interface DeviceData {
   accel_channels?: number[][];
   /** Angular velocity channels present in this frame. */
   gyro_channels?: number[][];
+  /** Magnetic flux density in milligauss for Mentalab orientation frames. */
+  magnetometer_channels?: number[][];
+  /** Instrument temperature in degrees Celsius, separate from skin measurements. */
+  device_temperature_channels?: number[][];
+  /** Ambient illuminance in lux. */
+  light_channels?: number[][];
+  /** Estimated charge as a percentage. */
+  battery_channels?: number[][];
   /** The latest inter-beat (RR) interval in milliseconds, when the frame carries heartbeats. */
   hr_rr_ms?: number | null;
   /** Every inter-beat interval in the frame, in milliseconds, when it carries several. */

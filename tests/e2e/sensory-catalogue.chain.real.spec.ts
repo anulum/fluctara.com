@@ -192,6 +192,26 @@ test("Shimmer and LSL keep their local inputs separate and respect device qualif
   await checkLocalSources(page, boards);
 });
 
+test("Mentalab sends only the selected electrode and paired address before qualification", async ({ page }) => {
+  const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
+  const register = await localRegistration(page, operator.token);
+  const boards = [
+    { type: "mentalab_explore_4", name: "Mentalab Explore 4", lastRow: 4 },
+    { type: "mentalab_explore_8", name: "Mentalab Explore 8", lastRow: 8 },
+    { type: "mentalab_explore_plus_8", name: "Mentalab Explore+ 8", lastRow: 8 },
+    { type: "mentalab_explore_plus_32", name: "Mentalab Explore+ 32", lastRow: 32 },
+  ].map(model => ({
+    ...model, label: "Paired Bluetooth MAC address", key: "mac_address",
+    invalid: "02:1B:2C:3D:4E:5G", value: "02:1B:2C:3D:4E:5F",
+  }));
+  for (const { type, name } of boards) await register(type, name);
+  await page.context().addCookies([
+    { name: "fl_access", value: operator.token, url: app_origin },
+    { name: "fl_csrf", value: operator.csrf, url: app_origin },
+  ]);
+  await checkLocalSources(page, boards);
+});
+
 async function localRegistration(page: Page, token: string) {
   const headers = { Authorization: `Bearer ${token}` };
   const consent = await page.request.post("/api/v1/privacy/consent", {
@@ -218,14 +238,14 @@ async function localRegistration(page: Page, token: string) {
 }
 
 async function checkLocalSources(page: Page, boards: {
-  type: string; name: string; label: string; invalid: string; key: string; value: string;
+  type: string; name: string; label: string; invalid: string; key: string; value: string; lastRow?: number;
 }[]) {
   const catalogue = page.waitForResponse("**/api/v1/devices/catalog");
   await page.goto("/devices/");
   const response = await catalogue;
   expect(response.status()).toBe(200);
   const { devices }: { devices: DeviceCatalogEntry[] } = await response.json();
-  for (const { type, name, label, invalid, key, value } of boards) {
+  for (const { type, name, label, invalid, key, value, lastRow } of boards) {
     expect(devices.find(d => d.device_type === type)).toMatchObject({ display_name: name, server_connectable: true });
     await page.getByRole("button").filter({ has: page.getByText(name, { exact: true }) }).click();
     const field = page.getByLabel(label, { exact: true });
@@ -239,12 +259,23 @@ async function checkLocalSources(page: Page, boards: {
     if (type === "lsl_stream") await expect(connect).toBeEnabled();
     else await expect(connect).toBeDisabled();
     await field.fill(` ${value} `);
+    if (lastRow !== undefined) {
+      await expect(page.getByLabel("Physical row 1")).toHaveCount(0);
+      await page.getByRole("button", { name: "Add montage row" }).click();
+      await page.getByLabel("Modality 1").selectOption("emg");
+      const row = page.getByLabel("Physical row 1");
+      await row.fill(String(lastRow + 1));
+      await expect(connect).toBeDisabled();
+      await row.fill(String(lastRow));
+      await expect(connect).toBeEnabled();
+    }
     const pending = page.waitForResponse("**/api/v1/devices/connect");
     await connect.click();
     const refused = await pending;
     expect(refused.request().method()).toBe("POST");
     expect(refused.request().postDataJSON()).toEqual({
       device_type: type, discovery_device_id: `catalogue_${type}`, allow_unqualified_device: false, [key]: value,
+      ...(lastRow !== undefined && { brainflow_exg_montage: [{ preset: 0, row: lastRow, modality: "emg" }] }),
     });
     expect(refused.status()).toBe(409);
     const detail = "unknown device requires explicit allow_unqualified_device";
