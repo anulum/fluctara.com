@@ -165,7 +165,7 @@ describe("DevicesPage", () => {
       device_type: "synthetic_eeg",
       eeg_frequency_hz: 12,
     });
-    expect(await screen.findByText(/42 samples/)).toBeInTheDocument();
+    expect(await screen.findByText(/^abc · 42 samples/)).toBeInTheDocument();
   });
 
   it("shows a BPM input for a synthetic HR device and sends hr_bpm", async () => {
@@ -529,7 +529,7 @@ describe("DevicesPage", () => {
     render(<DevicesPage />);
     const card = await screen.findByRole("button", { name: /^Callibri Yellow/ });
     expect(card).toHaveTextContent(`${rate} Hz · 1 ${mode} channel`);
-    expect(await screen.findByText(/42 samples/)).not.toHaveTextContent("0 ch");
+    expect(await screen.findByText(/^abc · 42 samples/)).not.toHaveTextContent("0 ch");
     await user.click(card);
     const connect = await screen.findByRole("button", { name: `Connect ${name}` });
     expect(screen.getByText(/Use one mode at a time/)).toHaveTextContent(`One ${mode} channel at ${rate} Hz`);
@@ -758,7 +758,7 @@ describe("DevicesPage", () => {
       device_id: "abc",
     });
     render(<DevicesPage />);
-    expect(await screen.findByText(/42 samples/)).toBeInTheDocument();
+    expect(await screen.findByText(/^abc · 42 samples/)).toBeInTheDocument();
     expect(screen.queryByText(/ch live/)).not.toBeInTheDocument();
   });
 
@@ -848,7 +848,7 @@ describe("DevicesPage", () => {
       .mockResolvedValueOnce({ connections: { abc: CONN } })
       .mockRejectedValue(new Error("blip"));
     render(<DevicesPage />);
-    expect(await screen.findByText(/42 samples/)).toBeInTheDocument();
+    expect(await screen.findByText(/^abc · 42 samples/)).toBeInTheDocument();
     // The rejected refresh must not surface an error banner.
     await waitFor(() => expect(screen.queryByText("blip")).not.toBeInTheDocument());
   });
@@ -869,7 +869,7 @@ describe("DevicesPage", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0);
       });
-      expect(screen.getByText(/42 samples/)).toBeInTheDocument();
+      expect(screen.getByText(/^abc · 42 samples/)).toBeInTheDocument();
 
       // Trigger the periodic poll, leaving its deviceStatus request in flight.
       await act(async () => {
@@ -890,7 +890,7 @@ describe("DevicesPage", () => {
         await slowPoll;
       });
       expect(screen.getByText("No devices connected.")).toBeInTheDocument();
-      expect(screen.queryByText(/42 samples/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^abc · 42 samples/)).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }

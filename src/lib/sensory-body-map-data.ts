@@ -462,7 +462,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     modalities: ["EDA", "Skin temperature", "PPG"],
     catalogueDeviceTypes: ["generic_ble_plx", "generic_ble_thermometer", "emotibit", "shimmer3_gsr_plus"],
     // EmotiBit file playback is independent of live telemetry.
-    connectionDeviceTypes: [],
+    connectionDeviceTypes: ["shimmer3_gsr_plus"],
     browserStreamPrefixes: ["ble.polar_verity"],
     plannedDevices: [],
     audioOutput: false,

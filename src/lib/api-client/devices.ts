@@ -76,6 +76,10 @@ export interface DeviceData {
    * sample; absent from frames of a device that sends no EEG.
    */
   eeg_channels?: number[][] | null;
+  /** Provenance of the canonical signal, when supplied by the adapter. */
+  frame?: { source: { simulated: boolean } };
+  /** Skin conductance samples in microsiemens, one row per EDA channel. */
+  eda_channels?: number[][];
   /** Muscle voltage channels present in this frame. */
   emg_channels?: number[][];
   /** ECG voltage channels, separate from derived R–R intervals. */

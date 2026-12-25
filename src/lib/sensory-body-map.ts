@@ -165,6 +165,7 @@ const FRAME_SCOPED = new Set([
   "freeeeg32", "freeeeg128", "ironbci_32",
   "muse_2", "muse_s", "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled", "enophone",
   "callibri_emg", "callibri_eeg", "callibri_ecg",
+  "shimmer3_gsr_plus",
 ]);
 
 function observedChannels(site: string, frame: DeviceData): number {
@@ -173,10 +174,20 @@ function observedChannels(site: string, frame: DeviceData): number {
   switch (site) {
     case "scalp-eeg": return populated(frame.eeg_channels);
     case "surface-emg": return populated(frame.emg_channels);
+    // Shimmer3 reports zero when its conductance conversion has no reading.
+    case "wrist-autonomic":
+      return frame.eda_channels?.filter(row => row.some(x => Number.isFinite(x) && x > 0)).length ?? 0;
     case "chest-ecg": return populated(frame.ecg_channels);
     case "head-motion": return populated(frame.accel_channels) + populated(frame.gyro_channels);
     default: return 0;
   }
+}
+
+/** Display sample totals separately from channels in the selected frame. */
+function connectionNote(conn: DeviceConnection, count: number | null | undefined) {
+  const channelSuffix = count ? `, ${count} ch` : "";
+  const unit = conn.samples_received === 1 ? "sample" : "samples";
+  return `${conn.display_name} (${conn.samples_received} ${unit}${channelSuffix})`;
 }
 
 /** Count channels only in this connection's frame, using the site's modality for shared devices. */
@@ -233,8 +244,7 @@ export function deriveSensorySiteStates(
       const scoped = FRAME_SCOPED.has(conn.device_type);
       const count = connectionChannelCount(input.deviceData, connectionId, spec.id, scoped);
       if (scoped && !count) continue;
-      const channelSuffix = count ? `, ${count} ch` : "";
-      activeStreamNotes.push(`${conn.display_name} (${conn.samples_received} frames${channelSuffix})`);
+      activeStreamNotes.push(connectionNote(conn, count));
       if (isSynthetic) {
         hasSimulated = true;
       } else {

@@ -200,6 +200,42 @@ describe("sensory body map data and pure state derivation", () => {
     })).not.toContain(wrist);
   });
 
+  it("lights only the wrist for a Shimmer3 GSR+ frame with measured conductance", () => {
+    const device = {
+      device_type: "shimmer3_gsr_plus", category: "biofeedback", display_name: "Shimmer3 GSR+",
+    };
+    const connection = { ...device, samples_received: 2, last_sample_time: 10, connected_at: 1 };
+    const sites = (deviceData: SensoryBodyMapRuntimeInput["deviceData"]) =>
+      deriveSensorySiteStates(baseInput({
+        catalog: [{
+          ...device, sample_rate: 512, eeg_channels: [],
+          integration: "adapter_implemented_unqualified", server_connectable: true,
+        }],
+        connections: { gsr: connection },
+        deviceData,
+      }));
+    const frame = { device_id: "gsr", timestamp: 10, sample_rate: 512, eeg_channels: [] };
+    const measured = sites({ ...frame, eda_channels: [[2.25, 2.5]] });
+    const live = measured.filter(site => site.liveState === "live");
+    expect(live.map(site => site.spec.id)).toEqual(["wrist-autonomic"]);
+    expect(live[0]!.status).toBe("adapter_implemented_unqualified");
+    expect(live[0]!.activeStreamNotes).toEqual(["Shimmer3 GSR+ (2 samples, 1 ch)"]);
+
+    const mixed = { ...frame, eda_channels: [[0, 2.25]] };
+    expect(sites(mixed).find(site => site.spec.id === "wrist-autonomic")!.liveState).toBe("live");
+
+    for (const data of [
+      { ...frame, eda_channels: [[0, 0]] }, { ...frame, eda_channels: [[-1]] },
+      null, frame, { ...frame, accel_channels: [[1]] },
+      { ...frame, eda_channels: [[], [NaN, Infinity]] },
+      { ...frame, device_id: "other", eda_channels: [[2.25]] },
+    ]) {
+      const wrist = sites(data).find(site => site.spec.id === "wrist-autonomic")!;
+      expect(wrist.liveState).toBe("idle");
+      expect(wrist.activeStreamNotes).toEqual([]);
+    }
+  });
+
   it("keeps EmotiBit replay idle while allowing independent wrist PPG", () => {
     const device = { device_type: "emotibit", category: "biofeedback", display_name: "EmotiBit" };
     const emotibit: DeviceCatalogEntry = {
@@ -211,7 +247,7 @@ describe("sensory body map data and pure state derivation", () => {
       connections: {
         replay: { ...device, samples_received: 50, last_sample_time: 2, connected_at: 0 },
       },
-      deviceData: { device_id: "replay", timestamp: 2, accel_channels: [[1]] },
+      deviceData: { device_id: "replay", timestamp: 2, eda_channels: [[2.25]] },
     });
     const sites = deriveSensorySiteStates(input);
     const wrist = sites.find(site => site.spec.id === "wrist-autonomic")!;
@@ -360,9 +396,9 @@ describe("sensory body map data and pure state derivation", () => {
     const chestEcg = derived.find((s) => s.spec.id === "chest-ecg")!;
 
     expect(scalp.liveState).toBe("simulated");
-    expect(scalp.activeStreamNotes).toEqual(["Synthetic EEG (120 frames, 4 ch)"]);
+    expect(scalp.activeStreamNotes).toEqual(["Synthetic EEG (120 samples, 4 ch)"]);
     expect(chestEcg.liveState).toBe("live");
-    expect(chestEcg.activeStreamNotes).toEqual(["Polar H10 (55 frames)"]);
+    expect(chestEcg.activeStreamNotes).toEqual(["Polar H10 (55 samples)"]);
   });
 
   it.each(["freeeeg32", "freeeeg128", "ironbci_32"])(
@@ -470,7 +506,7 @@ describe("sensory body map data and pure state derivation", () => {
     expect(sites.filter((site) => site.liveState === "live").map((site) => site.spec.id)).toEqual(["scalp-eeg"]);
     const scalp = sites.find((site) => site.spec.id === "scalp-eeg")!;
     expect(scalp.spec.catalogueDeviceTypes).toContain(device_type);
-    expect(scalp.activeStreamNotes).toEqual(["BrainBit (18 frames, 4 ch)"]);
+    expect(scalp.activeStreamNotes).toEqual(["BrainBit (18 samples, 4 ch)"]);
   });
 
   it("reflects browser sensor-bus live sessions including Polar Verity Sense PMD, quality-gated projections, and audio output", () => {
