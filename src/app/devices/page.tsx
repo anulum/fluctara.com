@@ -98,7 +98,13 @@ const CALLIBRI_MODES = new Map([
 ]);
 const SERIAL_BOARDS = new Set(["freeeeg32", "freeeeg128", "ironbci_32"]);
 
-function fixedBrainFlow(entry: DeviceCatalogEntry) {
+interface SourceSettings {
+  description: string;
+  legacy: boolean;
+  field?: "shimmer" | "lsl" | "mac";
+}
+
+function sourceSettings(entry: DeviceCatalogEntry): SourceSettings | null {
   const mode = CALLIBRI_MODES.get(entry.device_type);
   if (mode) {
     return {
@@ -106,13 +112,38 @@ function fixedBrainFlow(entry: DeviceCatalogEntry) {
       description: `One ${mode} channel at ${entry.sample_rate} Hz. Use one mode at a time on this Callibri Yellow.`,
     };
   }
-  switch (entry.device_type) {
+  return localSource(entry.device_type) ?? fixedHeadset(entry);
+}
+
+/** Connection controls for local streams, serial sensors and the paired Enophone. */
+function localSource(type: string): SourceSettings | null {
+  switch (type) {
+    case "shimmer3_gsr_plus":
+      return {
+        legacy: false,
+        field: "shimmer",
+        description: "Pair the original Shimmer3 GSR+ with the server computer. Enter its Bluetooth serial port for skin conductance. Shimmer3R is not supported.",
+      };
+    case "lsl_stream":
+      return {
+        legacy: false,
+        field: "lsl",
+        description: "Enter the exact EEG outlet name on the server network. Leave it blank to use the first available EEG stream.",
+      };
     case "enophone":
       return {
         legacy: false,
-        bluetoothAddress: true,
+        field: "mac",
         description: "Fixed EEG channels in BrainFlow order: A2, A1, C4, C3. 250 Hz.",
       };
+    default:
+      return null;
+  }
+}
+
+/** Fixed headsets use a BLED112 port only on their corresponding models. */
+function fixedHeadset(entry: DeviceCatalogEntry): SourceSettings | null {
+  switch (entry.device_type) {
     case "brainbit":
     case "brainbit_bled":
       return {
@@ -141,22 +172,52 @@ function invalidBluetoothAddress(enabled: boolean, mac: string): boolean {
   return enabled && mac !== "" && !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(mac);
 }
 
-/** Keep the port or Bluetooth address local to one selected headset and account. */
-function FixedBrainFlowConnection({
-  legacy, bluetoothAddress = false, description, busy, name, onConnect,
-}: {
-  legacy: boolean;
-  bluetoothAddress?: boolean;
-  description: string;
+/** Show the appropriate port label or optional EEG outlet name. */
+function SourceInput({ field, busy, target, setTarget }: {
+  field: SourceSettings["field"];
+  busy: boolean;
+  target: string;
+  setTarget: (value: string) => void;
+}) {
+  const lsl = field === "lsl";
+  return (
+    <label className="text-sm text-muted">
+      <span className="block">
+        {lsl ? "EEG stream name (optional)" : field === "shimmer" ? "Shimmer3 Bluetooth serial port" : "BLED112 serial port"}
+      </span>
+      <input
+        required={!lsl}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={lsl ? undefined : field === "shimmer" ? "COM5 or /dev/rfcomm0" : "COM3 or /dev/ttyACM0"}
+        disabled={busy}
+        value={target}
+        onChange={(event) => setTarget(event.target.value)}
+        className="mt-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
+      />
+    </label>
+  );
+}
+
+/** A required serial endpoint must be present before connection. */
+function sourceBlocked(busy: boolean, invalidMac: boolean, needsPort: boolean, value: string) {
+  return busy || invalidMac || (needsPort && !value);
+}
+
+/** Keep connection settings local to one discovered source and account. */
+function DeviceSourceConnection({
+  legacy, field, description, busy, name, onConnect,
+}: SourceSettings & {
   busy: boolean;
   name: string;
-  onConnect: (params: Pick<ConnectDeviceBody, "serial_port" | "mac_address">) => void;
+  onConnect: (params: Pick<ConnectDeviceBody, "serial_port" | "mac_address" | "lsl_stream_name">) => void;
 }) {
-  const [port, setPort] = useState("");
-  const serial = port.trim();
-  const [address, setAddress] = useState("");
-  const mac = address.trim();
-  const invalidMac = invalidBluetoothAddress(bluetoothAddress, mac);
+  const [target, setTarget] = useState("");
+  const value = target.trim();
+  const needsPort = legacy || field === "shimmer";
+  const lsl = field === "lsl";
+  const bluetoothAddress = field === "mac";
+  const invalidMac = invalidBluetoothAddress(bluetoothAddress, value);
   return (
     <>
       <p className="w-full text-sm text-muted">
@@ -177,8 +238,8 @@ function FixedBrainFlowConnection({
             spellCheck={false}
             placeholder="AA:BB:CC:DD:EE:FF"
             disabled={busy}
-            value={address}
-            onChange={(event) => setAddress(event.target.value)}
+            value={target}
+            onChange={(event) => setTarget(event.target.value)}
             className="mt-1 w-full max-w-sm rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
           />
           {invalidMac && (
@@ -188,27 +249,17 @@ function FixedBrainFlowConnection({
           )}
         </div>
       )}
-      {legacy && (
-        <label className="text-sm text-muted">
-          <span className="block">BLED112 serial port</span>
-          <input
-            required
-            autoComplete="off"
-            placeholder="COM3 or /dev/ttyACM0"
-            disabled={busy}
-            value={port}
-            onChange={(event) => setPort(event.target.value)}
-            className="mt-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
-          />
-        </label>
+      {(needsPort || lsl) && (
+        <SourceInput field={field} busy={busy} target={target} setTarget={setTarget} />
       )}
       <button
         type="button"
         onClick={() => onConnect({
-          ...(legacy && { serial_port: serial }),
-          ...(bluetoothAddress && mac && { mac_address: mac }),
+          ...(needsPort && { serial_port: value }),
+          ...(lsl && value && { lsl_stream_name: value }),
+          ...(bluetoothAddress && value && { mac_address: value }),
         })}
-        disabled={busy || invalidMac || (legacy && !serial)}
+        disabled={sourceBlocked(busy, invalidMac, needsPort, value)}
         className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
       >
         {busy ? "Connecting…" : `Connect ${name}`}
@@ -337,7 +388,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
   }, [hasConnections, refresh]);
 
   const selectedEntry = catalog.find((d) => d.device_type === selected) ?? null;
-  const fixedBoard = selectedEntry && fixedBrainFlow(selectedEntry);
+  const source = selectedEntry && sourceSettings(selectedEntry);
   const sharedBoard = selectedEntry && SERIAL_BOARDS.has(selectedEntry.device_type);
   const physicalConnectable = Boolean(
     selectedEntry && !isSynthetic(selectedEntry.device_type) && selectedEntry.server_connectable,
@@ -574,10 +625,10 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
               {isSynthetic(selectedEntry.device_type) && invalidRate && (
                 <p role="alert" className="text-sm text-red-400">Enter a number greater than zero.</p>
               )}
-              {chosen && fixedBoard ? (
-                <FixedBrainFlowConnection
+              {chosen && source ? (
+                <DeviceSourceConnection
                   key={`${accountId}:${selected}:${chosen.descriptor_id}`}
-                  {...fixedBoard}
+                  {...source}
                   name={selectedEntry.display_name}
                   busy={busy}
                   onConnect={(params) =>

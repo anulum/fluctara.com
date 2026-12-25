@@ -200,6 +200,34 @@ describe("sensory body map data and pure state derivation", () => {
     })).not.toContain(wrist);
   });
 
+  it("requires EEG samples from the selected LSL connection to light the scalp", () => {
+    const stream = {
+      device_type: "lsl_stream", category: "eeg", display_name: "Lab Streaming Layer (LSL) Stream",
+    };
+    const scalp = (deviceData: SensoryBodyMapRuntimeInput["deviceData"]) =>
+      deriveSensorySiteStates(baseInput({
+        catalog: [{
+          ...stream, sample_rate: 256, eeg_channels: [0],
+          integration: "adapter_implemented_unqualified", server_connectable: true,
+        }],
+        connections: { lab: { ...stream, samples_received: 1, last_sample_time: 2, connected_at: 1 } },
+        deviceData,
+      })).find(site => site.spec.id === "scalp-eeg")!;
+    const frame = { device_id: "lab", timestamp: 2 };
+    const eeg = { ...frame, eeg_channels: [[0], [1]] };
+    expect(scalp(eeg)).toMatchObject({
+      liveState: "live",
+      status: "adapter_implemented_unqualified",
+      activeStreamNotes: ["Lab Streaming Layer (LSL) Stream (1 sample, 2 ch)"],
+    });
+    for (const data of [
+      null, { ...frame, ecg_channels: [[1]] }, { ...frame, eeg_channels: [[], [NaN]] },
+      { ...eeg, device_id: "other" },
+    ]) {
+      expect(scalp(data)).toMatchObject({ liveState: "idle", activeStreamNotes: [] });
+    }
+  });
+
   it("lights only the wrist for a Shimmer3 GSR+ frame with measured conductance", () => {
     const device = {
       device_type: "shimmer3_gsr_plus", category: "biofeedback", display_name: "Shimmer3 GSR+",

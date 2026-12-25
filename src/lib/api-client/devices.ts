@@ -61,6 +61,8 @@ export interface DeviceConnection {
   display_name: string;
   /** Samples received since the connection opened (per channel for EEG). */
   samples_received: number;
+  /** True for a simulated connection even before its next frame arrives. */
+  simulated?: boolean;
   /** When the last frame arrived, in seconds since the Unix epoch, or `null` before the first. */
   last_sample_time: number | null;
   /** When the connection opened, in seconds since the Unix epoch. */
@@ -114,6 +116,8 @@ export interface ConnectDeviceBody {
   device_type: string;
   /** Serial port of a locally attached device, when its adapter needs one. */
   serial_port?: string | null;
+  /** Exact EEG outlet name on the server's local Lab Streaming Layer network. */
+  lsl_stream_name?: string | null;
   /** Bluetooth MAC address of the device, when its adapter needs one. */
   mac_address?: string | null;
   /** Frequency in hertz of the sine a synthetic EEG source generates. */

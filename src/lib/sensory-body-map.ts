@@ -165,7 +165,7 @@ const FRAME_SCOPED = new Set([
   "freeeeg32", "freeeeg128", "ironbci_32",
   "muse_2", "muse_s", "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled", "enophone",
   "callibri_emg", "callibri_eeg", "callibri_ecg",
-  "shimmer3_gsr_plus",
+  "shimmer3_gsr_plus", "lsl_stream",
 ]);
 
 function observedChannels(site: string, frame: DeviceData): number {

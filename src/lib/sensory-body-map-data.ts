@@ -198,7 +198,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
       "callibri_eeg",
       ...SHARED_EXG,
       "neurosity_crown",
-      "lsl_generic",
+      "lsl_stream",
     ],
     browserStreamPrefixes: ["ble.muse.eeg", "openbci.cyton", "openbci.ganglion"],
     plannedDevices: ["Emotiv EPOC X", "Emotiv Insight", "FocusCalm"],

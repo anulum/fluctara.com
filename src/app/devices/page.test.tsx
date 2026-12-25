@@ -700,6 +700,47 @@ describe("DevicesPage", () => {
       discovery_device_id: "local_lsl",
       allow_unqualified_device: false,
     });
+    const outlet = screen.getByLabelText("EEG stream name (optional)");
+    await user.type(outlet, "  Lab EEG A  ");
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
+      device_type: "lsl_stream", discovery_device_id: "local_lsl",
+      allow_unqualified_device: false, lsl_stream_name: "Lab EEG A",
+    });
+  });
+
+  it("scopes the required Shimmer Bluetooth serial port to one discovered device", async () => {
+    const type = "shimmer3_gsr_plus";
+    apiMock.deviceCatalog.mockResolvedValue({
+      devices: [{
+        device_type: type, category: "biofeedback", display_name: "Shimmer3 GSR+",
+        sample_rate: 512, eeg_channels: [], server_connectable: true,
+        paths: [{
+          transport: "brainflow_local", status: "adapter_implemented_unqualified",
+          requirement: "Paired serial port.",
+        }],
+      }],
+    });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor(type, "present", "wrist_a"), descriptor(type, "present", "wrist_b"),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^Shimmer3/ }));
+    const port = await screen.findByLabelText("Shimmer3 Bluetooth serial port");
+    const connect = screen.getByRole("button", { name: "Connect Shimmer3 GSR+" });
+    expect(screen.queryByRole("group", { name: "ExG montage" })).not.toBeInTheDocument();
+    await user.type(port, "  ");
+    expect(connect).toBeDisabled();
+    await user.type(port, "/dev/rfcomm0 ");
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: type, discovery_device_id: "wrist_a",
+      allow_unqualified_device: false, serial_port: "/dev/rfcomm0",
+    });
+    await user.selectOptions(screen.getByLabelText("Discovered device"), "wrist_b");
+    expect(screen.getByLabelText("Shimmer3 Bluetooth serial port")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Connect Shimmer3 GSR+" })).toBeDisabled();
   });
 
   it.each([new Error("Capability store offline"), "offline"])(

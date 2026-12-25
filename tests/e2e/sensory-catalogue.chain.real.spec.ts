@@ -7,7 +7,7 @@
 // Fluctara — Public sensory directory and live catalogue agreement
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { landmark } from "../../src/components/devices/sensory-density";
 import type { DeviceCatalogEntry } from "../../src/lib/api";
 import { FEEDBACK_LOOP_SPECS, SENSORY_SITE_SPECS } from "../../src/lib/sensory-body-map-data";
@@ -139,16 +139,7 @@ for (const group of ["multiple sites", "scalp only", "other single sites"]) {
 
 test("Enophone, BrainBit and Muse send distinct connection settings and respect device qualification", async ({ page }) => {
   const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
-  const headers = { Authorization: `Bearer ${operator.token}` };
-  const consent = await page.request.post("/api/v1/privacy/consent", {
-    headers,
-    data: { purpose: "PUR-DEVICE", granted: true },
-  });
-  expect(consent.status()).toBe(200);
-
-  const root = process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA";
-  const fixture = resolve(root, "tests/fixtures/capability_descriptor_v1_examples.json");
-  const { unknown } = JSON.parse(readFileSync(fixture, "utf8"));
+  const register = await localRegistration(page, operator.token);
   const boards = [
     {
       type: "enophone", name: "Enophone", label: "Paired Bluetooth MAC address",
@@ -169,6 +160,50 @@ test("Enophone, BrainBit and Muse send distinct connection settings and respect 
   ];
   // Leave the descriptors unqualified so the real route stops before opening an adapter.
   for (const { type, name } of boards) {
+    await register(type, name);
+  }
+  await page.context().addCookies([
+    { name: "fl_access", value: operator.token, url: app_origin },
+    { name: "fl_csrf", value: operator.csrf, url: app_origin },
+  ]);
+  await checkLocalSources(page, boards);
+});
+
+test("Shimmer and LSL keep their local inputs separate and respect device qualification", async ({ page }) => {
+  const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
+  const register = await localRegistration(page, operator.token);
+  const boards = [
+    {
+      type: "shimmer3_gsr_plus", name: "Shimmer3 GSR+", label: "Shimmer3 Bluetooth serial port",
+      invalid: "   ", key: "serial_port", value: "/dev/rfcomm0",
+    },
+    {
+      type: "lsl_stream", name: "Lab Streaming Layer (LSL) Stream", label: "EEG stream name (optional)",
+      invalid: "   ", key: "lsl_stream_name", value: "Lab EEG A",
+    },
+  ];
+  for (const { type, name } of boards) {
+    await register(type, name);
+  }
+  await page.context().addCookies([
+    { name: "fl_access", value: operator.token, url: app_origin },
+    { name: "fl_csrf", value: operator.csrf, url: app_origin },
+  ]);
+  await checkLocalSources(page, boards);
+});
+
+async function localRegistration(page: Page, token: string) {
+  const headers = { Authorization: `Bearer ${token}` };
+  const consent = await page.request.post("/api/v1/privacy/consent", {
+    headers,
+    data: { purpose: "PUR-DEVICE", granted: true },
+  });
+  expect(consent.status()).toBe(200);
+
+  const root = process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA";
+  const fixture = resolve(root, "tests/fixtures/capability_descriptor_v1_examples.json");
+  const { unknown } = JSON.parse(readFileSync(fixture, "utf8"));
+  return async (type: string, name: string) => {
     const id = `catalogue_${type}`;
     const registered = await page.request.post("/api/v1/capabilities/devices", {
       headers,
@@ -179,11 +214,12 @@ test("Enophone, BrainBit and Muse send distinct connection settings and respect 
       },
     });
     expect(registered.status()).toBe(200);
-  }
-  await page.context().addCookies([
-    { name: "fl_access", value: operator.token, url: app_origin },
-    { name: "fl_csrf", value: operator.csrf, url: app_origin },
-  ]);
+  };
+}
+
+async function checkLocalSources(page: Page, boards: {
+  type: string; name: string; label: string; invalid: string; key: string; value: string;
+}[]) {
   const catalogue = page.waitForResponse("**/api/v1/devices/catalog");
   await page.goto("/devices/");
   const response = await catalogue;
@@ -191,15 +227,17 @@ test("Enophone, BrainBit and Muse send distinct connection settings and respect 
   const { devices }: { devices: DeviceCatalogEntry[] } = await response.json();
   for (const { type, name, label, invalid, key, value } of boards) {
     expect(devices.find(d => d.device_type === type)).toMatchObject({ display_name: name, server_connectable: true });
-    await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
+    await page.getByRole("button").filter({ has: page.getByText(name, { exact: true }) }).click();
     const field = page.getByLabel(label, { exact: true });
+    await expect(field).toHaveValue("");
     const connect = page.getByRole("button", { name: `Connect ${name}`, exact: true });
     if (type.startsWith("muse_")) {
       await expect(field).toHaveValue("");
       await expect(page.getByLabel("Paired Bluetooth MAC address")).toHaveCount(0);
     }
     await field.fill(invalid);
-    await expect(connect).toBeDisabled();
+    if (type === "lsl_stream") await expect(connect).toBeEnabled();
+    else await expect(connect).toBeDisabled();
     await field.fill(` ${value} `);
     const pending = page.waitForResponse("**/api/v1/devices/connect");
     await connect.click();
@@ -213,7 +251,7 @@ test("Enophone, BrainBit and Muse send distinct connection settings and respect 
     expect(await refused.json()).toMatchObject({ detail });
     await expect(page.getByRole("alert").filter({ hasText: detail })).toBeVisible();
   }
-});
+}
 
 test("a sign-in in another tab retires the expanded anatomy and catalogue inspection", async ({ page }) => {
   const { operator, bystander, app_origin } = JSON.parse(
