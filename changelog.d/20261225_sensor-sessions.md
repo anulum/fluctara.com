@@ -13,3 +13,5 @@ Fluctara — Sensor sessions and 3D markers
 - A browser sensor waits for a measurement before its marker lights up.
   Each stream returns to idle after 4.5 seconds without a reading.
   Reconnecting a device discards replies from its previous session.
+- The 3D view distinguishes live and simulated signals by shape, colour
+  and text. The selected reference has room for its name on small screens.

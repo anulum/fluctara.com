@@ -417,11 +417,17 @@ function selectedLabel(ctx, points, id, width, height) {
 	const { x, y, site, covered } = point;
 	const right = x >= width / 2;
 	const sign = right ? 1 : -1;
-	const edge = right ? width - 20 : 20;
+	const margin = Math.max(20, (width - 780) / 2);
+	const edge = right ? width - margin : margin;
 	const baseline = Math.min(height - 29, Math.max(32, y));
 	ctx.save();
 	ctx.font = '600 14px system-ui';
-	const span = Math.max(124, ctx.measureText(site.label).width + 8);
+	const role = covered ? 'Behind skin' : site.output ? 'Output' : 'Input';
+	const detail = site.stateLabel ? role + ' · ' + site.stateLabel : role;
+	const titleWidth = ctx.measureText(site.label).width;
+	ctx.font = '12px monospace';
+	const span = Math.max(124, titleWidth + 8, ctx.measureText(detail).width + 8);
+	ctx.font = '600 14px system-ui';
 	const end = edge - sign * span;
 	const crowded = points.some(p => p !== point &&
 		Math.abs(p.y - baseline) < 36 && (p.x - end) * sign > -18);
@@ -439,7 +445,7 @@ function selectedLabel(ctx, points, id, width, height) {
 		ctx.font = '12px monospace';
 		ctx.fillStyle = '#b5ccd2';
 		ctx.textBaseline = 'top';
-		ctx.fillText(covered ? 'Behind skin' : site.output ? 'Output' : 'Input', edge, baseline + 6);
+		ctx.fillText(detail, edge, baseline + 6);
 	}
 	ctx.restore();
 }
@@ -642,6 +648,19 @@ function controllerSize(width) {
 	return { wide, half: wide ? 66 : 46, box: wide ? 30 : 19 };
 }
 
+// Keep the input/output glyph and the depth dashes independent of signal status.
+function drawSignal(ctx, x, y, radius, state) {
+	if (state !== 'live' && state !== 'simulated') return;
+	ctx.save();
+	ctx.lineWidth = 1.75;
+	ctx.strokeStyle = state === 'live' ? '#34d399' : '#fbbf24';
+	ctx.beginPath();
+	if (state === 'live') ctx.arc(x, y, radius, 0, Math.PI * 2);
+	else ctx.rect(x - radius, y - radius, 2 * radius, 2 * radius);
+	ctx.stroke();
+	ctx.restore();
+}
+
 function drawPaths(ctx, points, state, seconds, width, height, probing, lanes) {
 	const gate = state.blocked;
 	const input = '#63ebff',
@@ -760,6 +779,7 @@ function drawPaths(ctx, points, state, seconds, width, height, probing, lanes) {
 			ctx.lineTo(x, y + 4);
 		} else ctx.arc(x, y, 2.4, 0, Math.PI * 2);
 		ctx.fill();
+		drawSignal(ctx, x, y, focus ? 11 : 8, site.state);
 		// Keep the role glyph and the dashed behind-skin outline visible.
 		if (selected && state.controller) {
 			ctx.strokeStyle = '#ffffff';
@@ -829,6 +849,7 @@ export function mountVolume(root, select, fallback) {
 		['female', 'Female · Human Reference Atlas'],
 		['male', 'Male · Human Reference Atlas'],
 	]);
+	reference.classList.add('volume-reference');
 	reference.options[0].disabled = true;
 	const scanOption = new Option('My scan', 'scan');
 	scanOption.disabled = true;
@@ -914,8 +935,23 @@ export function mountVolume(root, select, fallback) {
 	scene.append(canvas, overlay);
 	const tools = document.createElement('div');
 	toolbar.className = 'flex flex-wrap items-center gap-1 p-3';
+	toolbar.dataset.volumeToolbar = '';
 	tools.className = 'flex flex-wrap items-center gap-2 px-3 py-1 mx-auto max-w-3xl';
 	const siteList = control(tools, 'select', 'Inspect sensory site', []);
+	const signal = document.createElement('span');
+	signal.className = 'volume-signal';
+	signal.setAttribute('role', 'status');
+	signal.setAttribute('aria-label', 'Selected site signal');
+	tools.append(signal);
+	function syncSignal() {
+		const site = model.sites.find((item) => item.id === siteList.value);
+		signal.hidden = siteList.disabled || !site?.stateLabel;
+		const text = signal.hidden ? '' : site.stateLabel;
+		if (signal.textContent !== text) {
+			signal.dataset.state = site?.state || '';
+			signal.textContent = text;
+		}
+	}
 	const section = document.createElement('input');
 	section.type = 'range';
 	section.min = '-18';
@@ -1343,6 +1379,7 @@ export function mountVolume(root, select, fallback) {
 		atlas = null;
 		syncFlow();
 		siteList.disabled = !model.sites.length;
+		syncSignal();
 		releasePair();
 		reference.hidden = false;
 		reference.value = '';
@@ -1374,6 +1411,7 @@ export function mountVolume(root, select, fallback) {
 		atlas = next;
 		syncFlow();
 		siteList.disabled = next.regional || !model.sites.length;
+		syncSignal();
 		if (hra) {
 			sections.hidden = !siteList.value;
 			compare.hidden = false;
@@ -1664,6 +1702,7 @@ export function mountVolume(root, select, fallback) {
 			const request = next.focusRequest;
 			const focus = request && request !== model?.focusRequest && request.siteId === next.selected;
 			model = next;
+			syncSignal();
 			syncFlow();
 			if (resetPose) home();
 			if (focus) revealMarker(request.siteId);

@@ -8,7 +8,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { acceptsPulseFrame, type DerivedSensorySite } from "@/lib/sensory-body-map";
+import { acceptsPulseFrame, liveStateLabel, type DerivedSensorySite } from "@/lib/sensory-body-map";
 import type { DeviceConnection, DeviceData } from "@/lib/api";
 import type { BodyView } from "@/lib/sensory-body-map-data";
 import "./sensory-volume.css";
@@ -123,6 +123,8 @@ function pushState(viewer: Viewer, props: VolumeProps) {
       output: site.spec.direction === "acts",
       route: props.route.includes(site),
       refused: site.liveState === "refused",
+      state: site.liveState,
+      stateLabel: liveStateLabel(site.liveState),
     })),
     selected: props.selected,
     focusRequest: props.focusRequest,

@@ -22,8 +22,24 @@
   padding: 5px 8px;
   background: #10252e;
 }
+.sv { container-type: inline-size; }
+.sv > .camera-bar { padding-top: 0; }
+@container (max-width: 30rem) {
+  .sv [data-volume-toolbar] { padding: 8px; gap: 6px; }
+  .sv [data-volume-toolbar] :is(select,button) { padding-inline: 6px; font-size: 0.8125rem; }
+  .sv [data-volume-toolbar] select { flex: 2 1 42%; }
+  .sv .volume-reference:has(option:checked:not(:disabled)) { flex-basis: 100%; }
+  .sv [data-volume-toolbar] button { flex: 1 1 40%; }
+  .sv [data-volume-toolbar] [aria-haspopup="dialog"] { flex-basis: 30%; }
+}
 .sv input { accent-color: #67dce7; }
 .sv :focus-visible { outline: 2px solid #70ecff; outline-offset: -2px; }
+.sv .volume-signal { color: #aac7cf; font-size: 0.75rem; font-weight: 600; }
+.sv .volume-signal[data-state="refused"] { color: #ff929d; }
+.sv .volume-signal[data-state="live"] { color: #34d399; }
+.sv .volume-signal[data-state="simulated"] { color: #fbbf24; }
+.sv .volume-signal[data-state="live"]::before { content: "○ "; }
+.sv .volume-signal[data-state="simulated"]::before { content: "□ "; }
 .sv p { color: #aac7cf; }
 .volume-scene { position: relative; height: clamp(410px, 64vh, 710px); }
 .sv > .volume-scene { max-height: max(150px, 100svh - 80px); }

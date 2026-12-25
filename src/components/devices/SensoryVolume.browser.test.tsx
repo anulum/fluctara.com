@@ -118,6 +118,51 @@ it("restores the atlas after actual GPU loss and survives a cancelled lazy mount
   expect(container.childElementCount).toBe(0);
 });
 
+it("keeps the selected 3D marker in sync with signal expiry without replacing the canvas", async () => {
+  const { rerender, container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const list = await screen.findByLabelText("Inspect sensory site");
+  const canvas = container.querySelector<HTMLCanvasElement>(".volume-scene canvas")!;
+  fireEvent.change(list, { target: { value: "chest-hr" } });
+  const badge = screen.getByRole("status", { name: "Selected site signal" });
+  expect(badge).toHaveTextContent("Idle");
+  const show = (remaining_ms: number, simulated: boolean) => {
+    const strap = {
+      device_type: "polar_h10", display_name: "Strap", category: "hr",
+      samples_received: 12, connected_at: 1, last_sample_time: 2,
+      recent_signals: { rr: { channels: 1, remaining_ms, simulated } },
+    };
+    rerender(<SensoryBodyMap {...props} connections={{ strap }} />);
+  };
+  const overlay = container.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]")!;
+  overlay.scrollIntoView();
+  const signalInk = () => {
+    const pixels = overlay.getContext("2d")!.getImageData(0, 0, overlay.width, overlay.height).data;
+    const inks = new Set<string>();
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] < 220) continue;
+      const rgb = (pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2];
+      if (rgb === 0x34d399) inks.add("live");
+      if (rgb === 0xfbbf24) inks.add("simulated");
+    }
+    return [...inks];
+  };
+  show(4500, false);
+  expect(badge).toHaveTextContent("Live");
+  expect(badge).toHaveAttribute("data-state", "live");
+  await waitFor(() => expect(signalInk()).toEqual(["live"]));
+  show(4500, true);
+  expect(badge).toHaveTextContent("Simulated stream");
+  await waitFor(() => expect(signalInk()).toEqual(["simulated"]));
+  show(0, true);
+  await waitFor(() => expect(signalInk()).toEqual([]));
+  expect(badge).toHaveTextContent("Idle");
+  rerender(<SensoryBodyMap {...props} busSnapshot={{ sessions: [], projections: {}, busError: "Consent required" }} />);
+  expect(badge).toHaveTextContent("Refused / quality gated");
+  expect(list).toHaveValue("chest-hr");
+  expect(container.querySelector(".volume-scene canvas")).toBe(canvas);
+});
+
 it("distinguishes fresh device cadence from synthetic, invalid and stale frames", async () => {
   const { rerender, container } = render(<SensoryBodyMap {...props} />);
   click("3D volume");
