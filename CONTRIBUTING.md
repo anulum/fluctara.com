@@ -46,7 +46,7 @@ Set `FLUCTARA_E2E_BACKEND_ROOT` to select another checkout.
 
 To reproduce CI, use the backend revision pinned in `ci-unit-quality.yml`.
 In that checkout, create `.venv` with Python 3.14.11, install
-`requirements/ci/requirements-ci-py3.14.txt` with `--require-hashes` (includes mypy 2.4.1)
+`requirements/ci/requirements-ci-py3.14.txt` with `--require-hashes` (includes mypy 2.5.0)
 and install the backend with `.venv/bin/python -m pip install -e . --no-deps`.
 The checker reads the backend's `pyproject.toml` and source tree directly.
 The native extension is needed for audio rendering only.
