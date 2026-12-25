@@ -409,14 +409,14 @@ function separateMarkers(ctx, points, selected, width, height) {
 	points.reverse();
 }
 
-// Annotate the selected site only when there is clear space on the same
-// side. A leader ends at the marker and never replaces the sensor hit area.
 // Name the role of a site and, when known, the state of its signal.
 function siteDetail(site, covered) {
 	const role = covered ? 'Behind skin' : site.output ? 'Output' : 'Input';
 	return site.stateLabel ? role + ' · ' + site.stateLabel : role;
 }
 
+// Annotate the selected site only when there is clear space on the same
+// side. A leader ends at the marker and never replaces the sensor hit area.
 function selectedLabel(ctx, points, id, width, height) {
 	if (width < 510) return;
 	const point = points.find(p => p.site.id === id);
