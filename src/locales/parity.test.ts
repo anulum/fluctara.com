@@ -7,6 +7,11 @@
 // Fluctara — CI parity, ICU plural formatting, and RTL direction tests for locale catalogues.
 
 import { describe, expect, it } from "vitest";
+import { arsisMessages } from "@/lib/arsis/messages";
+import { calibrationMessages } from "@/lib/calibration-messages";
+import { cymaticsMessages } from "@/lib/cymatics/messages";
+import { sleepMessages } from "@/lib/sleep/messages";
+import { togetherMessages } from "@/lib/together/messages";
 import { NAVIGATION } from "@/lib/features";
 import {
   auditLocaleCatalogues,
@@ -24,6 +29,50 @@ import {
 } from "./index";
 
 describe("locale catalogue parity gate", () => {
+  it("keeps unreviewed safety and consent copy in English across feature catalogues", () => {
+    expect(arsisMessages("sk")).toMatchObject({
+      needsChoice: arsisMessages("en").needsChoice,
+      contextNote: arsisMessages("en").contextNote,
+      toneNote: arsisMessages("en").toneNote,
+    });
+    expect(calibrationMessages("sk")).toMatchObject({
+      anchorsHint: calibrationMessages("en").anchorsHint,
+      limits: calibrationMessages("en").limits,
+      resonanceHint: calibrationMessages("en").resonanceHint,
+      resonanceNotSaved: calibrationMessages("en").resonanceNotSaved,
+      resonanceNeedsChoice: calibrationMessages("en").resonanceNeedsChoice,
+      loopbackGuidance: calibrationMessages("en").loopbackGuidance,
+      loopbackUnpinnedSinkWarning: calibrationMessages("en").loopbackUnpinnedSinkWarning,
+      iafNeedsChoice: calibrationMessages("en").iafNeedsChoice,
+      needsChoice: calibrationMessages("en").needsChoice,
+    });
+    expect(cymaticsMessages("sk")).toMatchObject({
+      retrying: cymaticsMessages("en").retrying,
+      limits: cymaticsMessages("en").limits,
+      audioPrivacy: cymaticsMessages("en").audioPrivacy,
+      consent: cymaticsMessages("en").consent,
+      liveFieldConsent: cymaticsMessages("en").liveFieldConsent,
+    });
+    expect(sleepMessages("sk")).toMatchObject({
+      tmrOpenLoopOptIn: sleepMessages("en").tmrOpenLoopOptIn,
+      tmrOpenLoopAck: sleepMessages("en").tmrOpenLoopAck,
+      tmrCapsSummary: sleepMessages("en").tmrCapsSummary,
+      tmrGatedRequiresLiveEeg: sleepMessages("en").tmrGatedRequiresLiveEeg,
+    });
+    expect(togetherMessages("sk")).toMatchObject({
+      hostResponsesHint: togetherMessages("en").hostResponsesHint,
+      privacyNotice: togetherMessages("en").privacyNotice,
+      scopeNoneHint: togetherMessages("en").scopeNoneHint,
+      scopeAggregateHint: togetherMessages("en").scopeAggregateHint,
+      scopeHostHint: togetherMessages("en").scopeHostHint,
+      scopeRoomHint: togetherMessages("en").scopeRoomHint,
+      biometricChoiceNotice: togetherMessages("en").biometricChoiceNotice,
+      selfReportPolicyNote: togetherMessages("en").selfReportPolicyNote,
+      checkInNotePrivacyHint: togetherMessages("en").checkInNotePrivacyHint,
+      roomBandPolicyNote: togetherMessages("en").roomBandPolicyNote,
+    });
+  });
+
   it("passes with zero missing, extra, empty, or placeholder defects across shipped locales", () => {
     const issues = auditLocaleCatalogues(
       EN_CATALOGUE as unknown as Record<string, unknown>,

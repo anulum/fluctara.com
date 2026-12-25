@@ -88,12 +88,12 @@ export function ResponseSharingCard({
       </div>
 
       <p className="text-xs text-muted">
-        {groupAvg !== null ? m.roomBandPolicyNote : m.roomBandHidden} {m.roomSyncBandHint}
+        {groupAvg !== null ? <span lang="en" translate="no">{m.roomBandPolicyNote}</span> : m.roomBandHidden} {m.roomSyncBandHint}
       </p>
 
       {biometricChoiceNeeded && (
         <p role="alert" className="rounded-lg border border-border bg-background p-3 text-sm">
-          {m.biometricChoiceNotice}{" "}
+          <span lang="en" translate="no">{m.biometricChoiceNotice}</span>{" "}
           <Link href="/privacy" className="text-accent underline">
             {m.privacyLinkLabel}
           </Link>
@@ -123,7 +123,7 @@ export function ResponseSharingCard({
                 />
                 <span>
                   <span className="block font-medium">{copy.label}</span>
-                  <span className="block text-xs text-muted">{copy.hint}</span>
+                  <span lang="en" translate="no" className="block text-xs text-muted">{copy.hint}</span>
                 </span>
               </label>
             );

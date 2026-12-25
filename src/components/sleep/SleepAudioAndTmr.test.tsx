@@ -242,6 +242,9 @@ it("wires stateful N2/N3 gate overnight delivery & arousal veto halt while keepi
   fireEvent.change(screen.getByLabelText(m.tmrTopic), { target: { value: "Open-loop vocabulary" } });
   fireEvent.change(screen.getByLabelText(m.tmrMode), { target: { value: "open_loop" } });
   const saveBtn = screen.getByRole("button", { name: m.tmrCreatePlan });
+  for (const label of [m.tmrOpenLoopOptIn, m.tmrOpenLoopAck]) {
+    expect(screen.getByLabelText(label).closest('[lang="en"][translate="no"]')).toBeInTheDocument();
+  }
   expect(saveBtn).toBeDisabled();
   fireEvent.click(screen.getByLabelText(m.tmrOpenLoopOptIn));
   expect(saveBtn).toBeDisabled();

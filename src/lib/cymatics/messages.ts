@@ -223,9 +223,10 @@ const EN: Messages = {
   transportStopped: "Playback stopped",
 };
 
+// Use the English source for safety and consent until a translation is reviewed.
 const SK: Messages = {
   title: "Kymatika", intro: "Vytvorte matematickú štúdiu, preskúmajte jej ovládanie a uložte si výsledný obraz.",
-  limits: "Matematické a umelecké štúdie. Frekvenčné voľby nepotvrdzujú zdravotný účinok, EEG aktivitu ani kalibrovanú fyziku dosky či kvapaliny. Obrazy nekvalifikujú vizuálnu stimuláciu.",
+  limits: EN.limits,
   signIn: "Prihlásiť sa a vytvoriť štúdiu", loading: "Načítava sa kymatika…", kind: "Štúdia", palette: "Paleta", width: "Šírka (px)", height: "Výška (px)", resolution: "Rozlíšenie mriežky",
   frequency: "Frekvenčná poznámka / umelecký parameter (Hz)", phase: "Fáza (radiány)", amplitude: "Amplitúda", viscosity: "Bezrozmerné tlmenie", points: "Body krivky",
   freqX: "Cykly X za otočku", freqY: "Cykly Y za otočku", layer: "Vrstva SCPN", tones: "Deklarované tóny (Hz, oddelené čiarkou)", weights: "Váhy so znamienkom (voliteľné, oddelené čiarkou)", duration: "Trvanie (ms)", rate: "Vzorkovacia frekvencia (Hz)",
@@ -249,12 +250,12 @@ const SK: Messages = {
   palettes: { classic: "Klasická", water: "Vodná", golden: "Zlatá", thermal: "Tepelná", chakra: "Čakrová", scpn: "SCPN" },
   presets: { delta_deep: "Príklad delta", theta_meditate: "Príklad theta", alpha_relax: "Príklad alfa", beta_focus: "Príklad beta", gamma_insight: "Príklad gama", solfeggio_528: "Solfeggio 528", solfeggio_396: "Solfeggio 396", root_chakra: "Tradícia koreňovej čakry", heart_chakra: "Tradícia srdcovej čakry", third_eye: "Tradícia tretieho oka", schumann: "Schumannova nominálna referencia" },
   tradition: "Kultúrna tradícia", example: "Frekvenčný príklad", nominal: "Nominálna referencia, nie živé meranie",
-  audio: "Sledovať prehrávaný zvuk", audioFile: "Vybrať lokálny zvuk", audioPrivacy: "Audio súbor zostáva v tomto prehliadači. Po zapnutí sledovania sa ohraničené číselné PCM rámce odosielajú do autentifikovaného API spektra/obrazu. Uloženie sledovaného spektra výslovne uchová jeho číselný snímok. Prehrávanie ani súhlas sa neukladajú.",
-  consent: "Zapnúť živé zmeny obrazu a odosielanie číselných audio rámcov",
-  liveFieldConsent: "Zapnúť lokálne 60/120 FPS izoluminantné pole (bez odosielania audio rámcov)",
+  audio: "Sledovať prehrávaný zvuk", audioFile: "Vybrať lokálny zvuk", audioPrivacy: EN.audioPrivacy,
+  consent: EN.consent,
+  liveFieldConsent: EN.liveFieldConsent,
   phaseOffset: "Audiovizuálny fázový posun (stupne)",
   liveFieldActive: "Izoluminantné kvadratúrne pole aktívne",
-  retrying: "Dočasný výpadok spojenia; opakuje sa synchronizácia snímky so zachovaním súhlasu",
+  retrying: EN.retrying,
   blocked: "Sledovanie sa zastaví pri skrytí stránky alebo zapnutí obmedzeného pohybu. Po návrate ho opäť vedome zapnite. Statické vykreslenie zostáva dostupné.", noAnalyser: "Tento prehliadač neposkytuje audio analyzátor spoločného prehrávača.",
   follow: "Sledovanie", following: "Sleduje sa skutočné prehrávanie", stopped: "Sledovanie zastavené", silence: "Žiadny detegovaný vrchol; zachováva sa posledný statický obraz", peak: "Odhad zo zvuku (Hz)",
   mappings: "Spektrum používa skutočné PCM. Detegovaný vrchol mení umelecký parameter Faradayovho poľa alebo poznámku Chladniho štúdie. Lissajous, osciloskop deklarovaných tónov a statické SCPN zachovávajú vlastné ovládanie; na preskúmanie prehrávaného signálu vyberte Spektrum.",

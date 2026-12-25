@@ -86,7 +86,7 @@ function GammaContent() {
             </section>
 
             {protocol.contraindications.length > 0 && (
-              <section className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
+              <section lang="en" translate="no" className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
                 <p className="text-sm font-medium text-amber-400">Do not use if you have</p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {protocol.contraindications.map((c) => (

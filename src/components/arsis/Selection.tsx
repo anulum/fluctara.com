@@ -23,7 +23,7 @@ export function Selection({ goals, m, disabled, choose }: { goals: readonly Goal
       <label className="grid gap-2 text-sm"><span>{m.goal}</span><select aria-label={m.goal} className="min-h-11 rounded border border-border bg-background px-3" value={goal} onChange={(event) => setGoal(event.target.value)}><option value="">{m.automatic}</option>{goals.map((aim) => <option key={aim.id} value={aim.id}>{label(m, aim.id)}</option>)}</select></label>
       <label className="grid gap-2 text-sm"><span>{m.count}</span><input className="min-h-11 rounded border border-border bg-background px-3" type="number" min={1} max={10} step={1} required value={count} onChange={(event) => setCount(event.target.value)} /></label>
     </fieldset>
-    <details><summary className="min-h-11 cursor-pointer">{m.context}</summary><p className="mb-4 text-sm text-muted">{m.contextNote}</p>
+    <details><summary className="min-h-11 cursor-pointer">{m.context}</summary><p className="mb-4 text-sm text-muted"><span lang="en" translate="no">{m.contextNote}</span></p>
       <fieldset disabled={disabled} className="grid gap-3 sm:grid-cols-2">{CONTEXT_FIELDS.map((field) => <label key={field.key} className="grid gap-2 text-sm"><span>{m[field.key]} · {field.unit}</span><input className="min-h-11 rounded border border-border bg-background px-3" type="number" min={0} max={field.max} step="any" value={context[field.key] ?? ""} onChange={(event) => setContext({ ...context, [field.key]: event.target.value })} /></label>)}</fieldset>
     </details>
     <button type="submit" disabled={disabled} className="min-h-11 rounded-lg bg-accent px-4 font-medium text-background disabled:opacity-50">{m.choose}</button>

@@ -64,7 +64,7 @@ describe("ResponseSharingCard", () => {
     expect(screen.getByTestId("together-room-sync")).toHaveTextContent("-0.3");
     expect(screen.getByText(m.roomBandPolicyNote, { exact: false })).toBeInTheDocument();
     const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent(m.biometricChoiceNotice);
+    expect(alert).toHaveTextContent(togetherMessages("en").biometricChoiceNotice);
     const link = screen.getByRole("link", { name: m.privacyLinkLabel });
     expect(link).toHaveAttribute("href", "/privacy");
 

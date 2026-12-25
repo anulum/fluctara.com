@@ -36,7 +36,7 @@ export default function CalibrationPage() {
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-accent">{messages.kicker}</p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">{messages.title}</h1>
           <p className="mt-4 leading-7 text-muted">{messages.intro}</p>
-          <p className="mt-3 rounded-lg border border-border bg-surface p-4 text-sm leading-6 text-muted">{messages.limits}</p>
+          <p lang="en" translate="no" className="mt-3 rounded-lg border border-border bg-surface p-4 text-sm leading-6 text-muted">{messages.limits}</p>
         </header>
         {!hydrated ? <p role="status">{messages.waitAuth}</p> : user ? (
           <Workspace key={`${user.id}:${revision}`} messages={messages} />

@@ -67,7 +67,7 @@ describe("GammaPage", () => {
     expect(await screen.findByText("40 Hz")).toBeInTheDocument();
     expect(screen.getByText("60 min · audio + visual")).toBeInTheDocument();
     expect(screen.getByText(/MIT Picower research/)).toBeInTheDocument();
-    expect(screen.getByText("Photosensitive Seizures")).toBeInTheDocument();
+    expect(screen.getByText("Photosensitive Seizures").closest('[lang="en"][translate="no"]')).toBeInTheDocument();
     expect(screen.getByText("Face Name")).toBeInTheDocument();
     expect(screen.getByText("Digit Span Forward")).toBeInTheDocument();
     expect(screen.getByText(/Iaccarino et al\. \(2016\)/)).toBeInTheDocument();

@@ -213,7 +213,7 @@ export function LoopbackTest({
       <h2 id="loopback-check" className="text-lg font-semibold">{messages.loopbackTitle}</h2>
       <p className="mt-2 text-sm text-muted">{messages.loopbackHint}</p>
       <p className="mt-2 rounded-lg border border-border/70 bg-background/40 p-3 text-xs leading-5 text-muted">
-        {messages.loopbackGuidance}
+        <span lang="en" translate="no">{messages.loopbackGuidance}</span>
       </p>
       {!browserSupported ? (
         <p className="mt-3 text-sm text-muted">{messages.loopbackNoMic}</p>
@@ -252,7 +252,7 @@ export function LoopbackTest({
           ) : (
             <>
               <p className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs leading-5 text-amber-200">
-                {messages.loopbackUnpinnedSinkWarning}
+                <span lang="en" translate="no">{messages.loopbackUnpinnedSinkWarning}</span>
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block text-sm">

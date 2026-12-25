@@ -19,7 +19,7 @@ export default function CymaticsPage() {
   const m = cymaticsMessages(useInterfaceLanguage());
   return <div className="flex-1"><AppHeader /><main className="mx-auto max-w-5xl space-y-6 px-5 py-8 sm:px-6">
     <header className="max-w-3xl"><h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{m.title}</h1>
-      <p className="mt-4 leading-7 text-muted">{m.intro}</p><p className="mt-3 rounded-lg border border-border bg-surface p-4 text-sm leading-6 text-muted">{m.limits}</p>
+      <p className="mt-4 leading-7 text-muted">{m.intro}</p><p lang="en" translate="no" className="mt-3 rounded-lg border border-border bg-surface p-4 text-sm leading-6 text-muted">{m.limits}</p>
     </header>
     {!hydrated ? <p role="status">{m.loading}</p> : user ? <Workspace key={user.id} m={m} /> : <Link href="/login" className="inline-flex min-h-11 items-center rounded-lg bg-accent px-4 font-medium text-background">{m.signIn}</Link>}
   </main></div>;

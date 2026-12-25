@@ -134,8 +134,12 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
     <div className="space-y-5">
       {notice ? (
         <p role={notice.kind === "saved" ? "status" : "alert"} className="rounded-lg border border-border p-3 text-sm">
-          {notice.text}
-          {notice.kind === "choice" ? <> <Link href="/privacy" className="text-accent underline">{messages.privacyLink}</Link></> : null}
+          {notice.kind === "choice" ? (
+            <>
+              <span lang="en" translate="no">{notice.text}</span>{" "}
+              <Link href="/privacy" className="text-accent underline">{messages.privacyLink}</Link>
+            </>
+          ) : notice.text}
         </p>
       ) : null}
       {busy ? <p role="status" className="text-sm text-muted">{messages.saving}</p> : null}

@@ -84,7 +84,14 @@ export function Workspace({ account, m }: { account: string; m: Messages }) {
   const writeDisabled = !!busy || uncertain && !(readReady && reviewed);
   return <div className="space-y-6">
     <section className="space-y-3 rounded-xl border border-border bg-surface p-5">
-      {busy && <p role="status">{m.busy}</p>}{notice && <p role="status">{m[notice]}</p>}{error && <p role="alert">{m[error]}{error === "needsChoice" && <> <Link href="/privacy" className="text-accent underline">{m.privacyLink}</Link></>}</p>}
+      {busy && <p role="status">{m.busy}</p>}{notice && <p role="status">{m[notice]}</p>}{error && <p role="alert">
+        {error === "needsChoice" ? (
+          <>
+            <span lang="en" translate="no">{m[error]}</span>{" "}
+            <Link href="/privacy" className="text-accent underline">{m.privacyLink}</Link>
+          </>
+        ) : m[error]}
+      </p>}
       {uncertain && <div className="space-y-3"><p role="alert">{m.uncertain}</p><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={reviewed} disabled={!readReady || !!busy} onChange={(event) => setReviewed(event.target.checked)} />{m.acknowledge}</label></div>}
       <div className="flex flex-wrap gap-3"><button type="button" className="min-h-11 rounded border border-border px-4" disabled={!!busy} onClick={() => void run({ kind: "load" })}>{m.refresh}</button>
         {busy && <button type="button" className="min-h-11 rounded border border-border px-4" onClick={cancel}>{m.cancel}</button>}</div>

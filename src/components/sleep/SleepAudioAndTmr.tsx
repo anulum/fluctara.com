@@ -450,7 +450,7 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
         {m.evidenceContested}
       </span>
     </div>
-    <p className="text-sm text-muted">{m.tmrCapsSummary}</p>
+    <p lang="en" translate="no" className="text-sm text-muted">{m.tmrCapsSummary}</p>
     {error && <p role="alert">{m.audioError}</p>}
 
     <div className="flex flex-wrap items-end gap-3">
@@ -582,7 +582,7 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
           </label>
         </div>
 
-        {replayMode === "open_loop" && <div className="space-y-2 rounded border border-amber-500/60 bg-amber-500/10 p-3 text-sm">
+        {replayMode === "open_loop" && <div lang="en" translate="no" className="space-y-2 rounded border border-amber-500/60 bg-amber-500/10 p-3 text-sm">
           <p role="alert">{tmr?.open_loop_warning}</p>
           <label className="flex min-h-11 items-center gap-2">
             <input type="checkbox" checked={openLoopOptIn} disabled={busy} onChange={(event) => setOpenLoopOptIn(event.target.checked)} />
@@ -639,9 +639,9 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
           </div>
         </div>
         {selectedPlan.mode === "gated_eeg" && <p role="status" className="text-xs text-muted">
-          {m.tmrGatedRequiresLiveEeg}
+          <span lang="en" translate="no">{m.tmrGatedRequiresLiveEeg}</span>
         </p>}
-        {selectedPlan.open_loop_warning && <p role="status" className="text-xs text-amber-300">{selectedPlan.open_loop_warning}</p>}
+        {selectedPlan.open_loop_warning && <p role="status" className="text-xs text-amber-300"><span lang="en" translate="no">{selectedPlan.open_loop_warning}</span></p>}
         <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void saveRecall(selectedPlan.plan_id); }}>
           <label className="block">
             {m.tmrRecallNotes}

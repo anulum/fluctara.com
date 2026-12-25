@@ -216,11 +216,12 @@ const EN = {
 /** All calibration interface messages. */
 export type CalibrationMessages = typeof EN;
 
+// Use the English source for safety and consent until a translation is reviewed.
 const SK: CalibrationMessages = {
   kicker: "Osobná kalibrácia",
   title: "Kalibračný pas",
   intro: "Zmerajte, ako počujete na týchto slúchadlách, a uchovajte výsledky aj s ich pôvodom. Namerané alfa frekvencia a dychová frekvencia pochádzajú len z vlastných meraní servera.",
-  limits: "Ide o posluchové kontroly vzhľadom na toto výstupné zariadenie, nie o audiogram ani diagnózu. Najprv nastavte príjemnú systémovú hlasitosť; skúšobné tóny nikdy neprekročia −20 dB voči plnému rozsahu. Ak je čokoľvek nepríjemné, prestaňte.",
+  limits: EN.limits,
   waitAuth: "Overuje sa účet…",
   signIn: "Prihláste sa a použite kalibračný pas",
   loading: "Načítava sa váš pas…",
@@ -247,9 +248,9 @@ const SK: CalibrationMessages = {
   revision: (revision: number) => `Revízia ${revision}`,
   calibrated: "Namerané kotvy sú k dispozícii",
   notCalibrated: "Bez nameraných kotiev",
-  anchorsHint: "Alfa frekvencia pochádza len zo záznamu EEG, ktorý meria server, a dychová frekvencia len z úplného rezonančného testu dychového pacera so srdcovými údajmi; obe vyžadujú biometrický a personalizačný súhlas. Test rezonancie je nižšie; meranie EEG aplikácia zatiaľ nevykonáva.",
+  anchorsHint: EN.anchorsHint,
   resonanceTitle: "Test rezonančného dýchania",
-  resonanceHint: "Asi 13 minút: jedna minúta pri 6 dychoch za minútu, potom po dve minúty pri 3, 4, 5, 6, 7 a 8. Potrebuje hrudný pás, ktorý posiela intervaly medzi údermi cez Web Bluetooth, a biometrický súhlas, pretože údery vášho srdca idú na server. Server ponechá frekvenciu s najpravidelnejšou osciláciou srdcovej frekvencie; do pasu sa zapíše ako nameraná len s personalizačným súhlasom a so skóre pri každej frekvencii. Ak sa vám zatočí hlava, prestaňte.",
+  resonanceHint: EN.resonanceHint,
   resonanceNoBluetooth: "Tento prehliadač nevie pripojiť Bluetooth snímač srdcovej frekvencie (treba Web Bluetooth, napríklad v Chrome alebo Edge).",
   resonanceConnect: "Pripojiť snímač srdcovej frekvencie",
   resonanceConnected: (label: string, beats: number) => `${label} pripojený · prijatých úderov: ${beats}`,
@@ -264,9 +265,9 @@ const SK: CalibrationMessages = {
   resonanceDone: (perMinute: number) => `Vaša rezonančná frekvencia: ${perMinute.toFixed(1)} dychov za minútu.`,
   resonanceNone: "Žiadna frekvencia nedostala skóre koherencie, test preto nemá výsledok.",
   resonanceSaved: "Zapísané do vášho kalibračného pasu ako namerané.",
-  resonanceNotSaved: "Nezapísané do pasu: vyžaduje to personalizačný súhlas a skóre pri každej frekvencii.",
+  resonanceNotSaved: EN.resonanceNotSaved,
   resonanceFailed: "Test rezonancie sa zastavil:",
-  resonanceNeedsChoice: "Test posiela údery vášho srdca, preto vyžaduje biometrický súhlas. Zapnite ho v časti Súkromie a údaje a spustite test znova.",
+  resonanceNeedsChoice: EN.resonanceNeedsChoice,
   displayTitle: "Profil displeja",
   displayHint: "Prepojte profil displeja zmeraný prístrojom, aby vizuálne sedenia používali nameraný svetelný výkon tejto obrazovky. Zobrazujú sa len vaše profily.",
   displayNone: "Zatiaľ nemáte profil displeja zmeraný prístrojom.",
@@ -280,7 +281,7 @@ const SK: CalibrationMessages = {
   components: { iaf: "Alfa frekvencia", breath_resonance: "Rezonančné dýchanie", hearing: "Prahy počutia", headphones: "Kontrola slúchadiel", tinnitus: "Výška tinnitu", display: "Profil displeja", audio_loopback: "Oneskorenie zvuku (slučka)" },
   loopbackTitle: "Kontrola oneskorenia zvuku (slučka)",
   loopbackHint: "Vedený 3-sekundový komplementárny Golay signál (obmedzený na −20 dBFS) zmeria obojsmerné oneskorenie (výstup + vstup) ako konzervatívny horný odhad oneskorenia výstupu. Ak je celá slučka pod 40 ms s nízkym kolísaním a odstupom aspoň 18 dB, jednosmerné oneskorenie výstupu je zaručene pod 40 ms.",
-  loopbackGuidance: "Drôtové slúchadlá: počas 3-sekundového signálu jemne priložte jednu mušľu k mikrofónu zariadenia (test na reproduktoroch meria reproduktory, nie slúchadlá). Zvuk z mikrofónu nikdy neopúšťa vaše zariadenie.",
+  loopbackGuidance: EN.loopbackGuidance,
   loopbackNoMic: "Tento prehliadač nemôže spustiť kontrolu akustickej slučky, pretože Web Audio alebo prístup k mikrofónu nie je dostupný.",
   loopbackDeviceLabel: "Testovaný výstup alebo slúchadlá",
   loopbackProbeLabel: "Testovací signál",
@@ -290,7 +291,7 @@ const SK: CalibrationMessages = {
   loopbackStartForDuration: (seconds: number) => `Spustiť ${seconds.toFixed(1)} s kontrolu`,
   loopbackCancel: "Zrušiť kontrolu",
   loopbackSinkSelectLabel: "Výstupné zariadenie (pripnuté cez setSinkId)",
-  loopbackUnpinnedSinkWarning: "Tento prehliadač nevie pripnúť konkrétny zvukový výstup cez setSinkId alebo ponúka iba predvolený systémový výstup. Obojsmerné oneskorenie môžete skontrolovať, ale fázové uzamknutie v uzavretej slučke sa nepovolí bez konkrétneho pripnutého výstupu.",
+  loopbackUnpinnedSinkWarning: EN.loopbackUnpinnedSinkWarning,
   loopbackMeasuring: "Prehráva sa −20 dBFS signál a meria sa slučka…",
   loopbackAdmitted: (ms: number, jitterMs: number, pslrDb: number) =>
     `Konzervatívny horný odhad splnený: ${ms.toFixed(1)} ms obojsmerne (kolísanie ${jitterMs.toFixed(2)} ms · odstup ${pslrDb.toFixed(1)} dB).`,
@@ -316,8 +317,8 @@ const SK: CalibrationMessages = {
   remove: "Vymazať pas",
   saving: "Ukladá sa…",
   saved: "Uložené do vášho pasu.",
-  iafNeedsChoice: "Uloženie pasu s individuálnou alfa frekvenciou vyžaduje biometrický súhlas. Skontrolujte ho v časti Súkromie a údaje.",
-  needsChoice: "Uloženie vyžaduje personalizačný súhlas. Zapnite ho v časti Súkromie a údaje a uložte znova.",
+  iafNeedsChoice: EN.iafNeedsChoice,
+  needsChoice: EN.needsChoice,
   privacyLink: "Otvoriť Súkromie a údaje",
   failed: "Tento krok sa nepodarilo dokončiť:",
 };

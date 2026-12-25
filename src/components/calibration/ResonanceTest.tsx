@@ -197,11 +197,11 @@ export function ResonanceTest({ messages, dependencies, onFinished }: {
   return (
     <section aria-labelledby="resonance-test" className="rounded-xl border border-border bg-surface p-5">
       <h2 id="resonance-test" className="text-lg font-semibold">{messages.resonanceTitle}</h2>
-      <p className="mt-2 text-sm text-muted">{messages.resonanceHint}</p>
+      <p className="mt-2 text-sm text-muted"><span lang="en" translate="no">{messages.resonanceHint}</span></p>
       {error ? <p role="alert" className="mt-3 text-sm">{error}</p> : null}
       {choiceNeeded ? (
         <p role="alert" className="mt-3 text-sm">
-          {messages.resonanceNeedsChoice} <Link href="/privacy" className="text-accent underline">{messages.privacyLink}</Link>
+          <span lang="en" translate="no">{messages.resonanceNeedsChoice}</span> <Link href="/privacy" className="text-accent underline">{messages.privacyLink}</Link>
         </p>
       ) : null}
       {connect === null ? <p className="mt-3 text-sm text-muted">{messages.resonanceNoBluetooth}</p> : stage.kind === "idle" ? (
@@ -226,7 +226,7 @@ export function ResonanceTest({ messages, dependencies, onFinished }: {
           {stage.kind === "complete" ? (
             <>
               <p role="status">{stage.optimumHz === null ? messages.resonanceNone : messages.resonanceDone(stage.optimumHz * 60)}</p>
-              <p>{stage.recorded ? messages.resonanceSaved : messages.resonanceNotSaved}</p>
+              <p>{stage.recorded ? messages.resonanceSaved : <span lang="en" translate="no">{messages.resonanceNotSaved}</span>}</p>
             </>
           ) : null}
           <button type="button" className="min-h-11 rounded-lg border border-border px-4" onClick={() => void stop()}>{messages.resonanceStop}</button>

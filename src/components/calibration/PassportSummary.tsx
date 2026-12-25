@@ -59,7 +59,7 @@ export function PassportSummary({ passport, messages, busy, onRemove }: {
           <button type="button" disabled={busy} className="mt-4 min-h-11 rounded-lg border border-red-500/50 px-4 text-sm text-red-400 disabled:opacity-50" onClick={onRemove}>{messages.remove}</button>
         </>
       )}
-      <p className="mt-3 text-xs text-muted">{messages.anchorsHint}</p>
+      <p lang="en" translate="no" className="mt-3 text-xs text-muted">{messages.anchorsHint}</p>
     </section>
   );
 }

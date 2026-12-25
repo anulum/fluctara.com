@@ -86,6 +86,7 @@ const EN = {
 };
 /** Complete current journal labels in the two supported shell languages. */
 export type Messages = { [K in keyof typeof EN]: string };
+// Use the English source for safety and consent until a translation is reviewed.
 const SK: Messages = {
   title: "Spánkový a snový denník", intro: "Uchovaj vlastné nahlásené fázy, snové poznámky a preferované časy.",
   limits: "Ide o tvoje vyjadrenia. Nie je pripojená detekcia spánku, overené skóre kvality ani výstup podnetov. Tóny a časové úseky sú neoverené redakčné návrhy.",
@@ -149,19 +150,19 @@ const SK: Messages = {
   tmrMode: "Režim nočného prehrávania",
   tmrGatedMode: "EEG brána N2/N3 s vetom prebudenia (predvolené)",
   tmrOpenLoopMode: "Otvorená slučka bez EEG (predvolene vypnuté)",
-  tmrOpenLoopOptIn: "Výslovne súhlasím s experimentálnym podnetom v otvorenej slučke.",
-  tmrOpenLoopAck: "Beriem na vedomie varovanie o možnom narušení spánku a mikroprebudeniach.",
+  tmrOpenLoopOptIn: EN.tmrOpenLoopOptIn,
+  tmrOpenLoopAck: EN.tmrOpenLoopAck,
   tmrCreatePlan: "Uložiť plán TMR",
   tmrChoosePlan: "Vybrať plán TMR",
   tmrAuditionCue: "Vypočuť denný podnet",
-  tmrGatedRequiresLiveEeg: "Nočné doručenie podnetu riadené EEG bránou vyžaduje živý pripojený EEG senzor a nespúšťa sa z prehliadača.",
+  tmrGatedRequiresLiveEeg: EN.tmrGatedRequiresLiveEeg,
   tmrOvernightOpenLoopDeliver: "Doručiť nočný podnet v otvorenej slučke",
   tmrRecallNotes: "Ranné poznámky k vybaveniu (zapečatené v pokoji)",
   tmrConfidence: "Istota vybavenia (1–5)",
   tmrDisrupted: "Zaznamenané nočné narušenie spánku",
   tmrLogRecall: "Uložiť ranný záznam vybavenia",
   tmrDeletePlan: "Vymazať plán TMR",
-  tmrCapsSummary: "Akustické limity: <= -12 dB voči pozadiu, <= -24 dBFS špička, >= 500 ms kosínusový nábeh.",
+  tmrCapsSummary: EN.tmrCapsSummary,
   tmrRecallEmpty: "K tomuto plánu zatiaľ nie sú zaznamenané ranné poznámky.",
 };
 /** Select Slovak only for the supported key, otherwise the initial English language. */

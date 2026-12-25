@@ -82,7 +82,7 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
   return <div className="space-y-2 text-sm text-muted">
     {playing && !analyser && <p role="status">{m.noAnalyser}</p>}
     <p role="status">{consent && playing ? peak === null ? m.silence : `${m.peak}: ${peak.toFixed(2)} · ${m.following}` : m.stopped}</p>
-    {retrying && consent && playing && <p role="status">{m.retrying}</p>}
+    {retrying && consent && playing && <p lang="en" translate="no" role="status">{m.retrying}</p>}
     {error && <p role="alert">{m.failed}</p>}
   </div>;
 }
@@ -159,7 +159,7 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
   useEffect(() => () => { if (source) URL.revokeObjectURL(source.url); }, [source]);
   const supportsFollow = base.study.kind === "spectrum" || base.study.kind === "faraday" || base.study.kind === "chladni";
   return <section className="space-y-4 rounded-xl border border-border bg-surface p-5" aria-label={m.audio}>
-    <h2 className="text-xl font-semibold">{m.audio}</h2><p className="text-sm leading-6 text-muted">{m.audioPrivacy}</p>
+    <h2 className="text-xl font-semibold">{m.audio}</h2><p lang="en" translate="no" className="text-sm leading-6 text-muted">{m.audioPrivacy}</p>
     <label className="grid gap-2 text-sm"><span>{m.audioFile}</span><input className="min-h-11 max-w-full" type="file" accept="audio/*" disabled={disabled} onChange={(event) => {
       const file = event.target.files?.[0];
       revoke();
@@ -185,8 +185,8 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
         <span>Follow active session audio ({activeSharedAudio.title})</span>
       </label>
     )}
-    <label className="flex min-h-11 items-start gap-3 text-sm"><input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={localFieldActive} disabled={currentSourceKey === null || !allowed || disabled} onChange={(event) => { setLocalField(event.target.checked && playbackAllowed() && currentSourceKey !== null ? { controls: base, sourceKey: currentSourceKey } : null); }} /><span>{m.liveFieldConsent}</span></label>
-    <label className="flex min-h-11 items-start gap-3 text-sm"><input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={consentActive} disabled={currentSourceKey === null || !allowed || disabled || !supportsFollow} onChange={(event) => { const next = event.target.checked && playbackAllowed() && currentSourceKey !== null ? { controls: base, sourceKey: currentSourceKey } : null; consentRef.current = next; setConsent(next); }} /><span>{m.consent}</span></label>
+    <label lang="en" translate="no" className="flex min-h-11 items-start gap-3 text-sm"><input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={localFieldActive} disabled={currentSourceKey === null || !allowed || disabled} onChange={(event) => { setLocalField(event.target.checked && playbackAllowed() && currentSourceKey !== null ? { controls: base, sourceKey: currentSourceKey } : null); }} /><span>{m.liveFieldConsent}</span></label>
+    <label lang="en" translate="no" className="flex min-h-11 items-start gap-3 text-sm"><input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={consentActive} disabled={currentSourceKey === null || !allowed || disabled || !supportsFollow} onChange={(event) => { const next = event.target.checked && playbackAllowed() && currentSourceKey !== null ? { controls: base, sourceKey: currentSourceKey } : null; consentRef.current = next; setConsent(next); }} /><span>{m.consent}</span></label>
     <label className="flex flex-wrap items-center gap-3 text-xs text-muted">
       <span className="shrink-0">{m.phaseOffset}</span>
       <input type="range" min={-180} max={180} step={5} value={phaseOffsetDeg} disabled={currentSourceKey === null || !allowed || disabled} aria-label={m.phaseOffset}

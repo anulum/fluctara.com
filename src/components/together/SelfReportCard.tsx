@@ -160,7 +160,7 @@ export function SelfReportCard({
         </div>
       </div>
 
-      <p className="text-xs text-muted">{m.selfReportPolicyNote}</p>
+      <p className="text-xs text-muted"><span lang="en" translate="no">{m.selfReportPolicyNote}</span></p>
 
       <fieldset className="space-y-2">
         <legend className="text-xs font-medium text-muted">{m.selfReportShareLabel}</legend>
@@ -257,7 +257,7 @@ export function SelfReportCard({
             rows={2}
             className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground"
           />
-          <p className="text-xs text-muted">{m.checkInNotePrivacyHint}</p>
+          <p className="text-xs text-muted"><span lang="en" translate="no">{m.checkInNotePrivacyHint}</span></p>
           <div className="flex items-center gap-3">
             <button
               type="submit"

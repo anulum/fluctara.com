@@ -67,6 +67,18 @@ it("keeps the actual local WAV private and requires deliberate consent without s
   expect(document.querySelector("audio")).toBeNull();
   expect(checkbox()).toBeDisabled();
   expect(blobs.size).toBe(0);
+  // A language change must not opt the listener into either kind of processing.
+  const sk = cymaticsMessages("sk");
+  view.rerender(<AudioFollow base={defaultControls()} m={sk} receive={receive} disabled={false} />);
+  expect(sk.audioFile).not.toBe(m.audioFile);
+  expect(await screen.findByLabelText(sk.audioFile)).toBeInTheDocument();
+  for (const name of [m.consent, m.liveFieldConsent]) {
+    const box = screen.getByRole("checkbox", { name });
+    expect(box.closest('[lang="en"][translate="no"]')).toBeInTheDocument();
+    expect(box).not.toBeChecked();
+  }
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+  expect(receive).not.toHaveBeenCalled();
   view.unmount();
 });
 

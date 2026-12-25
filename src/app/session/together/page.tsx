@@ -26,7 +26,7 @@ export default function TogetherSessionPage() {
         <header>
           <h1 className="text-3xl font-semibold">{m.title}</h1>
           <p className="mt-3 text-muted">{m.intro}</p>
-          <p className="mt-3 rounded-lg border border-border p-4 text-sm">{m.privacyNotice}</p>
+          <p lang="en" translate="no" className="mt-3 rounded-lg border border-border p-4 text-sm">{m.privacyNotice}</p>
         </header>
 
         {!hydrated ? (
