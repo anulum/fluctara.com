@@ -11,3 +11,4 @@ Fluctara — Depth inspection on small screens
 # Fixed (2026-12-25 — depth inspection on small screens)
 
 - Inspect depth keeps the crosshair on the screen when the list of layers wraps to several lines.
+- The expanded anatomy keeps its controls on one line on a phone held sideways, beside the state of the selected signal.

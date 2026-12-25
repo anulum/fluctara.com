@@ -71,6 +71,7 @@ html:has(.sv :modal) { overflow: hidden; }
   .volume-exit { order: 1; flex: 1; }
 }
 .volume-controls { max-height: 32dvh; }
+.volume-controls label { min-width: 7rem; }
 
 .volume-flow:not([hidden]) {
   display: grid;
