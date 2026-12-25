@@ -57,6 +57,19 @@ test("each lint script takes every tracked file of its type", () => {
   assert.ok(scripts["audit:python"].includes("-r requirements-ci-lint.txt"));
 });
 
+test("the development container can install its Python locks together", () => {
+  const paths = [...read(".devcontainer/post-create.sh").matchAll(/-r (requirements-ci-[a-z]+\.txt)/g)].map((m) => m[1]);
+  assert.equal(paths.length, 5);
+  const first = new Map();
+  for (const path of paths) {
+    for (const [, name, version] of read(path).matchAll(/^([a-z0-9_.-]+)==([^ ]+) \\$/gm)) {
+      const known = first.get(name) ?? { path, version };
+      assert.equal(version, known.version, `${name} differs between ${known.path} and ${path}`);
+      first.set(name, known);
+    }
+  }
+});
+
 test("Bandit is hash-locked, audited on its own and shares its dependencies' versions", () => {
   const { scripts } = JSON.parse(read("package.json"));
   assert.ok(scripts["audit:python"].endsWith("pip-audit --disable-pip --no-deps --require-hashes -r requirements-ci-bandit.txt"));
