@@ -121,9 +121,9 @@ export default defineConfig({
       // scripts/coverage-ratchet.mjs uses the exact counts from green main CI.
       // Round each percentage down to two decimals and only raise toward 100 %.
       thresholds: {
-        statements: 96.35,
-        branches: 94.84,
-        functions: 96.93,
+        statements: 96.36,
+        branches: 94.87,
+        functions: 96.94,
         lines: 97.45,
       },
     },
