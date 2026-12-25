@@ -975,6 +975,39 @@ it("lights the wrist contour at the original translucent skin opacity", async ()
   expect(edges).toBeGreaterThan(30);
 }, 30000);
 
+it("keeps the depth crosshair on the screen when the first readout wraps", async () => {
+  serveReferenceFiles();
+  const { container } = render(<div style={{ width: 320, paddingBlock: 2000 }}><SensoryBodyMap {...props} /></div>);
+  click("3D volume");
+  const ref = await screen.findByLabelText("Reference anatomy");
+  const load = async (value: string) => {
+    fireEvent.change(ref, { target: { value } });
+    await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  };
+  const centre = () => {
+    const { top, height } = container.querySelector(".volume-scene")!.getBoundingClientRect();
+    return top + height / 2;
+  };
+  await load("male");
+  click("Inspect depth");
+  const readout = await screen.findByText(/Near to far/, {}, { timeout: 5000 });
+  const lines = document.createRange();
+  lines.selectNodeContents(readout);
+  const text = lines.getBoundingClientRect().height;
+  const open = centre();
+  click("Inspect depth");
+  const grown = open - centre();
+  expect(grown).toBeGreaterThan(text);
+  // A new reference starts with an empty readout. Leave room for the
+  // controls that open with the click and for half of its text.
+  await load("female");
+  scrollBy(0, centre() + grown - text / 2 - innerHeight);
+  click("Inspect depth");
+  expect(centre()).toBeLessThan(innerHeight);
+  await screen.findByText(/Near to far/, {}, { timeout: 5000 });
+  await waitFor(() => expect(Math.abs(centre() - innerHeight / 2)).toBeLessThan(2), { timeout: 5000 });
+}, 30000);
+
 it("drags the depth crosshair without rotating the anatomy", async () => {
   serveReferenceFiles();
   const { container } = render(<SensoryBodyMap {...props} />);
