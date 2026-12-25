@@ -295,6 +295,12 @@ refresh the shared projection; unavailable membership disables new purchases and
 provides retry. Plans already covered by effective membership are not offered as
 upgrades. Bought programme files retain their separate purchase authorisation.
 
+A member with a running paid plan changes it on their own page at the payment
+provider, not through a second checkout. Both the plan cards and Open your page
+at Polar request a new short-lived address from `POST /api/v1/billing/portal`.
+The page follows it only to Polar's own sites and never stores it. A cancelled
+plan shows the day until which access lasts.
+
 The client encodes checkout and saved preset identifiers as single URL path
 segments. To verify this with the disposable backend, run
 `pnpm test:e2e:chains-real --project=c5-demo-membership` after building the

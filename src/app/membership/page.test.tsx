@@ -287,7 +287,7 @@ describe("MembershipPage", () => {
       const user = userEvent.setup();
       render(<MembershipPage />);
       await user.click(await screen.findByRole("button", { name: "Upgrade to premium" }));
-      expect(await screen.findByText("Checkout returned an unexpected destination")).toBeInTheDocument();
+      expect(await screen.findByText("The payment provider returned an unexpected address")).toBeInTheDocument();
       expect(window.location.href).toBe("");
       expect(apiMock.completeCheckout).not.toHaveBeenCalled();
     } finally {

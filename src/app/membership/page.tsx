@@ -22,7 +22,20 @@ import {
   type Subscription,
 } from "@/lib/api";
 
-const POLAR_CHECKOUT_ORIGINS = new Set(["https://polar.sh", "https://sandbox.polar.sh"]);
+const POLAR_ORIGINS = new Set(["https://polar.sh", "https://sandbox.polar.sh"]);
+const POLAR_CHECKOUT = /^\/checkout\/polar_c_/;
+const POLAR_PORTAL = /^\/[^/]+\/portal$/;
+/** Name of the button beside the present plan while its request runs; the cards use the tier. */
+const PORTAL_BUTTON = "portal";
+
+/** Return the address of a Polar page of the expected kind, or refuse to leave the application. */
+function polarPage(url: string, kind: RegExp): string {
+  const page = new URL(url);
+  if (!POLAR_ORIGINS.has(page.origin) || !kind.test(page.pathname) || page.username || page.password) {
+    throw new Error("The payment provider returned an unexpected address");
+  }
+  return page.href;
+}
 
 function limit(n: number | null): string {
   if (n === null) return "Unlimited";
@@ -37,6 +50,73 @@ function price(tier: MembershipTier, interval: "monthly" | "yearly"): string {
   if (amount === 0) return tier.level === 0 ? "Free" : "Custom";
   if (!tier.currency || !/^[a-z]{3}$/i.test(tier.currency)) return "Price unavailable";
   return `${tier.currency.toUpperCase()} ${amount.toFixed(2)}/${interval === "monthly" ? "mo" : "yr"}`;
+}
+
+/** Whether the account pays for a running membership, unlike an operator grant or an ended one. */
+function isPaidMembership(subscription: Subscription | null): boolean {
+  return subscription?.status === "active" && subscription.source !== "granted_access";
+}
+
+/** Say what happens at the end of the paid period. */
+function periodText(subscription: Subscription, periodEnded: boolean): string {
+  if (!subscription.current_period_end) return "";
+  const day = subscription.current_period_end.slice(0, 10);
+  if (periodEnded) return ` · period ended ${day}`;
+  if (subscription.status !== "active") return ` · period ends ${day}`;
+  return subscription.canceled_at ? ` · cancelled, access until ${day}` : ` · renews ${day}`;
+}
+
+/** The present plan, its period and the button that cancels a running membership. */
+function CurrentPlan({ tier, subscription, periodEnded, busy, onCancel }: {
+  tier: string;
+  subscription: Subscription | null;
+  periodEnded: boolean;
+  busy: string | null;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4">
+      <div>
+        <p className="text-sm text-muted">Current plan</p>
+        <p className="font-mono text-lg uppercase">{tier}</p>
+        {subscription && subscription.status !== "none" && (
+          <p className="mt-1 text-sm text-muted">
+            {subscription.source === "granted_access"
+              ? "Operator granted access"
+              : `Paid subscription: ${subscription.tier} · ${subscription.status}${periodText(subscription, periodEnded)}`}
+          </p>
+        )}
+      </div>
+      {isPaidMembership(subscription) && !subscription?.canceled_at && (
+        <button
+          onClick={onCancel}
+          disabled={busy !== null}
+          className="rounded-full border border-border px-4 py-1.5 text-sm text-muted hover:text-foreground disabled:opacity-50"
+        >
+          {busy === "cancel" ? "Cancelling…" : "Cancel subscription"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Where a member changes the plan. The highest plan has no card to choose, so the button is always here. */
+function PlanChange({ busy, onOpen }: { busy: string | null; onOpen: () => void }) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+      <p>
+        You change your plan on your own page at Polar. It shows the exact amount before you confirm, and the new plan
+        replaces the present one.
+      </p>
+      <button
+        onClick={onOpen}
+        disabled={busy !== null}
+        className="rounded-full border border-border px-4 py-1.5 text-sm text-muted hover:text-foreground disabled:opacity-50"
+      >
+        {busy === PORTAL_BUTTON ? "Opening…" : "Open your page at Polar"}
+      </button>
+    </div>
+  );
 }
 
 /** Membership plans, billing status, checkout, and invoice history. */
@@ -120,8 +200,8 @@ function MembershipContent() {
   const currentTier = access.status === "ready" ? access.value?.tier.toLowerCase() : null;
   const canPurchase = status === "ready" && access.status === "ready" && provider !== "stripe";
   const currentLevel = tiers.find((tier) => tier.tier.toLowerCase() === currentTier)?.level;
-  const isActive = status === "ready" && subscription?.status === "active";
-  const isGrantedAccess = subscription?.source === "granted_access";
+  const isMember = provider === "polar" && status === "ready" && isPaidMembership(subscription);
+  const upgradeVerb = isMember ? "Change" : "Upgrade";
 
   const upgrade = useCallback(
     async (tierName: string) => {
@@ -131,18 +211,17 @@ function MembershipContent() {
       setError(null);
       setBusy(tierName);
       try {
+        if (isMember) {
+          const portal = await api.membershipPortal();
+          if (!activeRef.current) return;
+          window.location.href = polarPage(portal.url, POLAR_PORTAL);
+          redirecting = true;
+          return;
+        }
         const session = await api.createCheckout(tierName.toUpperCase(), interval);
         if (!activeRef.current) return;
         if (live) {
-          const destination = new URL(session.url);
-          if (
-            !POLAR_CHECKOUT_ORIGINS.has(destination.origin) ||
-            !destination.pathname.startsWith("/checkout/polar_c_") ||
-            destination.username || destination.password
-          ) {
-            throw new Error("Checkout returned an unexpected destination");
-          }
-          window.location.href = destination.href;
+          window.location.href = polarPage(session.url, POLAR_CHECKOUT);
           redirecting = true;
           return;
         }
@@ -150,7 +229,7 @@ function MembershipContent() {
         if (activeRef.current) { access.refresh?.(); await refresh(); }
       } catch (e) {
         if (!activeRef.current) return;
-        setError(failureText(e, "Could not start checkout"));
+        setError(failureText(e, isMember ? "Could not open your page at Polar" : "Could not start checkout"));
       } finally {
         if (!redirecting && activeRef.current) {
           operationRef.current = false;
@@ -158,7 +237,7 @@ function MembershipContent() {
         }
       }
     },
-    [interval, live, refresh, canPurchase, access],
+    [interval, live, refresh, canPurchase, access, isMember],
   );
 
   const cancel = useCallback(async () => {
@@ -197,32 +276,15 @@ function MembershipContent() {
           </p>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4">
-          <div>
-            <p className="text-sm text-muted">Current plan</p>
-            <p className="font-mono text-lg uppercase">
-              {currentTier ?? (access.status === "loading" ? "Checking membership…" : "Membership unavailable")}
-            </p>
-            {status === "ready" && subscription && subscription.status !== "none" && (
-              <p className="mt-1 text-sm text-muted">
-                {isGrantedAccess ? "Operator granted access" : `Paid subscription: ${subscription.tier}`}
-                {!isGrantedAccess && ` · ${subscription.status}`}
-                {!isGrantedAccess && subscription.current_period_end
-                  ? ` · ${periodEnded ? "period ended" : isActive ? "renews" : "period ends"} ${subscription.current_period_end.slice(0, 10)}`
-                  : ""}
-              </p>
-            )}
-          </div>
-          {isActive && !isGrantedAccess && (
-            <button
-              onClick={() => void cancel()}
-              disabled={busy !== null}
-              className="rounded-full border border-border px-4 py-1.5 text-sm text-muted hover:text-foreground disabled:opacity-50"
-            >
-              {busy === "cancel" ? "Cancelling…" : "Cancel subscription"}
-            </button>
-          )}
-        </div>
+        <CurrentPlan
+          tier={currentTier ?? (access.status === "loading" ? "Checking membership…" : "Membership unavailable")}
+          subscription={status === "ready" ? subscription : null}
+          periodEnded={periodEnded}
+          busy={busy}
+          onCancel={() => void cancel()}
+        />
+
+        {isMember && <PlanChange busy={busy} onOpen={() => void upgrade(PORTAL_BUTTON)} />}
 
         {error && (
           <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
@@ -291,7 +353,7 @@ function MembershipContent() {
                       disabled={!canPurchase || busy !== null || price(t, interval) === "Price unavailable"}
                       className="mt-4 w-full rounded-full bg-gradient-to-r from-accent to-accent-2 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                     >
-                      {busy === t.tier ? "Starting…" : `Upgrade to ${t.tier}`}
+                      {busy === t.tier ? "Starting…" : `${upgradeVerb} to ${t.tier}`}
                     </button>
                   )
                 )}

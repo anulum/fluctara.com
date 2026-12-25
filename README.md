@@ -62,7 +62,7 @@ Python orchestration, and it is served at **[app.fluctara.com](https://app.fluct
 | **Calibration passport** | `/calibration` | Headphone, hearing-threshold and optional tinnitus-match checks on the current output device, stored as revisions. [Open checks reset on consent withdrawal](docs/workspaces.md#calibration-passport) |
 | **COSMOS chart readings** | `/cosmos` | Traditional readings of chart placements and aspects, labelled as cultural tradition and linked to evidence classes |
 | **Devices** | `/devices` | The device catalogue with each connection path's status; supported sensors connect in Chromium browsers over Web Bluetooth, WebSerial or WebUSB |
-| **Membership and billing** | `/membership` | Plans, grants and paid entitlements from one capability projection; renewal and cancellation stay reachable |
+| **Membership and billing** | `/membership` | Plans, grants and paid entitlements from one capability projection; plan changes, renewal and cancellation stay reachable |
 | **Privacy and data** | `/privacy` | Consents, account-wide export and erasure, with the erasure receipt kept on screen after the session ends |
 
 The [workspace guide](docs/workspaces.md) describes each workspace's lifecycle, limits and recovery, browser

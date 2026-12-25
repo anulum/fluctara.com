@@ -74,6 +74,8 @@ export interface Subscription {
   interval?: string;
   /** When the paid or granted period ends, as an ISO 8601 timestamp, or `null`. */
   current_period_end?: string | null;
+  /** When a cancellation was requested, as an ISO 8601 timestamp; access lasts until the period ends. */
+  canceled_at?: string | null;
   /** Subscription record identifier; operator grants start with `grant_`. */
   subscription_id?: string;
   /** `granted_access` when the access comes from an operator grant rather than payment. */
@@ -101,10 +103,16 @@ export interface CheckoutSession {
 /** The outcome of a cancellation request. */
 export interface SubscriptionCancellation {
   /**
-   * Whether a subscription was cancelled. Depending on the provider, paid access ends at once
-   * or at the end of the paid period; read the subscription again for the resulting state.
+   * Whether a subscription will end. Paid access lasts until the end of the paid period; read
+   * the subscription again for the resulting state.
    */
   ok: boolean;
+}
+
+/** The member's own page at the payment provider. */
+export interface MembershipPortal {
+  /** Address that opens the member's account there. It lives briefly and is never stored. */
+  url: string;
 }
 
 /** A past invoice. */
@@ -164,7 +172,15 @@ export const membershipApi = {
       true,
     ),
 
-  /** Cancel the caller's active subscription. */
+  /** Open the caller's own page at the payment provider, where a paid plan is changed. */
+  membershipPortal: () =>
+    request<MembershipPortal>(
+      "/api/v1/billing/portal",
+      { method: "POST", cache: "no-store" },
+      true,
+    ),
+
+  /** Cancel the caller's active subscription at the end of the paid period. */
   cancelSubscription: () =>
     request<SubscriptionCancellation>(
       "/api/v1/billing/subscription/cancel",
