@@ -150,17 +150,20 @@ export function SensoryVolume(props: VolumeProps) {
     let cancelled = false;
     const trigger = document.activeElement;
     const keyboard = trigger?.matches("button:focus-visible");
-    const start = host.current?.getBoundingClientRect().top;
+    // The unconditional host div is attached before this effect. Retain that mount
+    // for focus recovery even while React is detaching its ref during cleanup.
+    const container = host.current!;
+    const start = container.getBoundingClientRect().top;
     const fail = () => {
-      if (!cancelled) latest.current.onUnavailable(host.current?.contains(document.activeElement) ?? false);
+      if (!cancelled) latest.current.onUnavailable(container.contains(document.activeElement));
     };
     void import("./sensory-volume.js")
       .then(({ mountVolume }) => {
-        if (!host.current || cancelled) return;
+        if (cancelled) return;
         // Mounting the controls can move the page through browser scroll anchoring.
-        const moved = host.current.getBoundingClientRect().top !== start;
+        const moved = container.getBoundingClientRect().top !== start;
         viewer.current = mountVolume(
-          host.current,
+          container,
           (id: string) => latest.current.onSelect(id),
           fail,
         );
@@ -171,7 +174,7 @@ export function SensoryVolume(props: VolumeProps) {
         }
         // The module can arrive after the reader scrolls or moves to a different control.
         if (document.activeElement !== trigger || moved) return;
-        const canvas = host.current.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]");
+        const canvas = container.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]");
         canvas?.scrollIntoView({ block: "center", behavior: "instant" });
         if (keyboard) canvas?.focus({ preventScroll: true });
       })
