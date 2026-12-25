@@ -119,6 +119,12 @@ function fixedBrainFlow(entry: DeviceCatalogEntry) {
         legacy: entry.device_type === "brainbit_bled",
         description: "Fixed EEG channels in BrainFlow order: T3, T4, O1, O2. Reference at Fpz. 250 Hz.",
       };
+    case "muse_s_bled":
+    case "muse_2_bled":
+      return {
+        legacy: true,
+        description: "Keep only the intended headset discoverable. Connect one Muse at a time via BLED112. Default p21 records TP9, AF7, AF8, TP10 at 256 Hz and motion at 52 Hz.",
+      };
     case "muse_2016":
     case "muse_2016_bled":
       return {

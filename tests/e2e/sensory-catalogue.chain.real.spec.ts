@@ -127,7 +127,7 @@ test("open every published location from its real catalogue card without connect
   expect(writes).toEqual([]);
 });
 
-test("Enophone and BrainBit send distinct connection settings and respect device qualification", async ({ page }) => {
+test("Enophone, BrainBit and Muse send distinct connection settings and respect device qualification", async ({ page }) => {
   const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
   const headers = { Authorization: `Bearer ${operator.token}` };
   const consent = await page.request.post("/api/v1/privacy/consent", {
@@ -148,8 +148,16 @@ test("Enophone and BrainBit send distinct connection settings and respect device
       type: "brainbit_bled", name: "BrainBit via BLED112", label: "BLED112 serial port",
       invalid: "   ", key: "serial_port", value: "COM3",
     },
+    {
+      type: "muse_s_bled", name: "Muse S via BLED112", label: "BLED112 serial port",
+      invalid: "   ", key: "serial_port", value: "/dev/ttyACM0",
+    },
+    {
+      type: "muse_2_bled", name: "Muse 2 via BLED112", label: "BLED112 serial port",
+      invalid: "   ", key: "serial_port", value: "COM7",
+    },
   ];
-  // Leave both descriptors unqualified so the real route stops before opening an adapter.
+  // Leave the descriptors unqualified so the real route stops before opening an adapter.
   for (const { type, name } of boards) {
     const id = `catalogue_${type}`;
     const registered = await page.request.post("/api/v1/capabilities/devices", {
@@ -176,6 +184,10 @@ test("Enophone and BrainBit send distinct connection settings and respect device
     await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
     const field = page.getByLabel(label, { exact: true });
     const connect = page.getByRole("button", { name: `Connect ${name}`, exact: true });
+    if (type.startsWith("muse_")) {
+      await expect(field).toHaveValue("");
+      await expect(page.getByLabel("Paired Bluetooth MAC address")).toHaveCount(0);
+    }
     await field.fill(invalid);
     await expect(connect).toBeDisabled();
     await field.fill(` ${value} `);

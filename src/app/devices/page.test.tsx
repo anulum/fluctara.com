@@ -444,6 +444,33 @@ describe("DevicesPage", () => {
     });
   });
 
+  it.each([
+    ["muse_s_bled", "Muse S via BLED112"],
+    ["muse_2_bled", "Muse 2 via BLED112"],
+  ])("requires the serial port and selects only the %s dongle", async (type, name) => {
+    apiMock.deviceCatalog.mockResolvedValue({ devices: [localBoard(type, name, 256, 4)] });
+    apiMock.capabilities.mockResolvedValue([
+      descriptor("muse_2016_bled", "present", "other"),
+      descriptor(type, "present", "selected"),
+    ]);
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: label => label.startsWith(name) }));
+    const connect = await screen.findByRole("button", { name: "Connect " + name });
+    expect(screen.getByText(/Keep only the intended headset/)).toHaveTextContent("256 Hz and motion at 52 Hz");
+    expect(screen.queryByLabelText(/MAC address/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("Add montage row")).not.toBeInTheDocument();
+    const port = screen.getByLabelText("BLED112 serial port");
+    await user.type(port, "  ");
+    expect(connect).toBeDisabled();
+    await user.type(port, "/dev/ttyACM0 ");
+    await user.click(connect);
+    expect(apiMock.connectDevice).toHaveBeenCalledWith({
+      device_type: type, discovery_device_id: "selected",
+      serial_port: "/dev/ttyACM0", allow_unqualified_device: false,
+    });
+  });
+
   it("keeps the Muse 2016 fixed EEG layout and confines the serial port to its BLED112 route", async () => {
     apiMock.deviceCatalog.mockResolvedValue({ devices: [
       localBoard("muse_2016", "Muse 2016", 256, 4),

@@ -403,7 +403,7 @@ describe("sensory body map data and pure state derivation", () => {
     expect(derive("wrist-autonomic").activeStreamNotes).toEqual([]);
   });
 
-  it.each(["muse_2016", "muse_2016_bled"])(
+  it.each(["muse_2", "muse_s", "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled"])(
     "keeps motion and EEG independent on %s",
     (device_type) => {
       const conn = {
@@ -424,6 +424,23 @@ describe("sensory body map data and pure state derivation", () => {
       }
     },
   );
+
+  it("keeps Muse browser sites independent when optical input is absent or gated", () => {
+    const live = (ids: string[]) => deriveSensorySiteStates(baseInput({
+      busSnapshot: {
+        sessions: [makeSession("ble.muse", "Muse S", ids)],
+        projections: { "ble.muse.ppg2": [makeProjection("inactive")] },
+        busError: null,
+      },
+    })).filter(site => site.liveState !== "idle").map(site => [site.spec.id, site.liveState]);
+    const eeg = "ble.muse.eeg.tp9";
+    expect(live([eeg])).toEqual([["scalp-eeg", "live"]]);
+    expect(live(["ble.muse.acc"])).toEqual([["head-motion", "live"]]);
+    expect(live(["ble.muse.ppg1"])).toEqual([["forehead-ppg", "live"]]);
+    expect(live([eeg, "ble.muse.ppg2", "ble.muse.gyro"])).toEqual([
+      ["scalp-eeg", "live"], ["forehead-ppg", "refused"], ["head-motion", "live"],
+    ]);
+  });
 
   it("requires EEG samples from the connected Enophone", () => {
     const headset = {
@@ -595,8 +612,8 @@ describe("sensory body map data and pure state derivation", () => {
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(82);
-  expect(new Set(associations).size).toBe(67);
+  expect(associations).toHaveLength(86);
+  expect(new Set(associations).size).toBe(69);
   const device = { device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash" };
   const sites = deriveSensorySiteStates(baseInput({
     catalog: [{ ...device, sample_rate: 0, eeg_channels: [] }],

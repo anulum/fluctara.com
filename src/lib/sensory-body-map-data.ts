@@ -167,7 +167,9 @@ const EEGO_MODELS = [
   "ant_neuro_ee_225",
   "ant_neuro_ee_511",
 ] as const;
-const MUSE_2016 = ["muse_2016", "muse_2016_bled"] as const;
+const MUSE_EEG_MOTION = [
+  "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled",
+] as const;
 
 /** Complete set of 20 anatomical sensory measurement and actuation interfaces. */
 export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
@@ -182,7 +184,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary:
       "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, BrainBit, Enophone, Callibri, FreeEEG, IronBCI, Neurosity Crown, and LSL streams.",
     modalities: ["EEG", "Slow-wave phase", "Band power"],
-    catalogueDeviceTypes: ["synthetic_eeg", ...EEGO_MODELS, "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", "pieeg", ...MUSE_2016, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
+    catalogueDeviceTypes: ["synthetic_eeg", ...EEGO_MODELS, "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", "pieeg", ...MUSE_EEG_MOTION, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
     connectionDeviceTypes: [
       "synthetic_eeg",
       "openbci_cyton",
@@ -192,13 +194,13 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
       "muse_s",
       "brainbit",
       "brainbit_bled", "enophone",
-      ...MUSE_2016,
+      ...MUSE_EEG_MOTION,
       "callibri_eeg",
       ...SHARED_EXG,
       "neurosity_crown",
       "lsl_generic",
     ],
-    browserStreamPrefixes: ["ble.muse", "openbci.cyton", "openbci.ganglion"],
+    browserStreamPrefixes: ["ble.muse.eeg", "openbci.cyton", "openbci.ganglion"],
     plannedDevices: ["Emotiv EPOC X", "Emotiv Insight", "FocusCalm"],
     audioOutput: false,
   },
@@ -229,8 +231,9 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary: "Optical forehead photoplethysmography from Muse 2 and Muse S headsets.",
     modalities: ["PPG", "Pulse waveform"],
     catalogueDeviceTypes: ["muse_2", "muse_s"],
-    connectionDeviceTypes: ["muse_2", "muse_s"],
-    browserStreamPrefixes: ["ble.muse"],
+    // Local BrainFlow starts in p21. Only browser optical streams go live here.
+    connectionDeviceTypes: [],
+    browserStreamPrefixes: ["ble.muse.ppg"],
     plannedDevices: [],
     audioOutput: false,
   },
@@ -244,9 +247,9 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 164, y: 58 }, posterior: { x: 164, y: 58 } },
     summary: "Head accelerometer and gyroscope telemetry for posture and movement artefact vetting.",
     modalities: ["IMU", "Motion"],
-    catalogueDeviceTypes: ["muse_2", "muse_s", ...MUSE_2016],
-    connectionDeviceTypes: ["muse_2", "muse_s", ...MUSE_2016],
-    browserStreamPrefixes: ["ble.muse"],
+    catalogueDeviceTypes: ["muse_2", "muse_s", ...MUSE_EEG_MOTION],
+    connectionDeviceTypes: ["muse_2", "muse_s", ...MUSE_EEG_MOTION],
+    browserStreamPrefixes: ["ble.muse.acc", "ble.muse.gyro"],
     plannedDevices: [],
     audioOutput: false,
   },

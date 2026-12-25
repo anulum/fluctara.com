@@ -151,21 +151,19 @@ function resolveCatalogStatus(
   return "not_integrated";
 }
 
-function sessionMatchesSite(session: BrowserSensorSession, spec: SensorySiteSpec): boolean {
-  if (spec.browserStreamPrefixes.length === 0) {
-    return false;
-  }
-  const streamIds = [session.streamId, ...(session.childStreamIds ?? [])];
-  return streamIds.some((streamId) =>
-    spec.browserStreamPrefixes.some((prefix) => streamId.startsWith(prefix)),
-  );
+function siteStreams(session: BrowserSensorSession, spec: SensorySiteSpec): readonly string[] {
+  const matches = (id: string) => spec.browserStreamPrefixes.some(prefix => id.startsWith(prefix));
+  const children = session.childStreamIds ?? [];
+  const selected = children.filter(matches);
+  if (selected.length || !matches(session.streamId)) return selected;
+  return children.length ? children : [session.streamId];
 }
 
 // A connection can expose several distinct channels or independently sampled presets.
 // Only the latest identified frame can confirm which of these sites received data.
 const FRAME_SCOPED = new Set([
   "freeeeg32", "freeeeg128", "ironbci_32",
-  "muse_2016", "muse_2016_bled", "enophone",
+  "muse_2", "muse_s", "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled", "enophone",
   "callibri_emg", "callibri_eeg", "callibri_ecg",
 ]);
 
@@ -244,14 +242,9 @@ export function deriveSensorySiteStates(
       }
     }
 
-    for (const session of busSessions) {
-      if (!sessionMatchesSite(session, spec)) {
-        continue;
-      }
-      const candidateStreamIds =
-        session.childStreamIds && session.childStreamIds.length > 0
-          ? session.childStreamIds
-          : [session.streamId];
+    for (const session of spec.browserStreamPrefixes.length ? busSessions : []) {
+      const candidateStreamIds = siteStreams(session, spec);
+      if (!candidateStreamIds.length) continue;
       let streamGated = false;
       for (const streamId of candidateStreamIds) {
         const projections = busProjections[streamId];
