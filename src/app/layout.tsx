@@ -60,7 +60,8 @@ export default function RootLayout({
       <body suppressHydrationWarning>
         {/* This small same-origin script blocks the parser: it registers the default Trusted Types policy before
             the page content, hydration and the service worker, then applies persisted accessibility and theme
-            before paint so they never flash. */}
+            before paint so they never flash. An asynchronous script would run too late for all three, so the
+            lint rule against blocking scripts has a recorded exception here (project owner, 2026-12-25). */}
         {/* eslint-disable-next-line @next/next/no-sync-scripts */}
         <script src="/ui-init.js" />
         <Providers>{children}</Providers>
