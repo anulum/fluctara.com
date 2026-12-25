@@ -6,4 +6,4 @@
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Configuration-file lint tools (YAML and Markdown)
 yamllint==1.38.0
-pymarkdownlnt==0.9.42
+pymarkdownlnt==0.9.43

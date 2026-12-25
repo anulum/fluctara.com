@@ -30,7 +30,7 @@ repos:
       - id: yamllint
         args: [--strict]
   - repo: https://github.com/jackdewinter/pymarkdown
-    rev: 4b13b0235c9921966e8093b46948041075c80460  # frozen: v0.9.42, the release CI installs
+    rev: 4356d111f504276ec85343a357db30916d72fb75  # frozen: v0.9.43, the release CI installs
     hooks:
       # Lints Markdown with .pymarkdown; the pull request template is a GitHub form whose
       # headings sit under the request's title.
