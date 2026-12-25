@@ -34,13 +34,12 @@
 }
 .sv input { accent-color: #67dce7; }
 .sv :focus-visible { outline: 2px solid #70ecff; outline-offset: -2px; }
-.sv .volume-signal { color: #aac7cf; font-size: 0.75rem; font-weight: 600; }
 .sv .volume-signal[data-state="refused"] { color: #ff929d; }
 .sv .volume-signal[data-state="live"] { color: #34d399; }
 .sv .volume-signal[data-state="simulated"] { color: #fbbf24; }
 .sv .volume-signal[data-state="live"]::before { content: "○ "; }
 .sv .volume-signal[data-state="simulated"]::before { content: "□ "; }
-.sv p { color: #aac7cf; }
+.sv :is(p,.volume-signal) { color: #aac7cf; }
 .volume-scene { position: relative; height: clamp(410px, 64vh, 710px); }
 .sv > .volume-scene { max-height: max(150px, 100svh - 80px); }
 .sv .volume-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -83,11 +82,7 @@ html:has(.sv :modal) { overflow: hidden; }
 }
 .volume-stage .volume-flow button {
   color: #d7eaf1;
-  background: #10252e;
-  border: 1px solid #376472;
-  border-radius: 6px;
   padding: 6px 4px;
-  min-height: 44px;
   font: 500 13px/1.3 system-ui, sans-serif;
   white-space: normal;
   overflow-wrap: anywhere;

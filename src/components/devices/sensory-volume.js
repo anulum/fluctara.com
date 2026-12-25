@@ -946,7 +946,7 @@ export function mountVolume(root, select, fallback) {
 	tools.className = 'flex flex-wrap items-center gap-2 px-3 py-1 mx-auto max-w-3xl';
 	const siteList = control(tools, 'select', 'Inspect sensory site', []);
 	const signal = document.createElement('span');
-	signal.className = 'volume-signal';
+	signal.className = 'volume-signal text-xs font-semibold';
 	signal.setAttribute('role', 'status');
 	signal.setAttribute('aria-label', 'Selected site signal');
 	tools.append(signal);
