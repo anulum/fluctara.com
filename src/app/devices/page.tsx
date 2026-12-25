@@ -23,6 +23,7 @@ import { SensoryBodyMap, type SensoryBodyMapProps } from "@/components/devices/S
 import { MidiInteropPanel } from "@/components/MidiInteropPanel";
 import {
   HARDWARE_EVIDENCE_NOTICE,
+  connectedDeviceReading,
   honestStatusLabel,
   type BrowserSensorBusSnapshot,
 } from "@/lib/sensory-body-map";
@@ -697,10 +698,7 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
                   <div>
                     <p className="font-medium">{c.display_name}</p>
                     <p className="mt-1 font-mono text-xs text-muted">
-                      {id} · {c.samples_received} samples
-                      {data?.device_id === id && data.eeg_channels?.length
-                        ? ` · ${data.eeg_channels.length} ch live`
-                        : ""}
+                      {connectedDeviceReading(id, c, data)}
                     </p>
                   </div>
                   <button

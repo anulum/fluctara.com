@@ -853,16 +853,42 @@ describe("DevicesPage", () => {
     expect(await screen.findByText("Could not disconnect")).toBeInTheDocument();
   });
 
-  it("shows the live channel count when a data frame matches the device", async () => {
-    apiMock.deviceStatus.mockResolvedValue({ connections: { abc: CONN } });
+  it.each([
+    ["muse_2", false, false, "live"],
+    ["synthetic_eeg", false, false, "simulated"],
+    ["muse_2", true, false, "simulated"],
+    ["muse_2", false, true, "simulated"],
+  ] as const)("labels %s with connection simulation %s and frame simulation %s", async (
+    device_type, simulated, replay, expected,
+  ) => {
+    const connection = { ...CONN, device_type, simulated, display_name: "Selected EEG" };
+    apiMock.deviceStatus.mockResolvedValue({ connections: { abc: connection } });
     apiMock.deviceData.mockResolvedValue({
       timestamp: 1,
       eeg_channels: [[0.1], [0.2], [0.3], [0.4]],
       sample_rate: 256,
       device_id: "abc",
+      frame: { source: { simulated: replay } },
     });
     render(<DevicesPage />);
-    expect(await screen.findByText(/4 ch live/)).toBeInTheDocument();
+    expect(await screen.findByText(`abc · 42 samples · 4 ch ${expected}`)).toBeInTheDocument();
+    const marker = screen.getByRole("button", { name: /^Scalp EEG —/ });
+    expect(marker).toHaveAttribute("data-live-state", expected);
+  });
+
+  it("ignores empty EEG rows and keeps a replay separate from a second connection", async () => {
+    const muse = { ...CONN, device_type: "muse_2", display_name: "Muse 2", samples_received: 1 };
+    apiMock.deviceStatus.mockResolvedValue({
+      connections: { a: muse, b: { ...muse, simulated: true }, c: muse },
+    });
+    apiMock.deviceData.mockResolvedValue({
+      timestamp: 1, device_id: "a", eeg_channels: [[], [NaN], [0]], frame: { source: { simulated: true } },
+    });
+    render(<DevicesPage />);
+    expect(await screen.findByText("a · 1 sample · 1 ch simulated")).toBeInTheDocument();
+    expect(screen.getByText("b · 1 sample · simulated")).toBeInTheDocument();
+    expect(screen.getByText("c · 1 sample")).toBeInTheDocument();
+    expect(screen.queryByText(/ch live/)).not.toBeInTheDocument();
   });
 
   it("polls for fresh status while a device is connected", async () => {

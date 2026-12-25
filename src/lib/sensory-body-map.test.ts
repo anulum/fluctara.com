@@ -204,13 +204,13 @@ describe("sensory body map data and pure state derivation", () => {
     const stream = {
       device_type: "lsl_stream", category: "eeg", display_name: "Lab Streaming Layer (LSL) Stream",
     };
-    const scalp = (deviceData: SensoryBodyMapRuntimeInput["deviceData"]) =>
+    const scalp = (deviceData: SensoryBodyMapRuntimeInput["deviceData"], simulated = false) =>
       deriveSensorySiteStates(baseInput({
         catalog: [{
           ...stream, sample_rate: 256, eeg_channels: [0],
           integration: "adapter_implemented_unqualified", server_connectable: true,
         }],
-        connections: { lab: { ...stream, samples_received: 1, last_sample_time: 2, connected_at: 1 } },
+        connections: { lab: { ...stream, simulated, samples_received: 1, last_sample_time: 2, connected_at: 1 } },
         deviceData,
       })).find(site => site.spec.id === "scalp-eeg")!;
     const frame = { device_id: "lab", timestamp: 2 };
@@ -220,6 +220,8 @@ describe("sensory body map data and pure state derivation", () => {
       status: "adapter_implemented_unqualified",
       activeStreamNotes: ["Lab Streaming Layer (LSL) Stream (1 sample, 2 ch)"],
     });
+    expect(scalp(eeg, true).liveState).toBe("simulated");
+    expect(scalp({ ...eeg, frame: { source: { simulated: true } } }).liveState).toBe("simulated");
     for (const data of [
       null, { ...frame, ecg_channels: [[1]] }, { ...frame, eeg_channels: [[], [NaN]] },
       { ...eeg, device_id: "other" },
@@ -250,7 +252,9 @@ describe("sensory body map data and pure state derivation", () => {
     expect(live[0]!.activeStreamNotes).toEqual(["Shimmer3 GSR+ (2 samples, 1 ch)"]);
 
     const mixed = { ...frame, eda_channels: [[0, 2.25]] };
+    const replay = { ...mixed, frame: { source: { simulated: true } } };
     expect(sites(mixed).find(site => site.spec.id === "wrist-autonomic")!.liveState).toBe("live");
+    expect(sites(replay).find(site => site.spec.id === "wrist-autonomic")!.liveState).toBe("simulated");
 
     for (const data of [
       { ...frame, eda_channels: [[0, 0]] }, { ...frame, eda_channels: [[-1]] },
@@ -761,4 +765,30 @@ it.each([
     site.spec.id, site.status, site.liveState,
   ])).toEqual([["scalp-eeg", "not_integrated", "idle"]]);
   expect(sites.some(site => site.spec.connectionDeviceTypes.includes(device.device_type))).toBe(false);
+});
+
+it("takes channel counts and simulation labels only from the reporting EEG connection", () => {
+  const headset = {
+    device_type: "muse_2", category: "eeg", display_name: "Muse 2",
+    samples_received: 1, last_sample_time: 10, connected_at: 2,
+  };
+  const inlet = { ...headset, device_type: "lsl_stream", display_name: "Lab inlet", samples_received: 3 };
+  const scalp = (device_id: string, simulated: boolean, replay = false) => deriveSensorySiteStates(baseInput({
+    connections: { headset, inlet: { ...inlet, simulated: replay } },
+    deviceData: { device_id, timestamp: 10, eeg_channels: [[1], [2]], frame: { source: { simulated } } },
+  })).find(site => site.spec.id === "scalp-eeg")!;
+  expect(scalp("headset", true).liveState).toBe("simulated");
+  expect(scalp("headset", true)).toMatchObject({
+    activeStreamNotes: ["Muse 2 (1 sample, 2 ch)"],
+  });
+  expect(scalp("headset", false, true)).toMatchObject({
+    liveState: "live", activeStreamNotes: ["Muse 2 (1 sample, 2 ch)"],
+  });
+  expect(scalp("inlet", false, true)).toMatchObject({
+    liveState: "simulated", activeStreamNotes: ["Lab inlet (3 samples, 2 ch)"],
+  });
+  expect(scalp("inlet", false)).toMatchObject({
+    liveState: "live", activeStreamNotes: ["Lab inlet (3 samples, 2 ch)"],
+  });
+  expect(scalp("disconnected", true)).toMatchObject({ liveState: "idle", activeStreamNotes: [] });
 });
