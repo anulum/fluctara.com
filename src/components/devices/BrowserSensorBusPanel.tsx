@@ -125,7 +125,7 @@ class StreamRegistrations {
   }
 
   /** Process a reply only when the stream belongs to the current attachment. */
-  accepts(message: DevicesBusMessage) {
+  accepts(message: DevicesBusMessage): message is DevicesBusMessage & { stream_id: string } {
     const id = message.stream_id;
     if (!id) return false;
     if (message.type === "sensor_stream_unplugged") {
@@ -176,6 +176,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
 
   const sendWhenOpen = useCallback((ws: WebSocket, id: string, payload: Record<string, unknown>) => {
     const token = streams.active.get(id);
+    /* v8 ignore if -- @preserve configureStreamOnce registers every stream before its first send. */
     if (!token) return;
     const encoded = JSON.stringify(payload);
     if (ws.readyState === WebSocket.OPEN) {
@@ -191,6 +192,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
 
   // A failed transport invalidates every projection, but the devices remain paired.
   const forgetSocket = useCallback((ws: WebSocket) => {
+    /* v8 ignore if -- @preserve A replaced socket has lost its handlers, so only the current one arrives here. */
     if (wsRef.current !== ws) return;
     wsRef.current = null;
     ws.onclose = null;
@@ -295,7 +297,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
       if (wsRef.current !== ws) return;
       const parsed = JSON.parse(String(ev.data)) as DevicesBusMessage;
       if (parsed.type === "sensor_stream_unplugged" || parsed.type === "frame_ingested") {
-        if (!parsed.stream_id || !streams.accepts(parsed)) return;
+        if (!streams.accepts(parsed)) return;
         const sid = parsed.stream_id;
         const chans = projectedChannels(parsed);
         streams.received(sid, chans.length > 0);
@@ -308,6 +310,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     };
     ws.onclose = () => forgetSocket(ws);
     ws.onerror = () => {
+      /* v8 ignore else -- @preserve A replaced socket has lost this handler. */
       if (wsRef.current === ws) setBusError("Sensor bus WebSocket connection error");
     };
     wsRef.current = ws;

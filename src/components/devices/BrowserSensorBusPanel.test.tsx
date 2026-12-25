@@ -83,6 +83,8 @@ describe("BrowserSensorBusPanel", () => {
     let stopCalled = 0;
     const pending = Promise.withResolvers<void>();
     let delayPairing = false;
+    let delayStop = false;
+    let radioFault: Error | null = null;
     const btMock = {
       requestDevice: async () => ({
         id: "polar-1",
@@ -98,6 +100,7 @@ describe("BrowserSensorBusPanel", () => {
                 },
                 stopNotifications: async function () {
                   stopCalled += 1;
+                  if (delayStop) await pending.promise;
                   return this;
                 },
                 addEventListener: (_t: string, fn: (ev: Event) => void) => {
@@ -110,7 +113,9 @@ describe("BrowserSensorBusPanel", () => {
               }),
             }),
           }),
-          disconnect: () => undefined,
+          disconnect: () => {
+            if (radioFault) throw radioFault;
+          },
         },
       }),
     };
@@ -143,8 +148,111 @@ describe("BrowserSensorBusPanel", () => {
       get listener() { return charListener; },
       get stops() { return stopCalled; },
       delay() { delayPairing = true; },
+      delayStop() { delayStop = true; },
+      loseRadio() { radioFault = new Error("Radio lost"); },
     };
   }
+
+  const beat = (listener: (ev: Event) => void) => act(() => {
+    const value = new DataView(new Uint8Array([0x10, 60, 0, 4]).buffer);
+    listener({ target: { value } } as unknown as Event);
+  });
+  const answer = (ws: MockWs, message: Record<string, unknown>) =>
+    act(() => ws.onmessage?.({ data: JSON.stringify(message) }));
+  const admitted = {
+    type: "frame_ingested", stream_id: "ble.hr", admitted: true,
+    projection: { channels: [{ tier: "tier2_macro_control", phase_rad: 1.5, quality: 0.92 }] },
+  };
+  const reading = () => screen.queryByText(/Tier 2 · Macro rate control/);
+
+  /** Pair the strap, open its socket and send one beat. */
+  async function streamStrap() {
+    const strap = installStrap();
+    const user = userEvent.setup();
+    render(<BrowserSensorBusPanel />);
+    const pair = screen.getByRole("button", { name: /Pair BLE Heart Rate & RR/ });
+    await user.click(pair);
+    beat(strap.listeners[0]);
+    const ws = MockWs.instances[0];
+    act(() => ws.triggerOpen());
+    return { strap, user, pair, ws };
+  }
+  const unplugButton = () => screen.getByRole("button", { name: "Unplug stream" });
+
+  it("waits for every outstanding unplug reply before it shows a strap again", async () => {
+    const { strap, user, pair, ws } = await streamStrap();
+    for (const next of [1, 2]) {
+      await user.click(unplugButton());
+      await user.click(pair);
+      beat(strap.listeners[next]);
+    }
+    const unplugged = { type: "sensor_stream_unplugged", stream_id: "ble.hr" };
+    for (let reply = 0; reply < 2; reply += 1) {
+      answer(ws, admitted);
+      expect(reading()).toBeNull();
+      answer(ws, unplugged);
+    }
+    answer(ws, admitted);
+    expect(reading()).toBeInTheDocument();
+    answer(ws, unplugged);
+    answer(ws, { ...admitted, stream_id: undefined, projection: null });
+    expect(reading()).toBeInTheDocument();
+    answer(ws, { ...admitted, projection: null });
+    expect(reading()).toBeNull();
+  });
+
+  it("keeps a reading whose deadline moved while the shared timer ran", async () => {
+    const { ws } = await streamStrap();
+    vi.useFakeTimers();
+    try {
+      answer(ws, admitted);
+      act(() => { vi.advanceTimersByTime(1000); });
+      answer(ws, admitted);
+      act(() => { vi.advanceTimersByTime(4499); });
+      expect(reading()).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(reading()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("replaces a closed socket before its close event and detaches every handler", async () => {
+    const { strap, ws } = await streamStrap();
+    ws.close();
+    beat(strap.listeners[0]);
+    expect(MockWs.instances).toHaveLength(2);
+    expect([ws.onmessage, ws.onclose, ws.onerror]).toEqual([null, null, null]);
+    const replacement = MockWs.instances[1];
+    act(() => replacement.triggerOpen());
+    expect(replacement.sent.map(raw => JSON.parse(raw).action)).toEqual(["configure_sensor_bus", "ingest_frame"]);
+  });
+
+  it("unplugs a strap once when its button is pressed twice in one update", async () => {
+    const { strap, ws } = await streamStrap();
+    const button = unplugButton();
+    await act(async () => {
+      button.click();
+      button.click();
+    });
+    expect(ws.sent.filter(raw => JSON.parse(raw).action === "unplug_sensor_stream")).toHaveLength(1);
+    expect(strap.stops).toBe(1);
+  });
+
+  it("reports a failed disconnect unless consent was withdrawn meanwhile", async () => {
+    const { strap, user, pair } = await streamStrap();
+    strap.loseRadio();
+    await user.click(unplugButton());
+    expect(await screen.findByText("Radio lost")).toBeInTheDocument();
+    await user.click(pair);
+    strap.delayStop();
+    await user.click(unplugButton());
+    announceWithdrawal("PUR-BIOMETRIC");
+    const refusal = await screen.findByText(/Biometric consent is required/);
+    await act(async () => { strap.pending.resolve(); });
+    expect(refusal).toBeInTheDocument();
+    expect(screen.queryByText("Radio lost")).toBeNull();
+  });
 
   it.each(["connecting", "open"])(
     "keeps delayed notifications and replies out of a new strap while %s",
