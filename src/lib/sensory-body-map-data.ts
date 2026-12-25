@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Anatomical sensory body map contract data (measurements, outputs, and loops)
 
-import { SHARED_EXG_SELECTORS } from "@/lib/brainflow-exg";
+import { OPENBCI_EXG, SHARED_EXG_SELECTORS } from "@/lib/brainflow-exg";
 
 /** Anatomical viewing plane rendered by the body figure. */
 export type BodyView = "anterior" | "posterior";
@@ -191,12 +191,9 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary:
       "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, BrainBit, Enophone, Callibri, FreeEEG, IronBCI, Neurosity Crown, and LSL streams.",
     modalities: ["EEG", "Slow-wave phase", "Band power"],
-    catalogueDeviceTypes: ["synthetic_eeg", ...EEGO_MODELS, "openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion", "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", "pieeg", ...MUSE_EEG_MOTION, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
+    catalogueDeviceTypes: ["synthetic_eeg", ...EEGO_MODELS, "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", "pieeg", ...MUSE_EEG_MOTION, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
     connectionDeviceTypes: [
       "synthetic_eeg",
-      "openbci_cyton",
-      "openbci_cyton_daisy",
-      "openbci_ganglion",
       "muse_2",
       "muse_s",
       "brainbit",
@@ -262,16 +259,16 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
   },
   {
     id: "eyes-gaze",
-    label: "Eyes Gaze & Pupillometry",
-    regionLabel: "Ocular (gaze tracking)",
+    label: "Eye movement (EOG)",
+    regionLabel: "Around the eyes",
     direction: "measures",
     unmatchedClaim: "not_integrated",
     views: ["anterior"],
     coords: { anterior: { x: 126, y: 63 } },
-    summary: "Gaze coordinates, blink rate, and pupil diameter tracking.",
-    modalities: ["Gaze", "Pupillometry", "EOG"],
-    catalogueDeviceTypes: [],
-    connectionDeviceTypes: [],
+    summary: "Assign a physical OpenBCI row to EOG to record voltage around the eyes. Optical gaze tracking and pupil measurements are planned.",
+    modalities: ["EOG"],
+    catalogueDeviceTypes: OPENBCI_EXG,
+    connectionDeviceTypes: OPENBCI_EXG,
     browserStreamPrefixes: [],
     plannedDevices: ["Pupil Labs", "Tobii", "Gazepoint"],
     audioOutput: false,
@@ -349,7 +346,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     unmatchedClaim: "not_integrated",
     views: ["anterior"],
     coords: { anterior: { x: 148, y: 164 } },
-    summary: "Single-lead chest ECG and beat-to-beat R–R intervals for HRV and 0.1 Hz RSA pacing.",
+    summary: "ECG rows report voltage. HRV and RSA pacing require a source that also supplies beat-to-beat R–R intervals.",
     modalities: ["ECG", "R–R intervals", "HRV"],
     catalogueDeviceTypes: ["synthetic_hr", "polar_h10", "movesense_hr2", "movesense_flash", "lief", "callibri_ecg", ...SHARED_EXG],
     connectionDeviceTypes: ["polar_h10", "synthetic_hr", "callibri_ecg", "movesense_hr2", "movesense_flash", ...SHARED_EXG],
@@ -430,7 +427,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     unmatchedClaim: "not_integrated",
     views: ["anterior", "posterior"],
     coords: { anterior: { x: 206, y: 186 }, posterior: { x: 74, y: 186 } },
-    summary: "The upper arm illustrates one possible recording site. Callibri has an EMG mode. FreeEEG and IronBCI require an EMG row assignment.",
+    summary: "The upper arm illustrates one possible recording site. Callibri has an EMG mode. Assign a physical input to EMG on a shared electrode board.",
     modalities: ["Surface EMG"],
     catalogueDeviceTypes: ["callibri_emg", "gforce_pro", "gforce_dual", ...SHARED_EXG],
     connectionDeviceTypes: ["callibri_emg", ...SHARED_EXG],

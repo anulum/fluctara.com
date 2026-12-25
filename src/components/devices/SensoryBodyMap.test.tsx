@@ -121,11 +121,11 @@ describe("SensoryBodyMap", () => {
 
     // Keyboard navigation on an SVG marker (Enter, Space, and ignored key).
     const eyesGazeMarker = screen.getByRole("button", {
-      name: /Eyes Gaze & Pupillometry — Measures — Not integrated — Idle/,
+      name: "Eye movement (EOG) — Measures — Status unknown — no catalogue entry — Idle",
     });
     fireEvent.keyDown(eyesGazeMarker, { key: "Escape" });
     fireEvent.keyDown(eyesGazeMarker, { key: "Enter" });
-    expect(screen.getByRole("heading", { name: "Eyes Gaze & Pupillometry" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Eye movement (EOG)" })).toBeInTheDocument();
 
     const earsMarker = screen.getByRole("button", {
       name: /Dichotic & Binaural Audio — Acts — Browser surface \(static claim · not hardware-qualified\) — Live/,

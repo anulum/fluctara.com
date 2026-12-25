@@ -158,7 +158,7 @@ describe("sensory body map data and pure state derivation", () => {
       expect(derived.find((s) => s.spec.id === "ears-audio")?.status, label).toBe(
         "catalog_unconfirmed",
       );
-      expect(derived.find((s) => s.spec.id === "eyes-gaze")?.status, label).toBe("not_integrated");
+      expect(derived.find((s) => s.spec.id === "eyes-gaze")?.status, label).toBe("catalog_unconfirmed");
     }
   });
 
@@ -364,7 +364,7 @@ describe("sensory body map data and pure state derivation", () => {
     const earsAudio = derived.find((s) => s.spec.id === "ears-audio");
     const chestEcg = derived.find((s) => s.spec.id === "chest-ecg");
 
-    expect(eyesGaze?.status).toBe("not_integrated");
+    expect(eyesGaze?.status).toBe("catalog_unconfirmed");
     expect(eyesGaze?.liveState).toBe("idle");
     expect(apollo?.status).toBe("not_integrated");
     expect(honestStatusLabel(apollo!.status)).toBe("Not integrated");
@@ -692,13 +692,14 @@ describe("sensory body map data and pure state derivation", () => {
       status: "not_integrated",
     });
     expect(plannedOnly.every((s) => s.status === "not_integrated")).toBe(true);
-    expect(plannedOnly.some((s) => s.spec.id === "eyes-gaze")).toBe(true);
+    expect(plannedOnly.some((s) => s.spec.id === "eyes-gaze")).toBe(false);
+    expect(plannedOnly.some((s) => s.spec.id === "face-body-expression")).toBe(true);
   });
 });
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(98);
+  expect(associations).toHaveLength(107);
   expect(new Set(associations).size).toBe(73);
   const device = { device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash" };
   const sites = deriveSensorySiteStates(baseInput({
@@ -913,4 +914,60 @@ it("waits for a Bluetooth strap reading after the browser connects", () => {
   expect(state([])).toBe("idle");
   expect(state([makeProjection("tier2_macro_control")])).toBe("live");
   expect(state([makeProjection("inactive")])).toBe("refused");
+});
+
+it.each(["openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion"])(
+  "marks only the measured inputs of the selected %s board",
+  device_type => {
+    const board = { device_type, display_name: device_type, category: "eeg" };
+    const live = (device_id: string, eeg_channels: number[][], eog_channels: number[][]) =>
+      deriveSensorySiteStates(baseInput({
+        connections: { board: { ...board, samples_received: 2, last_sample_time: 10, connected_at: 1 } },
+        deviceData: { device_id, timestamp: 10, eeg_channels, eog_channels, ecg_channels: [[1]], emg_channels: [[2]] },
+      })).filter(site => site.liveState === "live").map(site => site.spec.id).sort();
+    expect(live("board", [[0]], [[1]])).toEqual(["chest-ecg", "eyes-gaze", "scalp-eeg", "surface-emg"]);
+    expect(live("board", [], [[0]])).toEqual(["chest-ecg", "eyes-gaze", "surface-emg"]);
+    expect(live("board", [[]], [[NaN]])).toEqual(["chest-ecg", "surface-emg"]);
+    expect(live("other", [[1]], [[1]])).toEqual([]);
+  },
+);
+
+it.each(["openbci_cyton", "openbci_cyton_daisy", "openbci_ganglion"])(
+  "keeps %s eye electrodes independent of expired EEG and unrelated heart frames",
+  device_type => {
+    const board: DeviceConnection = {
+      device_type, display_name: "Electrodes", category: "eeg", connected_at: 1,
+      samples_received: 4, last_sample_time: 2,
+      recent_signals: {
+        eeg: { channels: 2, remaining_ms: 0, simulated: false },
+        eog: { channels: 1, remaining_ms: 700, simulated: true },
+      },
+    };
+    const sites = deriveSensorySiteStates(baseInput({
+      connections: { board },
+      deviceData: { device_id: "strap", timestamp: 2, hr_rr_ms: 810 },
+    }));
+    expect(sites.filter(site => site.liveState !== "idle").map(site => [site.spec.id, site.liveState]))
+      .toEqual([["eyes-gaze", "simulated"]]);
+  },
+);
+
+it.each([
+  "openbci.cyton", "openbci.cyton_daisy", "openbci.cyton.usb", "openbci.cyton_daisy.usb",
+  "openbci.ganglion",
+])("requires an admitted EEG measurement before showing %s on the scalp", streamId => {
+  const sessions = [makeSession(streamId, "OpenBCI")];
+  const state = (channels: ProjectedChannelSummary[]) => {
+    const sites = deriveSensorySiteStates(baseInput({
+      busSnapshot: { sessions, projections: { [streamId]: channels }, busError: null },
+    }));
+    return sites.filter(site => site.liveState !== "idle").map(site => [site.spec.id, site.liveState]);
+  };
+  const cardiac = { ...makeProjection("tier2_macro_control"), stream_id: streamId };
+  const eeg = { ...cardiac, measure_id: "eeg.cortical", channel_id: "eeg.fp1", unit_ucum: "uV" };
+  const gated = { ...eeg, tier: "inactive" as const };
+  expect(state([])).toEqual([]);
+  expect(state([cardiac])).toEqual([]);
+  expect(state([gated, cardiac])).toEqual([["scalp-eeg", "refused"]]);
+  expect(state([gated, { ...eeg, channel_index: 1, channel_id: "eeg.fp2" }])).toEqual([["scalp-eeg", "live"]]);
 });

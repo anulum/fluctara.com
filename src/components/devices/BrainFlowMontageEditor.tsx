@@ -20,11 +20,13 @@ const MODALITIES = ["eeg", "emg", "ecg", "eog"] as const;
 type SharedInput = {
   rows: readonly number[];
   selector: "serial_port" | "mac_address";
+  modalities: readonly ("emg" | "ecg" | "eog")[];
+  optionalMac: boolean;
 };
 
 type MontageSettings = Pick<ConnectDeviceBody, "brainflow_exg_montage" | "serial_port" | "mac_address">;
 
-const SHARED_OVERRIDES = ["emg", "ecg"] as const;
+const MAC = /^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i;
 const PRESETS = [
   { value: 0, label: "Default" },
   { value: 1, label: "Auxiliary" },
@@ -34,14 +36,18 @@ const INPUT_CLASS = "rounded-lg border border-border bg-surface-2 px-3 py-1.5 te
 const CONNECT_CLASS = "rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50";
 
 /** Validate assignments against the board's physical rows and reject duplicate preset-row pairs. */
-function validateMontage(rows: readonly DraftChannel[], sharedRows?: readonly number[]) {
+function validateMontage(
+  rows: readonly DraftChannel[],
+  modalities: readonly BrainFlowExgChannel["modality"][],
+  sharedRows?: readonly number[],
+) {
   const limit = sharedRows ? Math.min(64, sharedRows.length) : 64;
 
   const montage = rows.flatMap<BrainFlowExgChannel>(({ preset, row, modality }) => {
     const value = Number(row);
     if (!/^\d+$/.test(row) || value > 65535 || !modality) return [];
     if (sharedRows && (
-      preset !== 0 || !sharedRows.includes(value) || (modality !== "emg" && modality !== "ecg")
+      preset !== 0 || !sharedRows.includes(value) || !modalities.includes(modality)
     )) return [];
     return [{ preset, row: value, modality }];
   });
@@ -51,7 +57,7 @@ function validateMontage(rows: readonly DraftChannel[], sharedRows?: readonly nu
 }
 
 /** Describe the board's available physical inputs and their default assignments. */
-function montageGuidance(limit: number, sharedRows?: readonly number[]) {
+function montageGuidance(limit: number, choices: string, sharedRows?: readonly number[]) {
   const inputs = sharedRows?.every((row, index) => row === index + 1)
     ? `1–${sharedRows.length}`
     : sharedRows?.join(", ");
@@ -59,7 +65,7 @@ function montageGuidance(limit: number, sharedRows?: readonly number[]) {
   return limit === 0
     ? "The catalogue did not provide shared input rows. Refresh the catalogue before connecting."
     : sharedRows
-    ? `Physical rows ${inputs} default to EEG. Assign up to ${limit} inputs to EMG or ECG on the default preset for this connection. Remove a row to restore EEG.`
+    ? `Physical rows ${inputs} default to EEG. Assign up to ${limit} inputs to ${choices} on the default preset for this connection. Remove a row to restore EEG.`
     : "Assign shared rows using the connected board’s BrainFlow descriptor. Empty montage settings use the board defaults.";
 }
 
@@ -67,7 +73,7 @@ function montageGuidance(limit: number, sharedRows?: readonly number[]) {
 function montageTarget(shared: SharedInput | undefined, target: string) {
   const value = target.trim();
   const bluetooth = shared?.selector === "mac_address";
-  const invalidAddress = bluetooth && value !== "" && !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(value);
+  const invalidAddress = bluetooth && value !== "" && !MAC.test(value);
   const ready = !shared || (value !== "" && !invalidAddress);
   return { bluetooth, invalidAddress, ready, value };
 }
@@ -108,6 +114,53 @@ function MontageTarget({
   );
 }
 
+/** Restrict electrode assignments to those supported by the selected board. */
+function montageProfile(shared?: SharedInput) {
+  const modalities: readonly BrainFlowExgChannel["modality"][] = shared?.modalities ?? MODALITIES;
+  return {
+    sharedRows: shared?.rows,
+    choices: modalities.includes("eog") ? "EMG, ECG or EOG" : "EMG or ECG",
+    useDongleAddress: shared?.optionalMac ?? false,
+    modalities,
+  };
+}
+
+/** Only a Ganglion dongle accepts a second, optional selector. */
+function dongleAddress(enabled: boolean, address: string) {
+  const optionalMac = enabled ? address.trim() : "";
+  return { optionalMac, invalidMac: optionalMac !== "" && !MAC.test(optionalMac) };
+}
+
+/** Select one Ganglion through its serial dongle. */
+function GanglionAddress({ busy, address, setAddress, invalidMac }: {
+  busy: boolean;
+  address: string;
+  setAddress: (value: string) => void;
+  invalidMac: boolean;
+}) {
+  return (
+    <div className="grid gap-1 text-sm text-muted">
+      <label htmlFor="ganglion-mac">Ganglion Bluetooth MAC address (optional)</label>
+      <p id="ganglion-help">
+        Use the serial port of the Ganglion BLE dongle. The address selects a board through that dongle.
+      </p>
+      <input
+        id="ganglion-mac"
+        autoComplete="off"
+        spellCheck={false}
+        disabled={busy}
+        value={address}
+        onChange={event => setAddress(event.target.value)}
+        aria-invalid={invalidMac}
+        aria-describedby={invalidMac ? "ganglion-help ganglion-error" : "ganglion-help"}
+        placeholder="AA:BB:CC:DD:EE:FF"
+        className={`${INPUT_CLASS} w-full max-w-sm font-mono`}
+      />
+      {invalidMac && <p id="ganglion-error" role="status">Enter six hexadecimal pairs separated by colons.</p>}
+    </div>
+  );
+}
+
 /** Collect optional per-connection assignments using physical BrainFlow row indices. */
 export function BrainFlowMontageEditor({
   device,
@@ -124,10 +177,12 @@ export function BrainFlowMontageEditor({
   const [rows, setRows] = useState<DraftChannel[]>([]);
   const nextId = useRef(0);
   const [target, setTarget] = useState("");
-  const sharedRows = shared?.rows;
+  const [address, setAddress] = useState("");
   const { bluetooth, invalidAddress, ready, value } = montageTarget(shared, target);
-  const modalities = sharedRows ? SHARED_OVERRIDES : MODALITIES;
-  const { limit, montage, valid } = validateMontage(rows, sharedRows);
+  const { sharedRows, modalities, choices, useDongleAddress } = montageProfile(shared);
+  const { optionalMac, invalidMac } = dongleAddress(useDongleAddress, address);
+  const { limit, montage, valid } = validateMontage(rows, modalities, sharedRows);
+  const disabled = busy || !valid || limit === 0 || !ready || invalidMac;
 
   function changeRow(id: number, fields: Partial<Omit<DraftChannel, "id">>) {
     setRows((current) => current.map((row) => row.id === id ? { ...row, ...fields } : row));
@@ -144,9 +199,12 @@ export function BrainFlowMontageEditor({
           setTarget={setTarget}
         />
       )}
+      {useDongleAddress && (
+        <GanglionAddress busy={busy} address={address} setAddress={setAddress} invalidMac={invalidMac} />
+      )}
       <fieldset disabled={busy} className="grid gap-3 rounded-xl border border-border p-3 text-sm">
         <legend className="px-1 font-medium">ExG montage</legend>
-        <p className="text-muted">{montageGuidance(limit, sharedRows)}</p>
+        <p className="text-muted">{montageGuidance(limit, choices, sharedRows)}</p>
         {rows.map(({ id, preset, row, modality }, index) => (
           <div key={id} className="flex flex-wrap items-end gap-2">
             {!sharedRows && (
@@ -198,7 +256,7 @@ export function BrainFlowMontageEditor({
         {!valid && (
           <p role="status">
             {sharedRows
-              ? "Choose EMG or ECG and enter a distinct physical input row listed for this board."
+              ? `Choose ${choices} and enter a distinct physical input row listed for this board.`
               : "Enter a distinct preset and physical row for each assignment. Rows range from 0 to 65535."}
           </p>
         )}
@@ -216,10 +274,11 @@ export function BrainFlowMontageEditor({
       </fieldset>
       <button
         type="button"
-        disabled={busy || !valid || limit === 0 || !ready}
+        disabled={disabled}
         className={`w-fit ${CONNECT_CLASS}`}
         onClick={() => onConnect({
           ...(shared && { [shared.selector]: value }),
+          ...(optionalMac && { mac_address: optionalMac }),
           ...(montage.length > 0 && { brainflow_exg_montage: montage }),
         })}
       >

@@ -153,18 +153,25 @@ function resolveCatalogStatus(
   return "not_integrated";
 }
 
-/** Opening the strap is not evidence of a beat. Wait for its first channel. */
+/** Resolve the streams that belong to this site, including child sensors. */
 function siteStreams(
   session: BrowserSensorSession,
   spec: SensorySiteSpec,
-  projections: BrowserSensorBusSnapshot["projections"],
 ): readonly string[] {
-  if (session.streamId === "ble.hr" && !projections[session.streamId]?.length) return [];
   const matches = (id: string) => spec.browserStreamPrefixes.some(prefix => id.startsWith(prefix));
   const children = session.childStreamIds ?? [];
   const selected = children.filter(matches);
   if (selected.length || !matches(session.streamId)) return selected;
   return children.length ? children : [session.streamId];
+}
+
+/** Browser OpenBCI adapters send cortical EEG, unlike configurable BrainFlow rows. */
+function streamReading(id: string, projections: BrowserSensorBusSnapshot["projections"]) {
+  const channels = projections[id] ?? [];
+  const openBCI = id.startsWith("openbci.");
+  const relevant = openBCI ? channels.filter(channel => channel.measure_id === "eeg.cortical") : channels;
+  if (!relevant.length) return openBCI || id === "ble.hr" ? "pending" : "live";
+  return relevant.every(channel => channel.tier === "inactive") ? "gated" : "live";
 }
 
 /** BPM can light the marker. Only a measured interval can animate the pulse. */
@@ -182,15 +189,19 @@ const FRAME_SCOPED = new Set([
   "shimmer3_gsr_plus", "lsl_stream", "generic_ble_hr", "movesense_hr2", "movesense_flash",
 ]);
 
+/** Shimmer3 uses zero to signal that no conductance reading is available. */
+function conductanceChannels(frame: DeviceData) {
+  return frame.eda_channels?.filter(row => row.some(x => Number.isFinite(x) && x > 0)).length ?? 0;
+}
+
 function observedChannels(site: string, frame: DeviceData): number {
   const populated = (channels?: number[][] | null) =>
     channels?.filter((row) => row.some(Number.isFinite)).length ?? 0;
   switch (site) {
     case "scalp-eeg": return populated(frame.eeg_channels);
     case "surface-emg": return populated(frame.emg_channels);
-    // Shimmer3 reports zero when its conductance conversion has no reading.
-    case "wrist-autonomic":
-      return frame.eda_channels?.filter(row => row.some(x => Number.isFinite(x) && x > 0)).length ?? 0;
+    case "eyes-gaze": return populated(frame.eog_channels);
+    case "wrist-autonomic": return conductanceChannels(frame);
     case "chest-ecg": return populated(frame.ecg_channels);
     case "chest-hr": return hasHeartReading(frame) ? 1 : 0;
     case "head-motion": return populated(frame.accel_channels) + populated(frame.gyro_channels);
@@ -316,16 +327,9 @@ export function deriveSensorySiteStates(
     }
 
     for (const session of spec.browserStreamPrefixes.length ? busSessions : []) {
-      const candidateStreamIds = siteStreams(session, spec, busProjections);
-      if (!candidateStreamIds.length) continue;
-      let streamGated = false;
-      for (const streamId of candidateStreamIds) {
-        const projections = busProjections[streamId];
-        if (projections && projections.length > 0 && projections.every((p) => p.tier === "inactive")) {
-          streamGated = true;
-        }
-      }
-      if (streamGated) {
+      const readings = siteStreams(session, spec).map(id => streamReading(id, busProjections));
+      if (readings.every(reading => reading === "pending")) continue;
+      if (readings.includes("gated")) {
         hasRefused = true;
         activeStreamNotes.push(`${session.label}: quality gated`);
       } else {

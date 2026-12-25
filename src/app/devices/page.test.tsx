@@ -643,6 +643,9 @@ describe("DevicesPage", () => {
   });
 
   it.each([
+    ["openbci_cyton", "OpenBCI Cyton", 8, 250],
+    ["openbci_cyton_daisy", "OpenBCI Cyton+Daisy", 16, 125],
+    ["openbci_ganglion", "OpenBCI Ganglion", 4, 200],
     ["freeeeg32", "FreeEEG32", 32, 512],
     ["freeeeg128", "FreeEEG128", 128, 256],
     ["ironbci_32", "IronBCI32", 32, 512],
@@ -658,7 +661,19 @@ describe("DevicesPage", () => {
     const port = screen.getByLabelText("Local serial port");
     await user.type(port, " ");
     expect(connect).toBeDisabled();
+    const address = "AA:BB:CC:DD:EE:FF";
+    const mac = screen.queryByLabelText(/Ganglion Bluetooth MAC/);
+    if (type === "openbci_ganglion") {
+      await user.type(mac!, ` ${address} `);
+      expect(connect).toBeDisabled();
+    } else expect(mac).toBeNull();
     await user.type(port, "/dev/ttyACM0 ");
+    if (mac) {
+      await user.type(mac, "G");
+      expect(connect).toBeDisabled();
+      await user.clear(mac);
+      await user.type(mac, ` ${address} `);
+    }
     expect(screen.getByText(/default to EEG/)).toHaveTextContent(`Assign up to ${Math.min(64, count)} inputs`);
     const add = screen.getByRole("button", { name: "Add montage row" });
     await user.click(add);
@@ -667,12 +682,13 @@ describe("DevicesPage", () => {
     await user.type(first, "1");
     expect(connect).toBeDisabled();
     const modality = screen.getByLabelText("Modality 1");
-    expect(within(modality).queryByRole("option", { name: "EOG" })).not.toBeInTheDocument();
-    await user.selectOptions(modality, "emg");
+    const signal = type.startsWith("openbci_") ? "eog" : "emg";
+    if (signal === "emg") expect(within(modality).queryByRole("option", { name: "EOG" })).not.toBeInTheDocument();
+    await user.selectOptions(modality, signal);
     await user.click(add);
     await user.selectOptions(screen.getByLabelText("Modality 2"), "ecg");
     const second = screen.getByLabelText("Physical row 2");
-    for (const invalid of ["0", "01", "1.5", String(count + 1)]) {
+    for (const invalid of ["0", "1", "01", "1.5", String(count + 1)]) {
       fireEvent.change(second, { target: { value: invalid } });
       expect(connect).toBeDisabled();
     }
@@ -682,9 +698,10 @@ describe("DevicesPage", () => {
     await user.click(connect);
     expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
       device_type: type, discovery_device_id: "one", allow_unqualified_device: false,
+      ...(mac && { mac_address: address }),
       serial_port: "/dev/ttyACM0",
       brainflow_exg_montage: [
-        { preset: 0, row: 1, modality: "emg" },
+        { preset: 0, row: 1, modality: signal },
         { preset: 0, row: count, modality: "ecg" },
       ],
     });
@@ -734,7 +751,7 @@ describe("DevicesPage", () => {
   it("submits a valid BrainFlow montage only for the selected connection", async () => {
     apiMock.deviceCatalog.mockResolvedValue({
       devices: [{
-        device_type: "openbci_cyton", category: "eeg", display_name: "OpenBCI Cyton",
+        device_type: "custom_exg", category: "eeg", display_name: "Lab ExG",
         sample_rate: 250, eeg_channels: [1, 2], server_connectable: true,
         paths: [{
           transport: "brainflow_local", status: "adapter_implemented_unqualified",
@@ -743,13 +760,13 @@ describe("DevicesPage", () => {
       }],
     });
     apiMock.capabilities.mockResolvedValue([
-      descriptor("openbci_cyton", "present", "cyton_a"),
-      descriptor("openbci_cyton", "present", "cyton_b"),
+      descriptor("custom_exg", "present", "lab_a"),
+      descriptor("custom_exg", "present", "lab_b"),
     ]);
     const user = userEvent.setup();
     render(<DevicesPage />);
-    await user.click(await screen.findByRole("button", { name: /^OpenBCI Cyton/ }));
-    const connect = await screen.findByRole("button", { name: "Connect OpenBCI Cyton" });
+    await user.click(await screen.findByRole("button", { name: /^Lab ExG/ }));
+    const connect = await screen.findByRole("button", { name: "Connect Lab ExG" });
     await user.click(screen.getByRole("button", { name: "Add montage row" }));
     expect(connect).toBeDisabled();
     await user.type(screen.getByLabelText("Physical row 1"), "1");
@@ -762,18 +779,18 @@ describe("DevicesPage", () => {
     await user.click(screen.getByRole("button", { name: "Remove montage row 2" }));
     await user.click(connect);
     expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
-      device_type: "openbci_cyton",
-      discovery_device_id: "cyton_a",
+      device_type: "custom_exg",
+      discovery_device_id: "lab_a",
       allow_unqualified_device: false,
       brainflow_exg_montage: [{ preset: 0, row: 1, modality: "ecg" }],
     });
 
-    await user.selectOptions(screen.getByLabelText("Discovered device"), "cyton_b");
+    await user.selectOptions(screen.getByLabelText("Discovered device"), "lab_b");
     expect(screen.queryByLabelText("Physical row 1")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Connect OpenBCI Cyton" }));
+    await user.click(screen.getByRole("button", { name: "Connect Lab ExG" }));
     expect(apiMock.connectDevice).toHaveBeenLastCalledWith({
-      device_type: "openbci_cyton",
-      discovery_device_id: "cyton_b",
+      device_type: "custom_exg",
+      discovery_device_id: "lab_b",
       allow_unqualified_device: false,
     });
   });

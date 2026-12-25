@@ -102,6 +102,8 @@ export interface DeviceData {
   eda_channels?: number[][];
   /** Muscle voltage channels present in this frame. */
   emg_channels?: number[][];
+  /** Electrooculography voltages in microvolts, one row per assigned input. */
+  eog_channels?: number[][];
   /** ECG voltage channels, separate from derived R–R intervals. */
   ecg_channels?: number[][];
   /** Motion channels are independent of the EEG preset. */

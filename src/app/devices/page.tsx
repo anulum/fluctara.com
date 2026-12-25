@@ -9,7 +9,7 @@
 // physical device where an adapter exists, and watch samples arrive live.
 "use client";
 
-import { SHARED_EXG_SELECTORS } from "@/lib/brainflow-exg";
+import { SHARED_EXG_SELECTORS, sharedModalities } from "@/lib/brainflow-exg";
 import { structureFragment } from "@/lib/structure-fragment";
 import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -121,7 +121,12 @@ const CALLIBRI_MODES = new Map([
 function sharedInputs(entry: DeviceCatalogEntry | null) {
   if (!entry) return undefined;
   const selector = SHARED_EXG_SELECTORS.get(entry.device_type);
-  return selector ? { rows: entry.eeg_channels ?? [], selector } : undefined;
+  return selector ? {
+    rows: entry.eeg_channels ?? [],
+    selector,
+    modalities: sharedModalities(entry.device_type),
+    optionalMac: entry.device_type === "openbci_ganglion",
+  } : undefined;
 }
 
 interface SourceSettings {

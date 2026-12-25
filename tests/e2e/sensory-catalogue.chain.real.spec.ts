@@ -218,6 +218,24 @@ test("Mentalab sends only the selected electrode and paired address before quali
   await checkLocalSources(page, boards);
 });
 
+test("OpenBCI sends a dongle port and a physical EOG row before qualification", async ({ page }) => {
+  const { operator, app_origin } = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
+  const register = await localRegistration(page, operator.token);
+  const boards = [
+    { type: "openbci_cyton", name: "OpenBCI Cyton", lastRow: 8 },
+    { type: "openbci_cyton_daisy", name: "OpenBCI Cyton+Daisy", lastRow: 16 },
+    { type: "openbci_ganglion", name: "OpenBCI Ganglion", lastRow: 4 },
+  ].map(model => ({
+    ...model, label: "Local serial port", key: "serial_port", invalid: " ", value: "COM6",
+  }));
+  for (const { type, name } of boards) await register(type, name);
+  await page.context().addCookies([
+    { name: "fl_access", value: operator.token, url: app_origin },
+    { name: "fl_csrf", value: operator.csrf, url: app_origin },
+  ]);
+  await checkLocalSources(page, boards);
+});
+
 async function localRegistration(page: Page, token: string) {
   const headers = { Authorization: `Bearer ${token}` };
   const consent = await page.request.post("/api/v1/privacy/consent", {
@@ -261,6 +279,7 @@ async function checkLocalSources(page: Page, boards: {
       await expect(field).toHaveValue("");
       await expect(page.getByLabel("Paired Bluetooth MAC address")).toHaveCount(0);
     }
+    const signal = type.startsWith("openbci_") ? "eog" : "emg";
     await field.fill(invalid);
     if (type === "lsl_stream") await expect(connect).toBeEnabled();
     else await expect(connect).toBeDisabled();
@@ -268,7 +287,7 @@ async function checkLocalSources(page: Page, boards: {
     if (lastRow !== undefined) {
       await expect(page.getByLabel("Physical row 1")).toHaveCount(0);
       await page.getByRole("button", { name: "Add montage row" }).click();
-      await page.getByLabel("Modality 1").selectOption("emg");
+      await page.getByLabel("Modality 1").selectOption(signal);
       const row = page.getByLabel("Physical row 1");
       await row.fill(String(lastRow + 1));
       await expect(connect).toBeDisabled();
@@ -281,7 +300,7 @@ async function checkLocalSources(page: Page, boards: {
     expect(refused.request().method()).toBe("POST");
     expect(refused.request().postDataJSON()).toEqual({
       device_type: type, discovery_device_id: `catalogue_${type}`, allow_unqualified_device: false, [key]: value,
-      ...(lastRow !== undefined && { brainflow_exg_montage: [{ preset: 0, row: lastRow, modality: "emg" }] }),
+      ...(lastRow !== undefined && { brainflow_exg_montage: [{ preset: 0, row: lastRow, modality: signal }] }),
     });
     expect(refused.status()).toBe(409);
     const detail = "unknown device requires explicit allow_unqualified_device";
