@@ -21,6 +21,19 @@ const props = {
 function click(name: string | RegExp) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
+/** Count the drawn pixels in the outer sixth on the left and on the right of a canvas. */
+function sideInk(canvas: HTMLCanvasElement) {
+  const width = Math.floor(canvas.width / 6);
+  return [0, canvas.width - width].map(x => {
+    const { data } = canvas.getContext("2d")!.getImageData(x, 0, width, canvas.height);
+    return data.filter((value, index) => index % 4 === 3 && value > 0).length;
+  });
+}
+/** Count the opaque pixels of a canvas that hold more red than blue. */
+function warmInk(canvas: HTMLCanvasElement) {
+  const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+  return data.filter((value, index) => index % 4 === 0 && data[index + 3] === 255 && value > data[index + 2]).length;
+}
 let originalFetch: typeof fetch | undefined;
 afterEach(() => {
   try {
@@ -778,6 +791,97 @@ it("keeps the far chest behind skin during rotation and after settling", async (
     expect(frames.map(frame => frame.covered)).toEqual([true, true]);
   } finally {
     observer.disconnect();
+  }
+}, 30000);
+
+it("draws settled nerves with more pixels than the full body", async () => {
+  serveReferenceFiles();
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const ref = await screen.findByLabelText("Reference anatomy");
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  scene.style.width = "480px";
+  scene.style.height = "480px";
+  scene.scrollIntoView();
+  fireEvent.change(ref, { target: { value: "male" } });
+  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  const [body] = scene.querySelectorAll("canvas");
+  const settled = (density: number) =>
+    waitFor(() => expect(body.height).toBe(Math.round(480 * density)), { timeout: 5000 });
+  await settled(Math.max(1.25, devicePixelRatio));
+  fireEvent.change(screen.getByLabelText("Body structures"), { target: { value: "neural" } });
+  await settled(2);
+}, 30000);
+
+/** Mount the drawing module alone, as the public map does, with one selected site and no feedback route. */
+async function mountSite(id: string) {
+  const { mountVolume } = await import("./sensory-volume.js");
+  const root = document.createElement("div");
+  root.style.width = "960px";
+  document.body.append(root);
+  const viewer = mountVolume(root, () => undefined, () => undefined);
+  const show = (
+    { back = false, output = false, selected = id, state = undefined as string | undefined } = {},
+  ) => viewer.update({
+    sites: [{ id, label: "Sensor", output, route: false, refused: false, state, stateLabel: state }],
+    selected, focusRequest: null, controller: null, onPhase: () => undefined, phase: 1, blocked: false,
+    playing: false, reduced: true, back, scale: 1, bpm: 6, rr: null,
+  });
+  show();
+  root.scrollIntoView();
+  return {
+    overlay: root.querySelectorAll("canvas")[1],
+    show,
+    remove() {
+      viewer.dispose();
+      root.remove();
+    },
+  };
+}
+
+it("names a site without a signal state on either side and hides the empty status", async () => {
+  const { overlay, show, remove } = await mountSite("wrist-autonomic");
+  try {
+    show({ state: "live" });
+    const status = screen.getByLabelText("Selected site signal");
+    expect(status).toHaveTextContent("live");
+    expect(status).toHaveAttribute("data-state", "live");
+    show();
+    expect(status).toBeEmptyDOMElement();
+    expect(status).not.toBeVisible();
+    expect(status).toHaveAttribute("data-state", "");
+    await waitFor(() => expect(sideInk(overlay).filter(Boolean)).toHaveLength(1), { timeout: 5000 });
+    const front = sideInk(overlay).map(Boolean);
+    show({ back: true });
+    await waitFor(() => expect(sideInk(overlay).map(Boolean)).toEqual(front.toReversed()), { timeout: 5000 });
+    // An input is drawn in blue, an output in orange.
+    expect(warmInk(overlay)).toBe(0);
+    show({ back: true, output: true });
+    await waitFor(() => expect(warmInk(overlay)).toBeGreaterThan(0), { timeout: 5000 });
+  } finally {
+    remove();
+  }
+});
+
+it("names a selected site that lies behind the skin of the reference body", async () => {
+  serveReferenceFiles();
+  const { overlay, show, remove } = await mountSite("chest-ecg");
+  try {
+    const ref = screen.getByLabelText("Reference anatomy");
+    fireEvent.change(ref, { target: { value: "male" } });
+    await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+    show({ back: true });
+    expect(await screen.findByText(/Selected site behind skin/)).toBeVisible();
+    const ink = () => sideInk(overlay).reduce((sum, side) => sum + side);
+    let named = 0;
+    await waitFor(() => {
+      named = ink();
+      expect(named).toBeGreaterThan(0);
+    }, { timeout: 5000 });
+    show({ back: true, selected: "" });
+    await waitFor(() => expect(ink()).toBeLessThan(named), { timeout: 5000 });
+  } finally {
+    remove();
   }
 }, 30000);
 
