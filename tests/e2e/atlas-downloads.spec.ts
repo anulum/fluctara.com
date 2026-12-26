@@ -50,3 +50,55 @@ for (const [name, action, result] of viewers) {
     expect(problems).toEqual([]);
   });
 }
+
+for (const mode of ["hosted", "downloaded"]) {
+  test(`reject invalid CT surface records and recover offline (${mode})`, async ({ page, context }, info) => {
+    await page.goto("/human-holonomic-atlas/review.html");
+    if (mode === "downloaded") {
+      const pending = page.waitForEvent("download");
+      await page.locator(".atlas-save a[download]").click();
+      const saved = info.outputPath("review.html");
+      await (await pending).saveAs(saved);
+      await page.goto(pathToFileURL(saved).href);
+    }
+    const message = page.locator("#message");
+    await expect(message).toContainText("Synthetic example");
+    await context.setOffline(true);
+    const problems: string[] = [];
+    page.on("request", (request) => problems.push(request.url()));
+    page.on("pageerror", (error) => problems.push(error.message));
+
+    // One boundary voxel per mask, linked to index zero on the opposite surface.
+    const point = Buffer.alloc(10);
+    const reference = point.toString("base64");
+    point.writeUInt16LE(3);
+    const candidate = point.toString("base64");
+    const metrics = {
+      dice: 0, centroid_mm: 3, hd95_mm: 3, hausdorff_mm: 3,
+      reference_components: 1, candidate_components: 1,
+    };
+    const valid = { reference, candidate, metrics };
+    const load = async (heart: typeof valid) => {
+      const map = { basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], organs: { Heart: heart } };
+      const html = `<script id="data" type="application/json">${JSON.stringify(map)}</script>`;
+      await page.getByLabel("Surface map HTML").setInputFiles({
+        name: "pair.html", mimeType: "text/html", buffer: Buffer.from(html),
+      });
+    };
+    for (const invalid of [
+      { ...valid, metrics: { ...metrics, reference_components: 2 } },
+      { ...valid, metrics: { ...metrics, candidate_components: 0 } },
+      { ...valid, metrics: { ...metrics, reference_components: 0.5 } },
+      { ...valid, candidate: candidate + "\n" },
+    ]) {
+      await load(invalid);
+      await expect(message).toContainText("Could not load");
+      await expect(page.locator("#review")).toBeHidden();
+      await load(valid);
+      await expect(message).toBeEmpty();
+      await expect(page.locator("#distance")).toHaveText("3.00 mm");
+      await expect(page.locator("#organs button")).toHaveText(["Heart"]);
+    }
+    expect(problems).toEqual([]);
+  });
+}
