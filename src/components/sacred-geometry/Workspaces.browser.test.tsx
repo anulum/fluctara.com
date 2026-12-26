@@ -11,7 +11,7 @@ import {
   configureSacredGeometry,
   loadSacredGeometry,
 } from "@/lib/sacred-geometry/client";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
 import { api } from "@/lib/api";
@@ -78,7 +78,9 @@ it("steps on both transports, reports manual input and clears it on withdrawal",
   await button("Step phase evolution").click();
   await page.getByRole("checkbox", { name: /manual coherence/ }).click();
   await button("Step phase evolution").click();
-  await screen.findByText(/Optional manual input/);
+  const refusal = await screen.findByRole("alert");
+  expect(refusal).toHaveTextContent("Optional manual input needs your consent");
+  expect(within(refusal).getByRole("link", { name: "Privacy & data" })).toHaveAttribute("href", "/privacy");
   await button("Step over WebSocket").click();
   await button("Disconnect WebSocket").click();
   await choose(true);
