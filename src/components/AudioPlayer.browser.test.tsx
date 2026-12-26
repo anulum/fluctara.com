@@ -17,10 +17,17 @@ import { ListeningClient } from "@/lib/listening-client";
 
 afterEach(async () => { cleanup(); await commands.failCymaticsCancellation(false); await commands.releaseCymaticsResponse(); });
 
-it("disposes a genuinely prepared stream even when a transport fault prevents its unstarted cancellation", async () => {
-  const account = await commands.selectCymaticsAccount(0);
+/** The fifth account has a Free allowance. Paid starts never increment this counter. */
+async function freeListeningLedger() {
+  const account = await commands.selectCymaticsAccount(4);
   const listening = new ListeningClient(account.id);
-  const before = (await listening.refresh()).usage.used;
+  const { policy, usage } = await listening.refresh();
+  expect(policy.tier).toBe("FREE");
+  return { listening, before: usage.used };
+}
+
+it("disposes a genuinely prepared stream even when a transport fault prevents its unstarted cancellation", async () => {
+  const { listening, before } = await freeListeningLedger();
   const { protocols } = await api.protocols();
   const token = await api.getStreamToken(protocols[0].id, 3);
   const src = streamSrc(token.url);
@@ -108,9 +115,7 @@ it.each(["disable", "remove"] as const)("honours %s from its public analyser con
 });
 
 it("uses the actual prepared stream and listening ledger; pause resumes one start and Stop requires a new intent", async () => {
-  const account = await commands.selectCymaticsAccount(1);
-  const listening = new ListeningClient(account.id);
-  const before = (await listening.refresh()).usage.used;
+  const { listening, before } = await freeListeningLedger();
   const { protocols } = await api.protocols();
   const token = await api.getStreamToken(protocols[0].id, 3);
   const src = streamSrc(token.url);
@@ -139,9 +144,7 @@ it("uses the actual prepared stream and listening ledger; pause resumes one star
 });
 
 it.each(["stop", "replacement", "unmount"] as const)("cancels an actual unstarted stream admission after %s during preparation", async (transition) => {
-  const account = await commands.selectCymaticsAccount(1);
-  const listening = new ListeningClient(account.id);
-  const before = (await listening.refresh()).usage.used;
+  const { listening, before } = await freeListeningLedger();
   const { protocols } = await api.protocols();
   const token = await api.getStreamToken(protocols[0].id, 3);
   const src = streamSrc(token.url);
