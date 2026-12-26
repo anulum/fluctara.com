@@ -1730,6 +1730,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/public-purchases/withdraw",
+      "sources": [
+        "src/app/membership/page.tsx"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/qualification/claims",
       "sources": [
         "src/lib/experiment-studio-api.ts"

@@ -134,5 +134,7 @@ describe("a server in demo mode", () => {
     expect(await screen.findByText(/Paid subscription: PREMIUM · canceled · period ends \d{4}-\d{2}-\d{2}$/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Open your page at Polar" })).not.toBeInTheDocument();
     expect(window.location.href).toBe(here.href);
+    const form = screen.getByRole("link", { name: "Withdraw from contract here" });
+    expect(await (await fetch((form as HTMLAnchorElement).href)).text()).toContain("Confirm withdrawal");
   }, 60_000);
 });

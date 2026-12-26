@@ -299,7 +299,8 @@ A member with a running paid plan changes it on their own page at the payment
 provider, not through a second checkout. Both the plan cards and Open your page
 at Polar request a new short-lived address from `POST /api/v1/billing/portal`.
 The page follows it only to Polar's own sites and never stores it. A cancelled
-plan shows the day until which access lasts.
+plan shows the day until which access lasts. The terms of sale, the statutory
+rights and the server's withdrawal form are linked at the end of the page.
 
 The client encodes checkout and saved preset identifiers as single URL path
 segments. To verify this with the disposable backend, run

@@ -20,6 +20,7 @@ import {
   type Invoice,
   type MembershipTier,
   type Subscription,
+  streamSrc,
 } from "@/lib/api";
 
 const POLAR_ORIGINS = new Set(["https://polar.sh", "https://sandbox.polar.sh"]);
@@ -123,6 +124,22 @@ function CurrentPlan({ tier, subscription, periodEnded, busy, onCancel }: {
 }
 
 /** Where a member changes the plan. The highest plan has no card to choose, so the button is always here. */
+/** What a consumer needs about the contract; none of these pages asks for an account. */
+function ContractLinks() {
+  const pages = [
+    ["Terms of sale", "https://fluctara.com/terms-of-sale/"],
+    ["Statutory rights", "https://fluctara.com/statutory-rights/"],
+    ["Withdraw from contract here", streamSrc("/api/v1/public-purchases/withdraw")],
+  ];
+  return (
+    <nav aria-label="Contract" className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
+      {pages.map(([label, href]) => (
+        <a key={label} href={href} className="underline hover:text-foreground">{label}</a>
+      ))}
+    </nav>
+  );
+}
+
 function PlanChange({ busy, onOpen }: { busy: string | null; onOpen: () => void }) {
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
@@ -397,6 +414,8 @@ function MembershipContent() {
             </ul>
           </section>
         )}
+
+        <ContractLinks />
       </main>
     </div>
   );

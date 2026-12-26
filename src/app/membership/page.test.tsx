@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the membership / billing screen
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MembershipTier } from "@/lib/api";
@@ -120,6 +120,18 @@ describe("MembershipPage", () => {
     expect(screen.getByText("60 min max")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "plans@example.test" })).toHaveAttribute("href", "mailto:plans@example.test");
     expect(screen.queryByText("999 min max")).not.toBeInTheDocument();
+  });
+
+  it("keeps the terms and the withdrawal in reach while the membership cannot be read", async () => {
+    apiMock.membershipTiers.mockRejectedValue(new Error("offline"));
+    render(<MembershipPage />);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    const contract = within(screen.getByRole("navigation", { name: "Contract" }));
+    expect(contract.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Terms of sale", "https://fluctara.com/terms-of-sale/"],
+      ["Statutory rights", "https://fluctara.com/statutory-rights/"],
+      ["Withdraw from contract here", "http://api/api/v1/public-purchases/withdraw"],
+    ]);
   });
 
   it("distinguishes unlimited allowances from high finite caps", async () => {
