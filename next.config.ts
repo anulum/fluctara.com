@@ -60,6 +60,17 @@ const nextConfig: NextConfig = {
           priority: 5,
           reuseExistingChunk: true,
         };
+        // The shell loads these three on every route. Keep them in one file, or
+        // a route that uses only one of them adds a request to every page.
+        split.cacheGroups.sensoryDose = {
+          test: /[\\/]src[\\/]lib[\\/](?:visual-dose|sensory-load-governor|shared-audio-player)\.ts$/,
+          name: "sensory-dose",
+          chunks: "all",
+          minChunks: 2,
+          enforce: true,
+          priority: 5,
+          reuseExistingChunk: true,
+        };
         split.cacheGroups.sharedFeatures = {
           minChunks: 2,
           minSize: 4800,

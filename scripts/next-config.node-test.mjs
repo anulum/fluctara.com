@@ -167,6 +167,12 @@ test("share app features without extracting the shell, framework or sleep route"
   assert.ok(sensors.test.test(String.raw`C:\app\src\lib\sensor-frame.ts`));
   assert.ok(!sensors.test.test("/app/src/lib/sensor-bus.test.ts"));
   assert.ok(!sensors.test.test("/app/src/lib/sleep/journal.ts"));
+  const dose = cacheGroups.sensoryDose;
+  for (const name of ["visual-dose", "sensory-load-governor", "shared-audio-player"]) {
+    assert.ok(dose.test.test(`/app/src/lib/${name}.ts`));
+    assert.ok(!dose.test.test(`/app/src/lib/${name}.test.ts`));
+  }
+  assert.ok(dose.test.test(String.raw`C:\app\src\lib\visual-dose.ts`));
   const group = cacheGroups.sharedFeatures;
   const accepts = (resource, ...names) => group.test({ resource }, {
     chunkGraph: { getModuleChunksIterable: () => names.map((name) => ({ name })) },
