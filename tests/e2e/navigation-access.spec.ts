@@ -32,7 +32,7 @@ test("membership outage preserves grouped navigation and purchased library acces
   for (const summary of await nav.locator("summary").all()) {
     if (await summary.locator("..").getAttribute("open") === null) await summary.click();
   }
-  await expect(nav.getByRole("link")).toHaveCount(37);
+  await expect(nav.getByRole("link")).toHaveCount(40);
   await expect(nav.getByRole("link", { name: "Listen together", exact: true })).toHaveAttribute("href", "/session/together");
   await expect(nav.getByRole("link", { name: "Sleep journal", exact: true })).toHaveAttribute("href", "/sleep");
   await expect(nav.getByRole("link", { name: /Neuron model/ })).toHaveAttribute("href", "/neuron-model");
