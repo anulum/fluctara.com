@@ -55,7 +55,7 @@ export default defineConfig({
     },
     {
       name: "c3-biometric-consent",
-      testMatch: "**/biometric-consent.chain.real.spec.ts",
+      testMatch: ["**/biometric-consent.chain.real.spec.ts","**/contemplative.chain.real.spec.ts"],
       use: {
         ...devices["Desktop Chrome"],
         channel: "chromium",

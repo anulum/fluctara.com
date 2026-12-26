@@ -58,6 +58,7 @@ export const EN_CATALOGUE: LocaleCatalogue = {
       gamma: "Gamma",
       space: "Space",
       cosmos: "Cosmos",
+      sacredGeometry: "Sacred geometry", bodyAtlas: "Body atlas", coherence: "Coherence simulation",
       language: "Language",
       security: "Security",
       mail: "Mail",

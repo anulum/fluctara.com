@@ -432,3 +432,25 @@ and retained original IR references preserve their distinct custody owners.
 Resolving an IR reference grants neither playback nor a downloadable audio file.
 No shared reference cache or new project persistence is introduced. Older APIs
 remain available during rollback; unavailable resolver routes must remain explicit.
+
+## Geometry, atlas and coherence
+
+At `/sacred-geometry`, choose a mode and pattern. In the thirteen-fold
+pattern, toggle a numbered petal to switch between a filled petal and an
+outline. Start the session for motion at the browser refresh rate, subject
+to frame checks and device speed. Reduced motion keeps the image still.
+The field uses WebGPU, WebGL2 or a local canvas fallback. The app checks
+luminance, red fraction and the spatial pattern before displaying each
+frame. If it withholds the image, you can still stop the session.
+Render the WAV separately and use the audio controls to listen.
+
+At `/body-atlas`, select a chakra or one of sixteen model layers. The
+meridian clock uses the time zone saved in the account, then the browser
+zone. Select a window to preview it and return to the current hour to
+resume the clock. The atlas describes symbolic traditions. It does not
+collect body data or give personal advice.
+
+At `/coherence`, start a simulation and advance it over HTTP or WebSocket.
+A manual value requires the biometric privacy choice, even for zero. The
+result always describes a model. Disconnecting closes the socket. Stop the
+session to end the stored run.

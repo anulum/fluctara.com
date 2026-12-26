@@ -58,6 +58,7 @@ export const SK_CATALOGUE: LocaleCatalogue = {
       gamma: "Gamma",
       space: "Vesmír",
       cosmos: "Kozmos",
+      sacredGeometry: "Posvätná geometria", bodyAtlas: "Atlas tela", coherence: "Simulácia koherencie",
       language: "Jazyk",
       security: "Bezpečnosť",
       mail: "E-mail",

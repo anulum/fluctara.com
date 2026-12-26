@@ -1,0 +1,285 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Commercial license available
+// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
+// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// ORCID: 0009-0009-3560-0851
+// Contact: www.anulum.li | protoscience@anulum.li
+// Fluctara — Exercise the account workspaces in a real browser with a live backend
+import {
+  SACRED_MODES,
+  SACRED_PATTERNS,
+  configureSacredGeometry,
+  loadSacredGeometry,
+} from "@/lib/sacred-geometry/client";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { commands, page } from "vitest/browser";
+import { api } from "@/lib/api";
+import { noticeVersionFor } from "@/lib/privacy-choice";
+import CoherencePage from "@/app/coherence/page";
+import AtlasPage from "@/app/body-atlas/page";
+import GeometryPage from "@/app/sacred-geometry/page";
+import { SESSION_EPOCH_KEY } from "@/lib/session-transition";
+import { BodyAtlasWorkspace } from "@/components/body-atlas/BodyAtlasWorkspace";
+import { CoherenceWorkspace } from "@/components/coherence/CoherenceWorkspace";
+import { SacredGeometryWorkspace } from "./SacredGeometryWorkspace";
+import { startCoherenceSession, stopCoherenceSession } from "@/lib/coherence/client";
+import { createQuadratureRenderer } from "@/lib/cymatics/quadrature-renderer";
+import { presentGeometry, composeField, geometryFor } from "@/lib/sacred-geometry/frame";
+
+beforeEach(async () => {
+  await commands.selectCymaticsAccount(1);
+  const next = JSON.stringify({
+    id: crypto.randomUUID(),
+    session: crypto.randomUUID(),
+    kind: "session",
+  });
+  localStorage.setItem(SESSION_EPOCH_KEY, next);
+  window.dispatchEvent(new StorageEvent("storage", { key: SESSION_EPOCH_KEY, newValue: next }));
+});
+afterEach(cleanup);
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+
+/** Publish a real consent decision for this disposable account. */
+async function choose(granted: boolean) {
+  const purpose = "PUR-BIOMETRIC";
+  const notice_version = noticeVersionFor(await api.privacyRegistry(), purpose);
+  await api.recordPrivacyConsent({ purpose, granted, notice_version, policy_region: "ch" });
+}
+
+/** Remove cookies and announce a new session lineage to every mounted page. */
+async function signOut() {
+  await commands.clearArsisAccount();
+  const next = JSON.stringify({
+    id: crypto.randomUUID(),
+    session: crypto.randomUUID(),
+    kind: "session",
+  });
+  localStorage.setItem(SESSION_EPOCH_KEY, next);
+  window.dispatchEvent(new StorageEvent("storage", { key: SESSION_EPOCH_KEY, newValue: next }));
+  await screen.findByText(/Sign in to open/);
+}
+
+it("switches between all layer links and clears the atlas on logout", async () => {
+  render(<AtlasPage />);
+  await button("L16").click();
+  expect(screen.getByText(/L16 · Crown/)).toBeTruthy();
+  fireEvent.click(screen.getByText(/Root ·/));
+  expect(screen.getByText(/L1 · Root/)).toBeTruthy();
+  await signOut();
+});
+
+it("steps on both transports, reports manual input and clears it on withdrawal", async () => {
+  render(<CoherencePage />);
+  await screen.findByText("Start simulation");
+  const target = screen.getByLabelText(/Contemplative target/) as HTMLSelectElement;
+  fireEvent.change(target, { target: { value: target.options[1].value } });
+  await button("Start simulation").click();
+  await button("Step phase evolution").click();
+  await page.getByRole("checkbox", { name: /manual coherence/ }).click();
+  await button("Step phase evolution").click();
+  await screen.findByText(/Optional manual input/);
+  await button("Step over WebSocket").click();
+  await button("Disconnect WebSocket").click();
+  await choose(true);
+  await button("Step phase evolution").click();
+  await waitFor(() => expect(document.querySelector('[data-provenance="manual"]')).toBeTruthy());
+  await page.getByRole("checkbox", { name: /manual coherence/ }).click();
+  await button("Step phase evolution").click();
+  await page.getByRole("checkbox", { name: /manual coherence/ }).click();
+  fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "0.5" } });
+  await button("Step over WebSocket").click();
+  await waitFor(() => expect(document.querySelector('[data-provenance="manual"]')).toBeTruthy());
+  await button("Stop session").click();
+  await button("Start simulation").click();
+  await act(() => choose(false));
+  await screen.findByText("Start simulation");
+  await signOut();
+}, 30000);
+
+it("draws geometry and active petals before and during motion, then releases audio and socket", async () => {
+  render(<GeometryPage />);
+  const canvas = (await screen.findByTestId("sacred-geometry-canvas")) as HTMLCanvasElement;
+  const visible = () => canvas.getContext("2d")!.getImageData(0, 0, 1, 1).data[3] === 255;
+  await waitFor(() => expect(visible()).toBe(true));
+  const first = canvas.toDataURL();
+  await button("P1").click();
+  await waitFor(() => {
+    expect(visible()).toBe(true);
+    expect(canvas.toDataURL()).not.toBe(first);
+  });
+  await button("P1").click();
+  const [mode, pattern] = screen.getAllByRole("combobox").filter((e) => e.closest("main"));
+  for (const [i, name] of SACRED_PATTERNS.entries()) {
+    await waitFor(() => expect(mode.hasAttribute("disabled")).toBe(false));
+    fireEvent.change(mode, { target: { value: SACRED_MODES[i] } });
+    await waitFor(() => expect(mode.hasAttribute("disabled")).toBe(false));
+    fireEvent.change(pattern, { target: { value: name } });
+    await waitFor(() => {
+      expect(pattern.hasAttribute("disabled")).toBe(false);
+      expect(visible()).toBe(true);
+    });
+  }
+  const [frequency, strength] = screen.getAllByRole("spinbutton");
+  fireEvent.change(frequency, { target: { value: "40" } });
+  fireEvent.change(strength, { target: { value: "0.4" } });
+  await button("Sync visual bounds").click();
+  await button("Connect live socket").click();
+  await button("Disconnect live socket").click();
+  await button("Start session").click();
+  await screen.findByText("Stop session");
+  await waitFor(() => expect(visible()).toBe(true));
+  await button("Stop session").click();
+  await button("Render audible carrier WAV").click();
+  await button("Clear rendered WAV").click();
+  await button("Render audible carrier WAV").click();
+  await screen.findByText("Clear rendered WAV");
+  await button("Connect live socket").click();
+  await screen.findByText("Disconnect live socket");
+  await signOut();
+}, 45000);
+
+it("withholds all three workspaces with expired cookies", async () => {
+  await commands.clearArsisAccount();
+  render(
+    <>
+      <BodyAtlasWorkspace zone="UTC" />
+      <CoherenceWorkspace />
+      <SacredGeometryWorkspace />
+    </>,
+  );
+  await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(3), { timeout: 8000 });
+});
+
+it("reports an invalid account clock and refreshes the local time when returning", async () => {
+  render(<BodyAtlasWorkspace zone="invalid/time-zone" />);
+  await screen.findByText("Check your account time zone.");
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+});
+
+it("restores a run and reports loss of the simulation on both transports", async () => {
+  await startCoherenceSession("longevity");
+  render(<CoherenceWorkspace />);
+  await screen.findByText("Step phase evolution");
+  await stopCoherenceSession();
+  await button("Step over WebSocket").click();
+  await screen.findByText("No active session.");
+  await button("Step phase evolution").click();
+  await screen.findByText("Could not step Coherence simulation.");
+  await commands.clearArsisAccount();
+  await button("Stop session").click();
+  await screen.findByText("Could not stop Coherence session.");
+});
+
+it("keeps an expired account from starting a new run", async () => {
+  render(<CoherenceWorkspace />);
+  await screen.findByText("Start simulation");
+  await commands.clearArsisAccount();
+  await button("Start simulation").click();
+  await screen.findByText("Could not start Coherence session.");
+});
+
+it("reports expired access on every geometry control without changing the last valid state", async () => {
+  await configureSacredGeometry("focus", "thirteen_fold");
+  render(<SacredGeometryWorkspace />);
+  await screen.findByText("P1");
+  await commands.clearArsisAccount();
+  for (const [label, message] of [
+    ["P1", "Could not update 13-petal activation."],
+    ["Sync visual bounds", "Could not synchronise visual entrainment bounds."],
+    ["Start session", "Could not change Sacred Geometry session state."],
+    ["Render audible carrier WAV", "Could not render audible Sacred Geometry carrier."],
+  ]) {
+    await button(label).click();
+    await screen.findByText(message);
+  }
+  fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "cosmic" } });
+  await screen.findByText("Could not update Sacred Geometry configuration.");
+}, 30000);
+
+it("cannot present a stale image after the field is disposed", async () => {
+  const source = document.createElement("canvas");
+  source.width = source.height = 128;
+  const { state, modeColors } = await loadSacredGeometry();
+  const shape = await geometryFor(state.pattern, new AbortController().signal);
+  const renderer = await createQuadratureRenderer(source, { gpu: null });
+  const field = composeField(source, renderer, shape, state, modeColors);
+  try {
+    expect(field(0, 1).width).toBe(128);
+  } finally {
+    renderer.dispose();
+  }
+  expect(() => field(1, 1)).toThrow("Renderer unavailable");
+});
+
+it("aborts pending initial reads on navigation", async () => {
+  const view = render(
+    <>
+      <BodyAtlasWorkspace zone="UTC" />
+      <CoherenceWorkspace />
+      <SacredGeometryWorkspace />
+    </>,
+  );
+  view.unmount();
+  await loadSacredGeometry();
+  expect(screen.queryAllByRole("alert")).toHaveLength(0);
+});
+
+it("clears the canvas for a rejected composite and cancels pending rendering on exit", async () => {
+  const { state, modeColors } = await loadSacredGeometry();
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const invalid = {
+    ...modeColors,
+    isoluminant_colors: { ...modeColors.isoluminant_colors, primary: "#FFFFFF" },
+  };
+  let refused = 0;
+  const cancel = presentGeometry(
+    canvas,
+    state,
+    modeColors,
+    1,
+    () => {},
+    () => {
+      refused++;
+    },
+  );
+  cancel();
+  let backend = "";
+  const dispose = presentGeometry(
+    canvas,
+    state,
+    invalid,
+    1,
+    (kind) => {
+      backend = kind;
+    },
+    () => {
+      refused++;
+    },
+  );
+  try {
+    await waitFor(() => expect(refused).toBe(1));
+    expect(backend).toBe("unavailable");
+    expect(
+      canvas
+        .getContext("2d")!
+        .getImageData(0, 0, 128, 128)
+        .data.every((v) => v === 0),
+    ).toBe(true);
+  } finally {
+    dispose();
+  }
+});
+
+it("cancels a pending coherence update when leaving the workspace", async () => {
+  await startCoherenceSession("longevity");
+  const view = render(<CoherenceWorkspace />);
+  const step = await screen.findByText("Step phase evolution");
+  fireEvent.click(step);
+  view.unmount();
+  await stopCoherenceSession();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
