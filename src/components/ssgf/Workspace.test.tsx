@@ -70,6 +70,15 @@ it("admits complete settings, labels absence, saves, reloads and removes them wi
   fireEvent.click(button(m.load)); await waitFor(() => expect(screen.getByLabelText(m.seed)).toHaveValue("42"));
 });
 
+it("names the plan when the server refuses the engine to an account without it", async () => {
+  selectAccount(2);
+  await open();
+  fireEvent.click(restButton(m.initialise));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(m.notices.planRequired));
+  fireEvent.click(button(m.load));
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(m.notices.ready));
+});
+
 it("refuses incomplete drafts before save, initialisation or advancement", async () => {
   await open(); await init();
   for (const name of [m.save, m.initialise, m.step]) {

@@ -106,6 +106,10 @@ export interface SessionHistoryPage {
   items: SessionHistoryEntry[];
   /** Cursor for the next, older page, or `null` when there is none. */
   next_cursor: string | null;
+  /** Start of the history that the plan shows, or `null` when everything is shown. */
+  shown_since?: string | null;
+  /** Stored records from before that start; the export has them. Absent on older servers. */
+  older_entries?: number;
 }
 
 /** One value-free field difference between two records. */

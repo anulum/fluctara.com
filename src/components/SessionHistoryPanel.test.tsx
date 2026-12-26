@@ -190,6 +190,19 @@ describe("SessionHistoryPanel", () => {
     expect(apiMock.syncSessionHistory).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [1, "1 older record is kept beyond the history your plan shows. The export includes it."],
+    [3, "3 older records are kept beyond the history your plan shows. The export includes them."],
+  ])("says that %i older records are kept, not lost", async (older_entries, sentence) => {
+    apiMock.sessionHistory.mockResolvedValue({
+      items: [FIRST], next_cursor: null, shown_since: "2026-12-19T00:00:00Z", older_entries,
+    });
+    render(<SessionHistoryPanel ownerId="history-owner" />);
+    const link = await screen.findByRole("link", { name: "Compare the plans" });
+    expect(link).toHaveAttribute("href", "/membership");
+    expect(link.parentElement).toHaveTextContent(sentence);
+  });
+
   it("retains an offline edit for its original owner without offering it after an account switch", async () => {
     apiMock.annotateSessionHistory.mockRejectedValue(new TypeError("Failed to fetch"));
     const user = userEvent.setup();

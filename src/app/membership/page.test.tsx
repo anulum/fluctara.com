@@ -57,7 +57,6 @@ function tier(name: string, level: number, monthly: number, yearly: number): Mem
       max_duration_min: [20, 60, 120, 999][level],
       device_integrations: [0, 3, null, 999][level],
       history_days: [7, 90, null, 9999][level],
-      expert_mode: level > 0,
     },
   };
 }
@@ -108,6 +107,21 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("MembershipPage", () => {
+  it("names what each plan adds and where the terms of the last one are agreed", async () => {
+    const [free, premium, , enterprise] = TIERS.tiers;
+    apiMock.membershipTiers.mockResolvedValue({ tiers: [
+      { ...free, limits: { ...free.limits, max_duration_min: null }, contact: null },
+      { ...premium, features: [{ feature: "tab:analytics", title: "Analytics" }], contact: null },
+      { ...enterprise, features: [], contact: "plans@example.test" },
+    ] });
+    render(<MembershipPage />);
+    expect(await screen.findByText("Analytics")).toBeInTheDocument();
+    expect(screen.getByText("Unlimited session length")).toBeInTheDocument();
+    expect(screen.getByText("60 min max")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "plans@example.test" })).toHaveAttribute("href", "mailto:plans@example.test");
+    expect(screen.queryByText("999 min max")).not.toBeInTheDocument();
+  });
+
   it("distinguishes unlimited allowances from high finite caps", async () => {
     apiMock.membershipTiers.mockResolvedValue({
       tiers: [{
@@ -117,7 +131,6 @@ describe("MembershipPage", () => {
           max_duration_min: 120,
           device_integrations: 999,
           history_days: 9999,
-          expert_mode: true,
         },
       }],
     });
@@ -136,7 +149,6 @@ describe("MembershipPage", () => {
           max_duration_min: 120,
           device_integrations: null,
           history_days: null,
-          expert_mode: true,
         },
       }],
     });

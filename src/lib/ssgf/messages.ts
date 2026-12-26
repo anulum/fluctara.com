@@ -127,6 +127,8 @@ const en = {
     removed: "Saved settings removed; geometry is unchanged.",
     /** Explains that selecting defaults requires explicit initialisation. */
     defaults: "Default controls selected; initialise to apply them.",
+    /** Names the plan that includes the operation; nothing was changed. */
+    planRequired: "This operation is part of the Pro plan. Your saved settings stay readable and removable.",
     /** Prompts correction of inadmissible finite controls or seed text. */
     invalid: "Check the finite control ranges and the exact decimal seed.",
     /** Describes an unverified operation and explicit retry path. */
@@ -174,6 +176,7 @@ const sk: SsgfMessages = {
   notices: {
     ready: "Pripravené na výslovnú operáciu.", busy: "Čaká sa na úplnú odpoveď…", loaded: "Uložené nastavenia načítané; geometria sa nemení.", saved: "Nastavenia uložené.",
     removed: "Uložené nastavenia odstránené; geometria sa nemení.", defaults: "Predvolené hodnoty vybrané; použite ich inicializáciou.",
+    planRequired: "Táto operácia je súčasťou plánu Pro. Uložené nastavenia môžete naďalej čítať aj odstrániť.",
     invalid: "Skontrolujte konečné rozsahy ovládania a presný desiatkový seed.", failed: "Operáciu sa nepodarilo overiť. Skontrolujte spojenie a účet a skúste ju znova výslovne.",
     nativeUnavailable: "Kompilovaný geometrický engine nie je dostupný. Uložené nastavenia zostávajú samostatné.", needsInit: "Najprv inicializujte geometriu tohto spojenia.",
     cancelled: "Operácia zrušená. REST zmena už mohla byť dokončená; pred pokračovaním načítajte stav alebo inicializujte geometriu.",

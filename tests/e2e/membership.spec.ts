@@ -27,7 +27,7 @@ async function installMembership(page: Page, unavailable = false) {
     if (path === "/api/v1/membership/tiers") {
       return json(route, { tiers: ["free", "premium", "pro"].map((tier, level) => ({
         tier, level, monthly: [0, 9.99, 19.99][level], yearly: [0, 99.99, 199.99][level], currency: "chf",
-        limits: { sessions_per_week: level ? null : 3, max_duration_min: 20, device_integrations: 0, history_days: 7, expert_mode: false },
+        limits: { sessions_per_week: level ? null : 3, max_duration_min: 20, device_integrations: 0, history_days: 7 },
       })) });
     }
     if (path === "/api/v1/billing/mode") return json(route, { live: true, mode: "live", provider: "polar" });

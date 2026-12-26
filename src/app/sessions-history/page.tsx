@@ -211,7 +211,8 @@ function AccountHistory() {
         <h2 className="text-xl font-semibold">Session history</h2>
         <p className="mt-1 text-sm text-muted">
           Your own completed sessions, newest first. Open one with captured telemetry
-          to replay how your Entrainment Verification Score moved through it.
+          to replay how your Entrainment Verification Score moved through it. The list goes
+          back as far as your plan shows; older sessions stay stored and are in your data export.
         </p>
 
         {error && (

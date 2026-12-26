@@ -14,7 +14,7 @@ import {
   type AudioSessionClaim,
 } from "./audio-session-bus";
 import type { AudioLoopbackComponent } from "./calibration-passport-contracts";
-import { closedLoopUrl, type ClosedLoopMessage } from "./closedloop";
+import { closedLoopUrl, type ClosedLoopMessage, type ErrorMessage } from "./closedloop";
 import { ClosedLoopPairing } from "./closedloop-pairing";
 import { ClosedLoopCommandFence } from "./closedloop-command-fence";
 import { closedLoopDemoStep } from "./closedloop-demo-signals";
@@ -394,8 +394,17 @@ function handleServerMessage(msg: ClosedLoopMessage): void {
   } else if (socketRefusedForChoice(msg, "PUR-BIOMETRIC")) {
     patch({ choiceNeeded: true });
   } else if (msg.type === "error") {
-    patch({ error: (msg as { msg: string }).msg });
+    showRefusal(msg as ErrorMessage);
   }
+}
+
+/** Show a refusal, and end the run when the plan lacks the loop: the server never started it. */
+function showRefusal(refusal: ErrorMessage): void {
+  // A refused sensor alone leaves the loop running.
+  if (refusal.code === "membership_required" && refusal.feature === "tab:biofeedback") {
+    stopClosedLoopSession();
+  }
+  patch({ error: refusal.msg });
 }
 
 function tickDemoSocket(): void {

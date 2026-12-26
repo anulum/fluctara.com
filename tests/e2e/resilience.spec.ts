@@ -168,7 +168,7 @@ test.describe("production web baseline", () => {
               monthly: 0,
               yearly: 0,
               currency: "chf",
-              limits: { sessions_per_week: 3, max_duration_min: 20, device_integrations: 0, history_days: 7, expert_mode: false },
+              limits: { sessions_per_week: 3, max_duration_min: 20, device_integrations: 0, history_days: 7 },
             },
             {
               tier: "premium",
@@ -176,7 +176,7 @@ test.describe("production web baseline", () => {
               monthly: 9.99,
               yearly: 99.99,
               currency: "chf",
-              limits: { sessions_per_week: null, max_duration_min: 60, device_integrations: 3, history_days: 90, expert_mode: true },
+              limits: { sessions_per_week: null, max_duration_min: 60, device_integrations: 3, history_days: 90 },
             },
           ],
         });

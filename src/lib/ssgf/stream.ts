@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Connection-owned native geometry client
 
+import { RefusedRequestError } from "../api-client/transport";
 import { API_BASE } from "../config";
 import { initCommand, outerCycles, parseAudio, parseLog, parseRun, parseState, responseRecord,
   type AudioMapping, type GeometryRun, type GeometryState, type Preferences, type StepLog } from "./contracts";
@@ -22,6 +23,14 @@ interface Pending {
   cleanup: () => void;
 }
 
+/** The refusal of a connection whose account lacks the plan or whose plan is unknown, otherwise null. */
+function membershipRefusal(row: Record<string, unknown>): RefusedRequestError | null {
+  if (row.type !== "error") return null;
+  if (row.code === "membership_required") return new RefusedRequestError("The SSGF workspace is part of the Pro plan.", 402);
+  if (row.code === "membership_unavailable") return new RefusedRequestError("The membership could not be confirmed.", 503);
+  return null;
+}
+
 /** Cookie-authenticated URL; neither access tokens nor account identifiers enter it. */
 export function geometryStreamUrl(): string {
   const url = new URL("/", API_BASE || window.location.origin);
@@ -33,6 +42,7 @@ export function geometryStreamUrl(): string {
 export class GeometryStream {
   private pending: Pending | null = null;
   private closed = false;
+  private refusal: RefusedRequestError | null = null;
 
   private constructor(private readonly socket: WebSocket, private readonly onDisconnect: () => void) {
     socket.onmessage = (event: MessageEvent) => {
@@ -100,6 +110,7 @@ export class GeometryStream {
 
   private execute<T>(action: Action, body: string, count: number, signal: AbortSignal): Promise<T> {
     if (signal.aborted) return Promise.reject(new DOMException("Cancelled", "AbortError"));
+    if (this.refusal) return Promise.reject(this.refusal);
     if (this.closed || this.socket.readyState !== WebSocket.OPEN) return Promise.reject(new Error("SSGF stream is disconnected."));
     if (this.pending) return Promise.reject(new Error("SSGF stream command is still pending."));
     return new Promise<T>((resolve, reject) => {
@@ -114,18 +125,11 @@ export class GeometryStream {
 
   private receive(value: unknown): void {
     const row = responseRecord(value), pending = this.pending;
+    // The server decides on the plan when the connection opens, so this can come before any command.
+    this.refusal = membershipRefusal(row);
+    if (this.refusal) { this.fail(this.refusal); return; }
     if (!pending) throw new Error("Unsolicited SSGF frame.");
-    if (row.type === "error") {
-      const messages: Record<string, string> = {
-        native_unavailable: "SSGF compiled engine is unavailable.", not_initialized: "SSGF stream is not initialised.",
-        session_limit: "SSGF session limit reached; initialise or reset before further steps.",
-        invalid_init: "Invalid SSGF initialisation parameters.", invalid_step: "Invalid SSGF outer cycles.",
-        invalid_request: "Invalid SSGF command.",
-      };
-      if (typeof row.code !== "string" || !Object.hasOwn(messages, row.code) || pending.logs.length !== 0) throw new Error("Invalid SSGF refusal.");
-      this.pending = null; pending.cleanup(); pending.reject(new Error(messages[row.code]));
-      return;
-    }
+    if (row.type === "error") { this.refuse(pending, row.code); return; }
     if (pending.action === "init" && row.type === "initialized") {
       const state = parseState(row);
       if (state.step_count !== 0) throw new Error("SSGF initialisation has existing cycles.");
@@ -141,6 +145,18 @@ export class GeometryStream {
       if (row.steps !== pending.count) throw new Error("SSGF completion count does not match.");
       this.finish(pending, parseRun({ logs: pending.logs, audio_mapping: row.audio_mapping }, pending.count));
     } else throw new Error("Mismatched SSGF frame.");
+  }
+
+  /** Reject the pending command with the sentence for the code of its refusal. */
+  private refuse(pending: Pending, code: unknown): void {
+    const messages: Record<string, string> = {
+      native_unavailable: "SSGF compiled engine is unavailable.", not_initialized: "SSGF stream is not initialised.",
+      session_limit: "SSGF session limit reached; initialise or reset before further steps.",
+      invalid_init: "Invalid SSGF initialisation parameters.", invalid_step: "Invalid SSGF outer cycles.",
+      invalid_request: "Invalid SSGF command.",
+    };
+    if (typeof code !== "string" || !Object.hasOwn(messages, code) || pending.logs.length !== 0) throw new Error("Invalid SSGF refusal.");
+    this.pending = null; pending.cleanup(); pending.reject(new Error(messages[code]));
   }
 
   private finish(pending: Pending, value: unknown): void {

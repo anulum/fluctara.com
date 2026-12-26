@@ -7,19 +7,34 @@
 // Fluctara — Shared feature status for discovery and direct destinations
 "use client";
 
+import Link from "next/link";
 import type { Feature } from "@/lib/features";
+import type { FeatureEligibility } from "@/lib/membership-access";
 import { useMembershipAccess } from "./MembershipAccessProvider";
 
-/** Explain maturity and declared membership separately, without selling unavailable tools. */
-export function FeatureAvailability({ feature }: { feature: Feature }) {
+/** Name the plan of a feature and what an account without it keeps. */
+function MembershipNote({ decision, linkPlans }: { decision: FeatureEligibility | undefined; linkPlans: boolean }) {
+  if (!decision) return <p>Membership eligibility not verified.</p>;
+  if (decision.eligible) return <p>{decision.minimum_tier} plan feature · included in your membership. Setup is separate.</p>;
+  return <p>
+    {decision.minimum_tier} plan feature · outside your current membership. What you have stored stays yours to read, export and delete.
+    {linkPlans && <>{" "}<Link href="/membership" prefetch={false} className="underline">Compare the plans</Link></>}
+  </p>;
+}
+
+/**
+ * Explain maturity and declared membership separately, without selling unavailable tools.
+ *
+ * `linkPlans` adds the way to the plans for an account without the feature. A caller that
+ * already is a link leaves it out.
+ */
+export function FeatureAvailability({ feature, linkPlans = false }: { feature: Feature; linkPlans?: boolean }) {
   const { value } = useMembershipAccess();
   const decision = feature.membershipFeature ? value?.features[feature.membershipFeature] : undefined;
   if (feature.status === "available" && !feature.membershipFeature) return null;
   return <div className="mt-2 text-xs text-muted" data-feature-status={feature.status}>
     {feature.status === "lab" && <p>Lab · experimental workspace. Check its input and setup requirements.</p>}
     {feature.status === "preview" && <p>Preview · runtime availability still needs verification.</p>}
-    {feature.membershipFeature && <p>{decision
-      ? `${decision.minimum_tier} plan feature · ${decision.eligible ? "included in your membership" : "outside your current membership"}. Workspace previews remain accessible; setup is separate.`
-      : "Membership eligibility not verified."}</p>}
+    {feature.membershipFeature && <MembershipNote decision={decision} linkPlans={linkPlans} />}
   </div>;
 }

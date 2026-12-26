@@ -266,6 +266,11 @@ export class RefusedRequestError extends Error {
   }
 }
 
+/** Whether the server refused because the plan of the account lacks the feature. */
+export function planRefused(error: unknown): boolean {
+  return error instanceof RefusedRequestError && error.status === 402;
+}
+
 /** Parse a JSON response, turning an error status into an error with the server's detail. */
 async function readJsonResponse<T>(path: string, res: Response, signal: AbortSignal): Promise<T> {
   if (!res.ok) {

@@ -47,6 +47,11 @@ describe("feature membership labels", () => {
       render(<MembershipAccessProvider><FeatureAvailability feature={FEATURES.find((entry) => entry.key === "devices")!} /></MembershipAccessProvider>);
       expect(await screen.findByText(eligible ? /included in your membership/ : /outside your current membership/)).toBeInTheDocument();
       expect(screen.getByText(/Lab · experimental workspace/)).toBeInTheDocument();
+      expect(screen.queryByRole("link")).not.toBeInTheDocument();
+      cleanup();
+      render(<MembershipAccessProvider><FeatureAvailability feature={FEATURES.find((entry) => entry.key === "devices")!} linkPlans /></MembershipAccessProvider>);
+      await screen.findByText(eligible ? /included in your membership/ : /What you have stored stays yours/);
+      expect(screen.queryAllByRole("link", { name: "Compare the plans" }).map((link) => link.getAttribute("href"))).toEqual(eligible ? [] : ["/membership"]);
     } finally { cleanup(); request.mockRestore(); }
   });
 });

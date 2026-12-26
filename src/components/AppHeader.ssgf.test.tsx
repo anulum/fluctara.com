@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { locks } from "node:worker_threads";
-import { runtimeFetch, startRuntime, stopRuntime } from "../../tests/neuron-model-runtime";
+import { runtimeFetch, selectAccount, startRuntime, stopRuntime } from "../../tests/neuron-model-runtime";
 import { AppHeader } from "./AppHeader";
 import { MembershipAccessProvider } from "./MembershipAccessProvider";
 
@@ -19,9 +19,10 @@ beforeAll(async () => {
   await startRuntime();
 }, 120_000);
 afterAll(async () => { await stopRuntime(); vi.unstubAllGlobals(); }, 120_000);
-afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; });
+afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 
 it("shows actual tier eligibility, recovers a real failed membership read and preserves skip-link admission", async () => {
+  selectAccount(2);
   let refuse = true, observed = 0;
   globalThis.fetch = async (input, options) => {
     const response = await runtimeFetch(input, options);
@@ -37,6 +38,8 @@ it("shows actual tier eligibility, recovers a real failed membership read and pr
   fireEvent.click(screen.getByRole("button", { name: "Retry membership" }));
   await waitFor(() => expect(screen.getByRole("navigation", { name: "Primary" }).querySelector('a[href="/devices"]')).toHaveTextContent("PREMIUM"), { timeout: 10_000 });
   expect(observed).toBe(2);
+  expect(screen.getByText(/PRO plan feature · outside your current membership/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Compare the plans" })).toHaveAttribute("href", "/membership");
   const membership = screen.getByRole("link", { name: "Your membership" });
   expect(membership).toHaveTextContent("Membership");
   const nav = screen.getByRole("navigation", { name: "Primary" });

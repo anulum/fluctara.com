@@ -7,6 +7,7 @@
 // Fluctara — Account-lifetime geometry workbench
 "use client";
 
+import { planRefused } from "@/lib/api";
 import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ssgfApi } from "@/lib/ssgf/client";
@@ -18,6 +19,13 @@ import { Controls } from "./Controls";
 import { Results } from "./Results";
 
 type Notice = keyof SsgfMessages["notices"];
+
+/** Choose the notice for a failed operation from its message and its name. */
+function failureNotice(message: string, name: string): Notice {
+  if (message === "SSGF compiled engine is unavailable.") return "nativeUnavailable";
+  if (message === "SSGF stream is not initialised.") return "needsInit";
+  return name.startsWith("rest:") ? "ambiguous" : "failed";
+}
 const BUTTON = "min-h-11 rounded-lg border border-border bg-surface px-4 text-sm font-medium hover:border-accent disabled:opacity-50";
 
 function empty(scope: GeometryScope): Observation {
@@ -59,11 +67,10 @@ export function Workspace({ messages }: { messages: SsgfMessages }) {
       completed(result);
     } catch (error) {
       if (active.current !== controller || controller.signal.aborted) return;
+      if (planRefused(error)) { setNotice("planRequired"); return; }
       if (name.startsWith("rest:")) { setRest(empty("account-rest")); setAmbiguous(true); }
       if (name === "settings:save" || name === "settings:remove") setSaved(undefined);
-      const message = failureText(error, "");
-      setNotice(message === "SSGF compiled engine is unavailable." ? "nativeUnavailable" :
-        message === "SSGF stream is not initialised." ? "needsInit" : name.startsWith("rest:") ? "ambiguous" : "failed");
+      setNotice(failureNotice(failureText(error, ""), name));
     } finally {
       if (active.current === controller) { active.current = null; operation.current = null; setBusy(null); }
     }

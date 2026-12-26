@@ -7,6 +7,7 @@
 // Fluctara — Session history, comparison and recovery panel
 "use client";
 
+import Link from "next/link";
 import { failureText } from "@/lib/failure-text";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { historyQueueEpoch, subscribeHistoryStorage, prepareHistorySync, loadHistoryQueue, updateHistoryQueue, type QueuedOperation } from "@/lib/history-offline-queue";
@@ -15,6 +16,7 @@ import {
   type SessionHistoryAnnotationInput,
   type SessionHistoryComparison,
   type SessionHistoryEntry,
+  type SessionHistoryPage,
   type SessionHistoryReplay,
 } from "@/lib/api";
 
@@ -40,6 +42,18 @@ function formatDate(value: string): string {
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(value));
+}
+
+/** Say how many stored records lie before the history that the plan shows. */
+function OlderRecords({ count }: { count: number | undefined }) {
+  if (!count) return null;
+  return (
+    <p className="mt-6 text-sm text-muted">
+      {count === 1 ? "1 older record is" : `${count} older records are`} kept beyond the history your plan shows.
+      The export includes {count === 1 ? "it" : "them"}.{" "}
+      <Link href="/membership" prefetch={false} className="underline">Compare the plans</Link>
+    </p>
+  );
 }
 
 /** Render retained originals, conservative reconstruction and offline recovery. */
@@ -85,6 +99,11 @@ function OwnedSessionHistoryPanel({
 }) {
   const [items, setItems] = useState<SessionHistoryEntry[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
+  const [older, setOlder] = useState<number>();
+  const showPage = useCallback((page: SessionHistoryPage) => {
+    setCursor(page.next_cursor);
+    setOlder(page.older_entries);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -105,13 +124,13 @@ function OwnedSessionHistoryPanel({
     try {
       const page = await api.sessionHistory(null, 20);
       setItems(page.items);
-      setCursor(page.next_cursor);
+      showPage(page);
     } catch (cause) {
       setError(failureText(cause, "Session history is unavailable"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showPage]);
 
   useEffect(() => {
     let active = true;
@@ -120,7 +139,7 @@ function OwnedSessionHistoryPanel({
       .then((page) => {
         if (!active) return;
         setItems(page.items);
-        setCursor(page.next_cursor);
+        showPage(page);
       })
       .catch((cause: unknown) => {
         if (!active) return;
@@ -132,7 +151,7 @@ function OwnedSessionHistoryPanel({
     return () => {
       active = false;
     };
-  }, []);
+  }, [showPage]);
 
   useEffect(() => {
     const anchor = decodeURIComponent(window.location.hash.slice(1));
@@ -150,7 +169,7 @@ function OwnedSessionHistoryPanel({
     try {
       const page = await api.sessionHistory(cursor, 20);
       setItems((current) => [...current, ...page.items]);
-      setCursor(page.next_cursor);
+      showPage(page);
     } catch (cause) {
       setError(failureText(cause, "Older history is unavailable"));
     } finally {
@@ -267,7 +286,7 @@ function OwnedSessionHistoryPanel({
       if (!saved) return;
       setQueue(loadHistoryQueue(ownerId));
       setItems(result.page.items);
-      setCursor(result.page.next_cursor);
+      showPage(result.page);
       const conflict = result.acknowledgements.find((item) => item.status === "conflict");
       if (conflict) setError(`Offline change needs review: ${conflict.detail}`);
     } catch (cause) {
@@ -551,6 +570,7 @@ function OwnedSessionHistoryPanel({
           Load older records
         </button>
       )}
+      <OlderRecords count={older} />
       <p className="mt-8 text-sm text-muted">
         History records show retrospective associations only. They do not prove benefit, efficacy or causation.
       </p>

@@ -74,6 +74,8 @@ export interface Messages {
   busy: string;
   /** Fixed user-facing operation-failure message. */
   failed: string;
+  /** Names the plan that includes a refused operation. */
+  planRequired: string;
   /** Empty result explanation. */
   noResult: string;
   /** Frozen result heading and region label. */
@@ -192,6 +194,7 @@ const EN: Messages = {
   freqX: "X cycles per turn", freqY: "Y cycles per turn", layer: "SCPN layer", tones: "Declared tones (Hz, comma-separated)", weights: "Signed weights (optional, comma-separated)", duration: "Duration (ms)", rate: "Sample rate (Hz)",
   source: "Spectrum source", generated: "Declared tone example", supplied: "Supplied numeric PCM", pcm: "PCM samples (comma-separated)", preset: "Frequency selection", custom: "Custom controls",
   render: "Render still image", cancel: "Cancel", busy: "Working…", failed: "This operation could not be completed. Check the controls or try again.",
+    planRequired: "This operation is part of the Premium plan. Your saved controls stay readable and removable.",
   noResult: "Render a study to inspect and export its exact result.", displayed: "Displayed study", edited: "Controls have changed. The displayed image and its downloads still belong to the last rendered study.",
   save: "Save displayed controls", load: "Reload saved controls", remove: "Delete saved controls", saved: "Displayed controls saved", absent: "No saved controls", unknown: "Saved state is unknown. Reload to verify it before saving or deleting.", removed: "Saved controls deleted",
   png: "Download PNG", json: "Download replay JSON", import: "Import replay JSON", imported: "Replay controls loaded. Render to inspect them.", media: "Medium catalogue", gallery: "Open visual gallery",
@@ -232,6 +235,7 @@ const SK: Messages = {
   freqX: "Cykly X za otočku", freqY: "Cykly Y za otočku", layer: "Vrstva SCPN", tones: "Deklarované tóny (Hz, oddelené čiarkou)", weights: "Váhy so znamienkom (voliteľné, oddelené čiarkou)", duration: "Trvanie (ms)", rate: "Vzorkovacia frekvencia (Hz)",
   source: "Zdroj spektra", generated: "Príklad deklarovaných tónov", supplied: "Dodané číselné PCM", pcm: "PCM vzorky (oddelené čiarkou)", preset: "Frekvenčná voľba", custom: "Vlastné ovládanie",
   render: "Vykresliť statický obraz", cancel: "Zrušiť", busy: "Spracúva sa…", failed: "Operáciu sa nepodarilo dokončiť. Skontrolujte ovládanie alebo skúste znova.",
+    planRequired: "Táto operácia je súčasťou plánu Premium. Uložené ovládanie môžete naďalej čítať aj odstrániť.",
   noResult: "Vykreslite štúdiu a potom preskúmajte či stiahnite jej presný výsledok.", displayed: "Zobrazená štúdia", edited: "Ovládanie sa zmenilo. Zobrazený obraz aj súbory na stiahnutie stále patria k poslednej vykreslenej štúdii.",
   save: "Uložiť zobrazené ovládanie", load: "Znova načítať uložené ovládanie", remove: "Vymazať uložené ovládanie", saved: "Zobrazené ovládanie uložené", absent: "Žiadne uložené ovládanie", unknown: "Uložený stav je neznámy. Pred uložením alebo vymazaním ho overte opätovným načítaním.", removed: "Uložené ovládanie vymazané",
   png: "Stiahnuť PNG", json: "Stiahnuť JSON na zopakovanie", import: "Importovať JSON na zopakovanie", imported: "Ovládanie načítané. Vykreslite ho na preskúmanie.", media: "Katalóg médií", gallery: "Otvoriť galériu vizuálov",

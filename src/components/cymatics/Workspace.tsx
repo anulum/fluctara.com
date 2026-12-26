@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Account-scoped complete cymatics workspace
 import { useCallback, useEffect, useRef, useState } from "react";
+import { planRefused } from "@/lib/api";
 import { sameControls } from "@/lib/cymatics/admission";
 import { cymaticsApi, importImage } from "@/lib/cymatics/client";
 import { defaultControls, type ImageControls, type ImageOutput } from "@/lib/cymatics/contracts";
@@ -14,6 +15,9 @@ import type { Messages } from "@/lib/cymatics/messages";
 import { StudyForm } from "./StudyForm";
 import { Result } from "./Result";
 import { AudioFollow } from "./AudioFollow";
+
+/** Operations after whose failure the state of the saved controls is unknown. */
+const STORING: ReadonlySet<string> = new Set(["save", "remove", "load"]);
 
 type Saved = "unknown" | "absent" | "saved" | "removed";
 type Operation = "initial" | "render" | "save" | "load" | "remove" | "import";
@@ -34,7 +38,7 @@ export function Workspace({ m }: { m: Messages }) {
   const [readyOutput, setReadyOutput] = useState<ImageOutput | null>(null);
   const [saved, setSaved] = useState<Saved>("unknown");
   const [operation, setOperation] = useState<Operation | null>("initial");
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<"failed" | "planRequired" | null>(null);
   const [imported, setImported] = useState(false);
   const active = useRef<AbortController | null>(null);
 
@@ -52,7 +56,7 @@ export function Workspace({ m }: { m: Messages }) {
         setSaved(retained.value ? "saved" : "absent");
         if (retained.value) replaceControls(retained.value.image);
       }
-      setFailed(choices.status === "rejected" || retained.status === "rejected");
+      setFailure(choices.status === "rejected" || retained.status === "rejected" ? "failed" : null);
       active.current = null; setOperation(null);
     });
     return () => { controller.abort(); active.current?.abort(); active.current = null; };
@@ -68,7 +72,7 @@ export function Workspace({ m }: { m: Messages }) {
     if (active.current) return;
     const { kind } = request;
     const controller = new AbortController(); active.current = controller;
-    setOperation(kind); setFailed(false); setImported(false);
+    setOperation(kind); setFailure(null); setImported(false);
     try {
       if (request.kind === "render") {
         const result = await cymaticsApi.render(valueRef.current, controller.signal);
@@ -89,11 +93,11 @@ export function Workspace({ m }: { m: Messages }) {
         const controls = importImage(await request.file.text());
         controller.signal.throwIfAborted(); replaceControls(controls); setImported(true);
       }
-    } catch {
-      if (!controller.signal.aborted) {
-        setFailed(true);
-        if (kind === "save" || kind === "remove" || kind === "load") setSaved("unknown");
-      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (planRefused(error)) { setFailure("planRequired"); return; }
+      setFailure("failed");
+      if (STORING.has(kind)) setSaved("unknown");
     } finally {
       if (active.current === controller) { active.current = null; setOperation(null); }
     }
@@ -103,7 +107,7 @@ export function Workspace({ m }: { m: Messages }) {
   const canRemove = saved === "saved";
 
   return <div className="space-y-6">
-    {failed && <p role="alert" className="rounded-lg border border-border bg-surface p-4">{m.failed}</p>}
+    {failure && <p role="alert" className="rounded-lg border border-border bg-surface p-4">{m[failure]}</p>}
     <div className="space-y-3 rounded-xl border border-border bg-surface p-5">
       <p role="status">{operation ? m.busy : m[saved]}</p>
       {imported && <p role="status">{m.imported}</p>}

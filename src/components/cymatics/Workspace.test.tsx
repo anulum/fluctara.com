@@ -86,6 +86,15 @@ it("retains valid settings through a failed write and requires a real reload to 
   expect(button(m.remove)).toBeEnabled();
 });
 
+it("names the plan when the server refuses a study to an account without it", async () => {
+  selectAccount(2);
+  await open();
+  fireEvent.click(button(m.render));
+  expect(await screen.findByRole("alert")).toHaveTextContent(m.planRequired);
+  expect(screen.getByRole("status")).toHaveTextContent(m.absent);
+  expect(screen.queryByRole("img")).not.toBeInTheDocument();
+});
+
 it("cancels an outstanding real render without accepting its late result", async () => {
   await open();
   let release: (() => void) | null = null;

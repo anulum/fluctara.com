@@ -19,6 +19,8 @@ import MembershipPage from "./page";
 
 // The order of the accounts in the server's own fixture.
 const [MEMBER, STRAY, NEWCOMER, OUTAGE] = [0, 1, 2, 3];
+// The third account of the common fixture is on the Free plan.
+const FREE = 2;
 const PORTAL = "https://polar.sh/fluctara/portal?customer_session_token=polar_cst_1";
 const here = window.location;
 
@@ -124,7 +126,7 @@ describe("a server in demo mode", () => {
   afterAll(stopRuntime, 120_000);
 
   it("keeps the plan of a cancelled membership until its period ends", async () => {
-    open(0);
+    open(FREE);
     const button = await screen.findByRole("button", { name: "Upgrade to premium" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);

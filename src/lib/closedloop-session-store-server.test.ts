@@ -549,6 +549,30 @@ describe("closedloop-session-store server protocol and output routing", () => {
     ]);
   });
 
+  it("ends a run that the plan refuses, and keeps one whose further sensor is refused", async () => {
+    vi.useFakeTimers();
+    let disconnects = 0;
+    sensorMocks.bleImpl = async () => ({
+      pluginId: "ble-hr", streamId: "ble.hr", label: "Polar H10", disconnect: async () => { disconnects += 1; },
+    });
+    const { result } = renderHook(() => useClosedLoopStore());
+    const mount = mountPage();
+    const socket = await startMacroRun();
+    await act(async () => { await pairClosedLoopBleSensor(mount); });
+
+    act(() => socket.emit({ type: "error", code: "device_limit_reached", feature: "device_integration", msg: "One sensor too many." }));
+    expect(result.current.error).toBe("One sensor too many.");
+    expect(result.current.running).toBe(true);
+
+    act(() => socket.emit({ type: "error", code: "membership_required", feature: "tab:biofeedback", msg: "Part of the Premium plan." }));
+    expect(result.current.error).toBe("Part of the Premium plan.");
+    expect(result.current.running).toBe(false);
+    expect(result.current.bleSession).toBeNull();
+    expect(disconnects).toBe(1);
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(ScriptedSocket.instances).toHaveLength(1);
+  });
+
   it("reports socket errors and reconnects a dropped socket while the run is wanted", async () => {
     vi.useFakeTimers();
     const { result } = renderHook(() => useClosedLoopStore());

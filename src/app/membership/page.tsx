@@ -66,6 +66,28 @@ function periodText(subscription: Subscription, periodEnded: boolean): string {
   return subscription.canceled_at ? ` · cancelled, access until ${day}` : ` · renews ${day}`;
 }
 
+/** What a plan includes: its limits and what it adds, or where its terms are agreed. */
+function PlanItems({ plan }: { plan: MembershipTier }) {
+  if (plan.contact) {
+    return (
+      <p className="mt-3 text-xs text-muted">
+        Price and limits are agreed with you:{" "}
+        <a href={`mailto:${plan.contact}`} className="break-all underline">{plan.contact}</a>
+      </p>
+    );
+  }
+  const { sessions_per_week, max_duration_min, device_integrations, history_days } = plan.limits;
+  return (
+    <ul className="mt-3 space-y-1 text-xs text-muted">
+      <li>{limit(sessions_per_week)} sessions/week</li>
+      <li>{max_duration_min === null ? "Unlimited session length" : `${limit(max_duration_min)} min max`}</li>
+      <li>{limit(device_integrations)} devices</li>
+      <li>{history_days === null ? "Unlimited history" : `${limit(history_days)} days history`}</li>
+      {plan.features?.map((item) => <li key={item.feature}>{item.title}</li>)}
+    </ul>
+  );
+}
+
 /** The present plan, its period and the button that cancels a running membership. */
 function CurrentPlan({ tier, subscription, periodEnded, busy, onCancel }: {
   tier: string;
@@ -331,17 +353,7 @@ function MembershipContent() {
               >
                 <p className="font-medium capitalize">{t.tier}</p>
                 <p className="mt-1 font-mono text-lg">{price(t, interval)}</p>
-                <ul className="mt-3 space-y-1 text-xs text-muted">
-                  <li>{limit(t.limits.sessions_per_week)} sessions/week</li>
-                  <li>{t.limits.max_duration_min} min max</li>
-                  <li>{limit(t.limits.device_integrations)} devices</li>
-                  <li>
-                    {t.limits.history_days === null
-                      ? "Unlimited history"
-                      : `${limit(t.limits.history_days)} days history`}
-                  </li>
-                  <li>{t.limits.expert_mode ? "Expert mode" : "Guided only"}</li>
-                </ul>
+                <PlanItems plan={t} />
                 {isCurrent ? (
                   <p className="mt-4 text-center text-xs font-medium text-accent">
                     Current plan

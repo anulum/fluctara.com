@@ -114,7 +114,7 @@ export function AppHeader() {
           <button type="button" onClick={membership.refresh} className="min-h-11 underline">Retry membership</button>
         </p>}
         {FEATURES.filter((item) => item.href === pathname || item.aliases?.includes(pathname)).map((item) =>
-          <FeatureAvailability key={item.key} feature={item} />)}
+          <FeatureAvailability key={item.key} feature={item} linkPlans />)}
       </header>
     </>
   );

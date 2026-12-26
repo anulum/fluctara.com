@@ -113,6 +113,10 @@ export interface ErrorMessage {
   type: "error";
   /** Authored caller-safe refusal or fault sentence. */
   msg: string;
+  /** Stable reason, for example `membership_required`; absent on older refusals. */
+  code?: string;
+  /** Paid feature that the plan of the account lacks. */
+  feature?: string;
 }
 
 /** Union of JSON messages received from /ws/closedloop. */

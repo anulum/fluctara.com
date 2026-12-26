@@ -20,14 +20,20 @@ import { request } from "./transport";
 export interface MembershipLimits {
   /** Null means no commercial cap; missing data is not unlimited. */
   sessions_per_week: number | null;
-  /** Longest allowed session in minutes. */
-  max_duration_min: number;
+  /** Longest allowed session in minutes, or `null` when it is agreed case by case. */
+  max_duration_min: number | null;
   /** Number of device integrations allowed, or `null` for no cap. */
   device_integrations: number | null;
   /** Visible history window, not a data-retention or deletion policy. */
   history_days: number | null;
-  /** Whether the plan includes expert mode. */
-  expert_mode: boolean;
+}
+
+/** One item that a plan adds to the plan below it. */
+export interface MembershipFeature {
+  /** Stable catalogue identifier. */
+  feature: string;
+  /** Name for a person. */
+  title: string;
 }
 
 /** A membership tier with its price points and per-tier limits. */
@@ -44,6 +50,10 @@ export interface MembershipTier {
   currency?: string;
   /** The plan's declared allowances; catalogue presence does not prove enforcement. */
   limits: MembershipLimits;
+  /** What the plan adds to the plan below it; absent on older servers. */
+  features?: MembershipFeature[];
+  /** Address where a plan without a listed price is agreed, otherwise `null`. */
+  contact?: string | null;
 }
 
 /** The plan catalogue. */
