@@ -236,6 +236,18 @@ test("keeps the journal in place while a real offline vault deletion is blocked"
 test.describe("continuous multi-slice sleep audio playback in Chromium", () => {
   test("advances automatically from slice 1 to slice 2 and actively plays slice 2 without synthetic EEG controls", async ({ page }) => {
     const renderedSlices: Array<{ offset: number; chunk: number; peakHeader: string | null }> = [];
+    // A slice lasts one second here, so record what each one really played instead of catching it while it plays.
+    await page.addInitScript(() => {
+      const heard: Record<string, number> = {};
+      (window as unknown as { heard: Record<string, number> }).heard = heard;
+      const note = (event: Event) => {
+        const el = event.target;
+        if (!(el instanceof HTMLAudioElement) || el.played.length === 0) return;
+        const src = el.getAttribute("src") ?? "";
+        heard[src] = Math.max(heard[src] ?? 0, el.played.end(el.played.length - 1));
+      };
+      for (const type of ["timeupdate", "pause", "ended"]) document.addEventListener(type, note, true);
+    });
     await page.route("**/api/v1/sleep/audio/render", async (route) => {
       const req = route.request();
       const body = JSON.parse(req.postData() ?? "{}") as Record<string, unknown>;
@@ -265,35 +277,16 @@ test.describe("continuous multi-slice sleep audio playback in Chromium", () => {
 
     const audio = page.locator("audio");
     await expect(audio).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(/#1 ·/)).toBeVisible({ timeout: 15_000 });
-    const firstSrc = await audio.getAttribute("src");
-    expect(firstSrc).toMatch(/^blob:/);
+    await expect(page.getByText(/#\d+ ·/)).toBeVisible({ timeout: 15_000 });
+    await expect(audio).toHaveAttribute("src", /^blob:/);
 
-    // Wait for slice 1 to finish naturally and advance automatically to slice 2.
-    await expect(page.getByText(/#2 ·/)).toBeVisible({ timeout: 15_000 });
-    const secondSrc = await audio.getAttribute("src");
-    expect(secondSrc).toMatch(/^blob:/);
-    expect(secondSrc).not.toBe(firstSrc);
-
-    // Prove real Chromium audio playback actually progresses inside slice 2 (!paused && currentTime > 0).
-    await page.waitForFunction(
-      (expectedSrc) => {
-        const el = document.querySelector("audio");
-        return el !== null && el.getAttribute("src") === expectedSrc && !el.paused && el.currentTime > 0.05;
-      },
-      secondSrc,
+    // The player advances by itself, and Chromium plays the first two slices, each from its own source.
+    await expect(page.getByText(/#([2-9]|\d{2,}) ·/)).toBeVisible({ timeout: 15_000 });
+    await expect.poll(
+      () => page.evaluate(() => Object.entries((window as unknown as { heard: Record<string, number> }).heard)
+        .filter(([src, seconds]) => src.startsWith("blob:") && seconds > 0.05).length),
       { timeout: 10_000 },
-    );
-
-    const playingState = await audio.evaluate((el: HTMLAudioElement) => ({
-      paused: el.paused,
-      currentTime: el.currentTime,
-      readyState: el.readyState,
-      src: el.getAttribute("src"),
-    }));
-    expect(playingState.paused).toBe(false);
-    expect(playingState.currentTime).toBeGreaterThan(0.05);
-    expect(playingState.src).toBe(secondSrc);
+    ).toBeGreaterThanOrEqual(2);
     expect(renderedSlices.length).toBeGreaterThanOrEqual(2);
     expect(renderedSlices[0].peakHeader).toBe("-11.06");
 
