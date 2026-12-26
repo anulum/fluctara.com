@@ -83,14 +83,22 @@ test("Slovak navigation, keyboard settings and a native foreign account transiti
 });
 
 test("actual read failure and duration refusal remain recoverable without fabricated output", async ({ page }) => {
-  const m = arsisMessages("en"); await open(page);
+  // The first two accounts have Pro plans. The third has a 20-minute Free limit.
+  const m = arsisMessages("en");
+  await open(page, 2);
   await page.route("**/api/v1/arsis/status", (route) => route.abort("failed"));
   await page.getByRole("button", { name: m.refresh, exact: true }).click(); await expect(page.getByText(m.failed, { exact: true })).toBeVisible();
   await page.unroute("**/api/v1/arsis/status"); await page.getByRole("button", { name: m.refresh, exact: true }).click();
   await expect(page.getByRole("button", { name: m.save, exact: true })).toBeEnabled();
   await page.getByText(m.catalogue, { exact: true }).click(); await page.getByText(m.catalogue, { exact: true }).locator("..").getByRole("button", { name: m.select, exact: true }).first().click();
   const playback = page.getByRole("region", { name: m.playback, exact: true });
-  await playback.getByLabel(m.minutes, { exact: true }).fill("60"); await playback.getByRole("button", { name: m.play, exact: true }).click();
+  await playback.getByLabel(m.minutes, { exact: true }).fill("60");
+  const admission = page.waitForResponse("**/api/v1/membership/listening/admissions");
+  await playback.getByRole("button", { name: m.play, exact: true }).click();
+  const refusal = await admission;
+  expect(refusal.request().postDataJSON()).toMatchObject({ duration_s: 3600 });
+  expect(refusal.status()).toBe(409);
+  expect(await refusal.json()).toMatchObject({ detail: "Session duration exceeds the plan limit" });
   await expect(playback.getByText(m.playbackFailed, { exact: true })).toBeVisible();
   await expect(playback.getByRole("button", { name: m.pause, exact: true })).toHaveCount(0);
   await playback.getByRole("button", { name: m.stop, exact: true }).click(); await expect(playback.getByLabel(m.minutes, { exact: true })).toBeEnabled();
