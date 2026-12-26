@@ -9,30 +9,43 @@ import { authenticatedJson } from "@/lib/api";
 
 /** A symbolic correspondence with reviewed evidence attached at source. */
 interface Symbolic {
+  /** Stable identifier in the catalogue. */
   id: string;
+  /** English name of the entry. */
   name: string;
+  /** Element that the tradition assigns to it. */
   element: string;
 }
 
 /** A chakra and the layer numbers assigned by the catalogue. */
 interface Chakra extends Symbolic {
+  /** Sanskrit name in Latin letters. */
   sanskrit: string;
+  /** Place on the body that the tradition names. */
   location: string;
+  /** Numbers of the model layers, 1 to 16, that the catalogue links to it. */
   scpn_layers: number[];
+  /** The entry is a tradition, not a finding of physiology. */
   evidence_class: "esoteric_tradition";
 }
 
 /** A traditional two-hour local window, including the one spanning midnight. */
 export interface Meridian extends Symbolic {
+  /** Usual short name, for example LU. */
   abbreviation: string;
+  /** Local hour, 0 to 23, at which the window opens. */
   peak_hour_start: number;
+  /** Local hour at which the window closes, two hours later. */
   peak_hour_end: number;
+  /** The entry is a tradition, not a finding of physiology. */
   evidence_class: "cultural_tradition";
 }
 
 /** The public reference is independent of the caller's body and sensor history. */
 export interface Catalogue {
+  /** The seven chakras; together they name every layer once. */
   chakras: Chakra[];
+  /** The twelve meridians; their windows cover the day once. */
   meridians: Meridian[];
 }
 

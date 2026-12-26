@@ -47,6 +47,53 @@ export interface CoherenceTargetsPayload {
   readonly non_clinical_boundary: string;
 }
 
+/** What the page needs to open: the targets and the caller's session. */
+export interface CoherenceView {
+  /** Catalogue of targets, already checked for its evidence class and notice. */
+  readonly targets: CoherenceTargetsPayload;
+  /** The caller's session, active or not. */
+  readonly session: CoherenceSessionState;
+}
+
+/** The socket refused to use a biometric value without the person's choice. */
+export interface CoherenceChoiceRequired {
+  /** Marks the refusal. */
+  readonly kind: "biometric_choice_required";
+}
+
+/** One result of the model. */
+export interface CoherenceStep {
+  /** Marks a result. */
+  readonly kind: "state";
+  /** Order parameter of the sixteen layers in `[0, 1]`. */
+  readonly phi: number;
+  /** Whether the order parameter reached the threshold of the model. */
+  readonly theurgic_mode: boolean;
+  /** Whether the step used a value typed by the person or only the simulation. */
+  readonly provenance: CoherenceProvenance;
+}
+
+/** The session ended. */
+export interface CoherenceStopped {
+  /** Marks the end. */
+  readonly kind: "stopped";
+}
+
+/** The server or this parser refused a step. */
+export interface CoherenceError {
+  /** Marks a refusal. */
+  readonly kind: "error";
+  /** Text to show to the person. */
+  readonly message: string;
+}
+
+/** Every answer of the socket that the page understands. */
+export type CoherenceSocketFrame =
+  | CoherenceChoiceRequired
+  | CoherenceStep
+  | CoherenceStopped
+  | CoherenceError;
+
 /** Build the cookie-authenticated WebSocket URL for `/ws/lazarus/{sessionId}`. */
 export function coherenceWsUrl(sessionId: string, baseOverride?: string): string {
   const base = baseOverride ?? (API_BASE || window.location.origin);
@@ -70,14 +117,7 @@ function parseStep(frame: Record<string, unknown>) {
   return null;
 }
 /** Parse a WebSocket frame from `/ws/lazarus/{sessionId}`, surfacing PUR-BIOMETRIC refusals cleanly. */
-export function parseCoherenceSocketFrame(
-  raw: unknown,
-):
-  | { kind: "biometric_choice_required" }
-  | { kind: "state"; phi: number; theurgic_mode: boolean; provenance: CoherenceProvenance }
-  | { kind: "stopped" }
-  | { kind: "error"; message: string }
-  | null {
+export function parseCoherenceSocketFrame(raw: unknown): CoherenceSocketFrame | null {
   if (typeof raw !== "object" || raw === null) return null;
   if (socketRefusedForChoice(raw, "PUR-BIOMETRIC")) return { kind: "biometric_choice_required" };
   const frame = raw as Record<string, unknown>;
@@ -90,10 +130,7 @@ export function parseCoherenceSocketFrame(
 }
 
 /** Load available contemplative targets and the caller's active Coherence Healing session. */
-export async function loadCoherence(signal?: AbortSignal): Promise<{
-  targets: CoherenceTargetsPayload;
-  session: CoherenceSessionState;
-}> {
+export async function loadCoherence(signal?: AbortSignal): Promise<CoherenceView> {
   const [targets, session] = await Promise.all([
     authenticatedJson<CoherenceTargetsPayload>("/api/v1/lazarus/targets", { signal }),
     authenticatedJson<CoherenceSessionState>("/api/v1/lazarus/session", { signal }),
@@ -168,7 +205,9 @@ export function admitStep(res: Record<string, unknown>, manual: boolean): Cohere
 }
 
 /** The socket requests a single update. Any other reply invalidates the step. */
-export function decodeCoherenceUpdate(text: string) {
+export function decodeCoherenceUpdate(
+  text: string,
+): Exclude<CoherenceSocketFrame, CoherenceStopped> {
   const invalid = { kind: "error" as const, message: "Invalid simulation response." };
   try {
     const parsed = parseCoherenceSocketFrame(JSON.parse(text));

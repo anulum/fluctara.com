@@ -74,10 +74,17 @@ export interface SacredModeColors {
   /** Enforced saturated-red ratio ceiling (`0.72`). */
   readonly max_safe_red_ratio: number;
   /** Declared symbolic base and harmonic frequencies. */
-  readonly frequency: { readonly base: number; readonly harmonic: number };
+  readonly frequency: {
+    /** Symbolic base frequency (Hz). */
+    readonly base: number;
+    /** Symbolic harmonic of the base (Hz). */
+    readonly harmonic: number;
+  };
   /** Verified audible carrier tones (`>= 20 Hz`) and optional binaural beat. */
   readonly audible_signal: {
+    /** Tones that can be heard, each at least 20 Hz. */
     readonly carriers_hz: readonly number[];
+    /** Difference between two tones (Hz), or null without a beat. */
     readonly beat_hz: number | null;
   };
   /** Epistemic provenance badge (`esoteric_tradition`). */
@@ -100,6 +107,32 @@ export interface SacredSyncResult {
   readonly pulse_rate: number;
   /** Mapped particle density. */
   readonly particle_density: number;
+}
+
+/** The chosen preset with colours that passed every check. */
+export interface SacredSelection {
+  /** State of the caller's visualizer. */
+  readonly state: SacredGeometryState;
+  /** Colours and tones of the active mode. */
+  readonly modeColors: SacredModeColors;
+}
+
+/** What the page needs to open: the choice and what else can be chosen. */
+export interface SacredGeometryView extends SacredSelection {
+  /** Modes that the server offers. */
+  readonly modes: readonly SacredMode[];
+  /** Patterns that the server offers. */
+  readonly patterns: readonly SacredPattern[];
+}
+
+/** Answer to a request to light petals. */
+export interface SacredPetalActivation {
+  /** Indices that are lit now. */
+  readonly activated_petals: readonly number[];
+  /** Number of lit petals. */
+  readonly count: number;
+  /** Strength of the light that was asked for. */
+  readonly intensity: number;
 }
 
 /** Build the cookie-authenticated WebSocket URL for `/ws/vibrana`. */
@@ -178,12 +211,7 @@ export function admitVisualRate(rate: number) {
 }
 
 /** Fetch current account-scoped Sacred Geometry state, available modes/patterns, and mode colours. */
-export async function loadSacredGeometry(signal?: AbortSignal): Promise<{
-  modes: readonly SacredMode[];
-  patterns: readonly SacredPattern[];
-  state: SacredGeometryState;
-  modeColors: SacredModeColors;
-}> {
+export async function loadSacredGeometry(signal?: AbortSignal): Promise<SacredGeometryView> {
   const [modesRes, patternsRes, state] = await Promise.all([
     authenticatedJson<{ modes: SacredMode[] }>("/api/v1/vibrana/modes", { signal }),
     authenticatedJson<{ patterns: SacredPattern[] }>("/api/v1/vibrana/patterns", { signal }),
@@ -201,7 +229,7 @@ export async function configureSacredGeometry(
   mode: SacredMode,
   pattern: SacredPattern,
   signal?: AbortSignal,
-): Promise<{ state: SacredGeometryState; modeColors: SacredModeColors }> {
+): Promise<SacredSelection> {
   const state = await authenticatedJson<SacredGeometryState>("/api/v1/vibrana/configure", {
     method: "POST",
     body: JSON.stringify({ mode, pattern }),
@@ -230,7 +258,7 @@ export async function activateSacredPetals(
   petals: readonly number[],
   intensity = 1.0,
   signal?: AbortSignal,
-): Promise<{ activated_petals: number[]; count: number; intensity: number }> {
+): Promise<SacredPetalActivation> {
   return authenticatedJson("/api/v1/vibrana/petals/activate", {
     method: "POST",
     body: JSON.stringify({ petals, intensity }),
