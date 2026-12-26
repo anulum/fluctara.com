@@ -118,18 +118,27 @@ async function allowBiometrics(page: Page): Promise<void> {
 
 /** Withdraw the selected choice on the privacy page of a second tab of the same session. */
 async function withdrawInSecondTab(page: Page, purpose = BIOMETRIC_CARD): Promise<void> {
+  await (await openWithdrawal(page, purpose))();
+}
+
+/** Load the privacy page in a second tab and return the step that withdraws the choice there. */
+async function openWithdrawal(page: Page, purpose: string): Promise<() => Promise<void>> {
   const tab = await page.context().newPage();
   await guardLoopbackOnly(tab);
-  try {
-    await tab.goto("/privacy");
-    const card = tab.locator("article").filter({
-      has: tab.getByRole("heading", { name: purpose, exact: true }),
-    });
-    await card.getByRole("button", { name: "Withdraw", exact: true }).click();
-    await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
-  } finally {
-    await tab.close();
-  }
+  await tab.goto("/privacy");
+  const card = tab.locator("article").filter({
+    has: tab.getByRole("heading", { name: purpose, exact: true }),
+  });
+  const button = card.getByRole("button", { name: "Withdraw", exact: true });
+  await expect(button).toBeEnabled();
+  return async () => {
+    try {
+      await button.click();
+      await expect(card.getByText("Not allowed", { exact: true })).toBeVisible();
+    } finally {
+      await tab.close();
+    }
+  };
 }
 
 /** Pair the synthetic strap, pick the engine and start a live run on /closedloop. */
@@ -618,15 +627,12 @@ test.describe("Studio calibration privacy", () => {
         }
       });
       await pending.tuning.check();
+      // The application gives up on a request after 15 s, so no page is loaded before the release.
+      const withdraw = await openWithdrawal(page, BIOMETRIC_CARD);
       await pending.tab.getByRole("button", { name: "Start session" }).click();
       expect(await reserved.promise).toBe(200);
       await expect(pending.bar).toBeVisible();
-      await withdrawInSecondTab(page);
-      await expect(offer).toHaveCount(0);
-      await expect(page.getByLabel("Beat (Hz)")).toHaveValue("10");
-      await expect(manual.getByRole("button", { name: /Use my alpha frequency/ })).toHaveCount(0);
-      await expect(beat).toHaveValue("8.7");
-      await expect.soft(tuned.bar).toHaveCount(0);
+      await withdraw();
       await expect(pending.bar).toHaveCount(0);
       const transition = pending.tab.waitForResponse(/\/listening\/admissions\/[^/]+\/(cancel|started)$/);
       release.resolve();
@@ -635,6 +641,11 @@ test.describe("Studio calibration privacy", () => {
       expect(cancelled.ok()).toBe(true);
       expect(await cancelled.json()).toEqual({ cancelled: true });
       await expect(pending.bar).toHaveCount(0);
+      await expect(offer).toHaveCount(0);
+      await expect(page.getByLabel("Beat (Hz)")).toHaveValue("10");
+      await expect(manual.getByRole("button", { name: /Use my alpha frequency/ })).toHaveCount(0);
+      await expect(beat).toHaveValue("8.7");
+      await expect.soft(tuned.bar).toHaveCount(0);
       await expect(original.tuning).toHaveCount(0);
       await expect(original.tab.getByText("Uncalibrated", { exact: true })).toBeVisible();
       await expect(original.bar).toBeVisible();
