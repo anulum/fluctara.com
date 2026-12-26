@@ -39,9 +39,9 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location --retry 3 \
-            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.30.1.tgz' -o pnpm.tgz
-          digest=58c3f0230b0a7b1eddd721dc26df9c6da0d5ddc82a1b6ea455fdfed03e259345
-          digest+=1b8dd3f08b63a94e1da58fb5da782f722ef718e329b0c0368ae8ff932eb3f969
+            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.31.0.tgz' -o pnpm.tgz
+          digest=15b5e3cc5c56c51c66360783e8cebf6081d0b80fb3dff872be53ea0afadf7bc6
+          digest+=8dd2f7a4bfe414a7b16bbad230a9dda2aa1392b995901c24ee95174257f433ea
           echo "$digest  pnpm.tgz" | sha512sum --check
           tar -xzf pnpm.tgz package/pnpm
           chmod +x package/pnpm
@@ -87,9 +87,9 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location --retry 3 \
-            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.30.1.tgz' -o pnpm.tgz
-          digest=58c3f0230b0a7b1eddd721dc26df9c6da0d5ddc82a1b6ea455fdfed03e259345
-          digest+=1b8dd3f08b63a94e1da58fb5da782f722ef718e329b0c0368ae8ff932eb3f969
+            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.31.0.tgz' -o pnpm.tgz
+          digest=15b5e3cc5c56c51c66360783e8cebf6081d0b80fb3dff872be53ea0afadf7bc6
+          digest+=8dd2f7a4bfe414a7b16bbad230a9dda2aa1392b995901c24ee95174257f433ea
           echo "$digest  pnpm.tgz" | sha512sum --check
           tar -xzf pnpm.tgz package/pnpm
           chmod +x package/pnpm
@@ -132,9 +132,9 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location --retry 3 \
-            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.30.1.tgz' -o pnpm.tgz
-          digest=58c3f0230b0a7b1eddd721dc26df9c6da0d5ddc82a1b6ea455fdfed03e259345
-          digest+=1b8dd3f08b63a94e1da58fb5da782f722ef718e329b0c0368ae8ff932eb3f969
+            'https://registry.npmjs.org/@pnpm/exe.linux-x64/-/exe.linux-x64-12.31.0.tgz' -o pnpm.tgz
+          digest=15b5e3cc5c56c51c66360783e8cebf6081d0b80fb3dff872be53ea0afadf7bc6
+          digest+=8dd2f7a4bfe414a7b16bbad230a9dda2aa1392b995901c24ee95174257f433ea
           echo "$digest  pnpm.tgz" | sha512sum --check
           tar -xzf pnpm.tgz package/pnpm
           chmod +x package/pnpm
