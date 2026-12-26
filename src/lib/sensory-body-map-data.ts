@@ -155,6 +155,10 @@ export const HEART_INTERVAL_SOURCES: readonly string[] = [
   "generic_ble_hr", "polar_h10", "synthetic_hr", "movesense_hr2", "movesense_flash",
 ];
 
+// BrainFlow files retain the ECG input on these three models. They do
+// not supply a separate ECG clock or a live connection to the map.
+const SYNCHRONI_ECG = ["synchroni_trio", "synchroni_octo", "ob3000"];
+const SYNCHRONI_EEG = [...SYNCHRONI_ECG, "ob5000max", "synchroni_neo", "synchroni_uno"];
 const SHARED_EXG = [...SHARED_EXG_SELECTORS.keys()];
 // Planned eego electrode placements are catalogue entries only. The
 // driver can return either volts or ohms in the same rows.
@@ -193,7 +197,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     summary:
       "Cortical EEG rhythms and slow-wave phase across OpenBCI, Muse, BrainBit, Enophone, Callibri, FreeEEG, IronBCI, Neurosity Crown, and LSL streams.",
     modalities: ["EEG", "Slow-wave phase", "Band power"],
-    catalogueDeviceTypes: ["synthetic_eeg", ...EEGO_MODELS, "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", ...KNIGHT_BOARDS, "pieeg", ...MUSE_EEG_MOTION, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
+    catalogueDeviceTypes: ["synthetic_eeg", ...EEGO_MODELS, ...SYNCHRONI_EEG, "muse_2", "muse_s", "brainbit", "brainbit_bled", "enophone", ...KNIGHT_BOARDS, "pieeg", ...MUSE_EEG_MOTION, "callibri_eeg", ...SHARED_EXG, "neurosity_crown", "unicorn_hybrid_black", "emotiv_epoc_x", "emotiv_insight", "focuscalm", "lsl_stream"],
     connectionDeviceTypes: [
       "synthetic_eeg",
       "muse_2",
@@ -350,7 +354,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     coords: { anterior: { x: 148, y: 164 } },
     summary: "ECG rows report voltage. HRV and RSA pacing require a source that also supplies beat-to-beat R–R intervals.",
     modalities: ["ECG", "R–R intervals", "HRV"],
-    catalogueDeviceTypes: ["synthetic_hr", "polar_h10", "movesense_hr2", "movesense_flash", "lief", "callibri_ecg", ...SHARED_EXG],
+    catalogueDeviceTypes: ["synthetic_hr", "polar_h10", "movesense_hr2", "movesense_flash", "lief", "callibri_ecg", ...SYNCHRONI_ECG, ...SHARED_EXG],
     connectionDeviceTypes: ["polar_h10", "synthetic_hr", "callibri_ecg", "movesense_hr2", "movesense_flash", ...SHARED_EXG],
     browserStreamPrefixes: ["ble.polar_pmd.ecg", "ble.polar_pmd.rr", "ble.hr"],
     plannedDevices: [],

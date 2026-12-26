@@ -728,8 +728,8 @@ describe("sensory body map data and pure state derivation", () => {
 
 it("keeps catalogue locations separate from confirmed telemetry channels", () => {
   const associations = SENSORY_SITE_SPECS.flatMap(site => site.catalogueDeviceTypes);
-  expect(associations).toHaveLength(113);
-  expect(new Set(associations).size).toBe(76);
+  expect(associations).toHaveLength(122);
+  expect(new Set(associations).size).toBe(82);
   for (const model of ["neuropawn_knight", "neuropawn_knight_imu"]) {
     expect(SENSORY_SITE_SPECS.filter(site => site.catalogueDeviceTypes.includes(model))
       .map(site => site.id)).toEqual(["scalp-eeg"]);
@@ -743,6 +743,34 @@ it("keeps catalogue locations separate from confirmed telemetry channels", () =>
     site.spec.id, site.liveState,
   ])).toEqual([["chest-ecg", "idle"], ["chest-motion", "idle"]]);
   expect(sites.find(site => site.spec.id === "thorax-breath")?.status).toBe("browser_surface_unqualified");
+});
+
+it.each([
+  ["synchroni_trio", 2, true],
+  ["synchroni_octo", 7, true],
+  ["ob5000max", 8, false],
+  ["synchroni_neo", 8, false],
+  ["synchroni_uno", 1, false],
+  ["ob3000", 23, true],
+] as const)("places %s recordings without treating them as live signals", (type, count, ecg) => {
+  const board = { device_type: type, category: "eeg", display_name: type };
+  const sites = deriveSensorySiteStates(baseInput({
+    catalogState: "loaded",
+    catalog: [{
+      ...board, sample_rate: type === "ob3000" ? 500 : 250,
+      eeg_channels: Array.from({ length: count }, (_, i) => i + 1),
+      integration: "not_integrated", server_connectable: false,
+    }],
+    connections: { rec: { ...board, samples_received: 3, last_sample_time: 10, connected_at: 1 } },
+    deviceData: { device_id: "rec", timestamp: 10, eeg_channels: [[1]], ecg_channels: [[2]] },
+  }));
+  const matched = sites.filter(site => site.matchedCatalogEntries.length);
+  expect(matched.map(site => site.spec.id)).toEqual(ecg ? ["scalp-eeg", "chest-ecg"] : ["scalp-eeg"]);
+  for (const site of matched) {
+    expect(site.status).toBe("not_integrated");
+    expect(site.liveState).toBe("idle");
+    expect(site.spec.connectionDeviceTypes).not.toContain(type);
+  }
 });
 
 it("lists PiEEG on the scalp without admitting it as a live source", () => {
