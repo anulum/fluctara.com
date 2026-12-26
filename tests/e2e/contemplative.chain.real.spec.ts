@@ -175,7 +175,7 @@ test("manual zero needs consent over both transports and cannot become measured"
     await page.getByText("Step phase evolution").click();
     const feedback = allowed
       ? page.locator('[data-provenance="manual"]')
-      : page.locator('main [role="alert"]').filter({ hasText: "PUR-BIOMETRIC" });
+      : page.locator('main [role="alert"]').filter({ hasText: "Optional manual input" });
     await expect(feedback).toBeVisible();
     await page.getByRole("checkbox", { name: /manual coherence/ }).uncheck();
     await page.getByText("Step phase evolution").click();

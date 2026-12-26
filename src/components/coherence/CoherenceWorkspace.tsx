@@ -84,11 +84,11 @@ function Status({
       )}
       {biometricRefused && (
         <p role="alert" className="rounded border border-amber-500/60 bg-amber-500/10 p-3 text-sm">
-          Optional manual input requires the biometric privacy choice (PUR-BIOMETRIC). Grant it in{" "}
+          Optional manual input needs your consent to biometric and sensor processing. Allow it in{" "}
           <Link href="/privacy" className="underline">
             Privacy &amp; data
           </Link>{" "}
-          or turn off manual input to run the pure simulation.
+          or turn off manual input to run the simulation alone.
         </p>
       )}
       {!targetsPayload && !error && <p role="status">Loading Coherence workspace…</p>}
@@ -325,7 +325,7 @@ export function CoherenceWorkspace() {
                   setBiometricRefused(false);
                 }}
               />
-              Use a manual coherence value (requires PUR-BIOMETRIC)
+              Use a manual coherence value (needs your biometric privacy choice)
             </label>
             {sendBiometric && (
               <label className="flex items-center gap-2">
