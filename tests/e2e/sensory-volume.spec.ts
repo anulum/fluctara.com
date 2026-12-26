@@ -724,7 +724,10 @@ test("review a local surface report without replacing the selected device site",
     organs: { Heart: {
       reference: point,
       candidate: point,
-      metrics: { dice: 1, centroid_mm: 0, hd95_mm: 0, hausdorff_mm: 0 },
+      metrics: {
+        dice: 1, centroid_mm: 0, hd95_mm: 0, hausdorff_mm: 0,
+        reference_components: 1, candidate_components: 1,
+      },
     } },
   };
   const load = (html: string) =>
