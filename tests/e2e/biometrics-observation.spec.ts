@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { SERVER_START_MS } from "../../config/test/limits";
 
 const backendRoot = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
 const testSecret = "bio02-local-browser-only-credential-32bytes";
@@ -54,7 +55,8 @@ test.beforeAll(async () => {
     stdio: "ignore",
   });
   const token = accessToken("bio02-browser");
-  for (let attempt = 0; attempt < 500; attempt += 1) {
+  const deadline = Date.now() + SERVER_START_MS;
+  while (Date.now() < deadline) {
     if (backend.exitCode !== null) throw new Error("real backend exited before replay test");
     try {
       const response = await fetch(`${backendOrigin}/api/v1/biometrics/observation/replay`, {

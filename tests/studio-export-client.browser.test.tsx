@@ -14,6 +14,7 @@ import type { StudioAudioExportJob } from "../src/lib/studio-export-contract";
 import { parseStudioAudioExportJob } from "../src/lib/studio-export-contract";
 import { StudioExportPanel } from "../src/components/studio/StudioExportPanel";
 import { StudioExportHistory } from "../src/components/studio/StudioExportHistory";
+import { HANGING_STEP_MS } from "../config/test/limits";
 import { ownedStudioExportJobs } from "./studio-export-browser-fixtures";
 
 const signal = () => new AbortController().signal;
@@ -48,7 +49,8 @@ async function revision(rate = 44100, duration = 0.1) {
 /** Wait on persisted actual state; terminal failure is an error rather than a success substitute. */
 async function finished(api: StudioAudioExports, job: StudioAudioExportJob) {
   let current = job;
-  for (let attempt = 0; attempt < 100 && (current.state === "queued" || current.state === "running"); attempt++) {
+  const deadline = Date.now() + HANGING_STEP_MS;
+  while ((current.state === "queued" || current.state === "running") && Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 50));
     current = await api.read(job.operation_id, signal());
   }
