@@ -6,8 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Confirmed disposable export child exit
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import type { BrowserCommandContext } from "vitest/node";
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 /** Read only the kernel's direct children of an explicitly owned runtime parent. */
 function children(parent: number): number[] {
@@ -33,8 +35,11 @@ function argumentsFor(pid: number): string[] {
   }
 }
 
-/** Kill only the matching real child, after proving backend, private runtime and guard custody. */
-function terminateStudioExportChild({ project }: BrowserCommandContext, operation: string): number {
+/**
+ * Kill only the matching real child, after proving backend, private runtime and guard custody.
+ * A job is stored as running before its process starts, so the child is awaited.
+ */
+async function terminateStudioExportChild({ project }: BrowserCommandContext, operation: string): Promise<number> {
   if (!/^[a-f0-9]{32}$/.test(operation)) throw new Error("Invalid disposable export operation");
   const context = project.getProvidedContext(), root = context.studioExportRuntimeRoot;
   const backends = children(context.studioExportLauncherPid).filter(pid => {
@@ -43,20 +48,30 @@ function terminateStudioExportChild({ project }: BrowserCommandContext, operatio
       args[args.indexOf("--state") + 1] === context.cymaticsBrowserState;
   });
   if (backends.length !== 1) throw new Error("The exact disposable export backend is not live");
-  const candidates = children(backends[0]).filter(pid => {
+  const matching = () => children(backends[0]).filter(pid => {
     const args = argumentsFor(pid);
     if (!args.includes("fluctara.studio.export_worker_bootstrap") ||
       args[args.indexOf("--operation") + 1] !== operation) return false;
     const runtime: unknown = JSON.parse(args[args.indexOf("--runtime") + 1]);
     if (!runtime || typeof runtime !== "object" || !("export_root" in runtime) ||
       !("billing_path" in runtime) || runtime.export_root !== join(root, "exports") ||
-      runtime.billing_path !== join(root, "billing.db")) return false;
+      typeof runtime.billing_path !== "string") return false;
+    // The test server keeps its databases in a folder of its own beside its state file.
+    const databases = dirname(runtime.billing_path);
+    if (dirname(databases) !== dirname(context.cymaticsBrowserState) ||
+      !basename(databases).startsWith("lif-real-")) return false;
     const descriptor = args[args.indexOf("--guard") + 1];
     if (!/^[0-9]+$/.test(descriptor)) throw new Error("The actual export guard is missing");
     const actual = statSync(`/proc/${pid}/fd/${descriptor}`);
-    const named = statSync(join(root, "billing.db.studio-export.resource-workers.lock"));
+    const named = statSync(`${runtime.billing_path}.studio-export.resource-workers.lock`);
     return actual.isFile() && actual.dev === named.dev && actual.ino === named.ino;
   });
+  const deadline = Date.now() + HANGING_STEP_MS;
+  let candidates = matching();
+  while (candidates.length === 0 && Date.now() < deadline) {
+    await pause(20);
+    candidates = matching();
+  }
   if (candidates.length !== 1) throw new Error("No unique owned live export child matches this operation");
   process.kill(candidates[0], "SIGKILL");
   return candidates[0];

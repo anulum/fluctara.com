@@ -105,7 +105,7 @@ export interface StudioExportHarnessDeps {
   startBackend?: (project: TestProject, port: number) => Promise<() => Promise<void>>;
 }
 
-/** Reuse actual authenticated HTTP ownership with explicitly isolated export/billing storage. */
+/** Reuse actual authenticated HTTP ownership with explicitly isolated export storage. */
 export default async function setupStudioExportBrowser(
   project: TestProject,
   port = 8817,
@@ -138,7 +138,6 @@ export default async function setupStudioExportBrowser(
     // The terminal-failure test kills one owned child before offering a deliberate retry.
     FLUCTARA_STUDIO_EXPORT_MAX_RELEASES: "0",
     FLUCTARA_STUDIO_EXPORT_ROOT: join(root, "exports"),
-    FLUCTARA_BILLING_DB_PATH: join(root, "billing.db"),
     POLAR_ACCESS_TOKEN: undefined,
     STRIPE_SECRET_KEY: undefined,
     FLUCTARA_BILLING_GRANTED_ACCESS: undefined,
