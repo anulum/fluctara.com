@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Audio capacity and result client
 import { boundedAbortSignal, combineAbortSignals } from "./abort-signals";
+import { API_REQUEST_TIMEOUT_MS } from "./api-request-deadline";
 import { csrfToken } from "./api";
 import { API_BASE } from "./config";
 import { carrierLevelFromHeaders, type CarrierLevel } from "./level-targeting";
@@ -141,7 +142,7 @@ async function read(path: `/api/v1/audio/${string}`, owner: string, signal?: Abo
   const csrf = method === "POST" ? csrfToken() : null;
   if (csrf) headers["X-CSRF-Token"] = csrf;
   const response = await fetch(`${API_BASE}${path}`, {
-    credentials: "include", method, signal: boundedAbortSignal(signal, 15_000), headers,
+    credentials: "include", method, signal: boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS), headers,
   });
   if (!response.ok) throw await refusal(response);
   return response;

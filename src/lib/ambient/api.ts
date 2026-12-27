@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Abortable bounded ambient HTTP delivery
 
+import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
 import { authenticatedFetch } from "../api";
 import { MAX_PACKET_BYTES, validateAmbientRequest } from "./contracts";
 import type { AmbientAnyRequest, AmbientChunk, AmbientSource } from "./contracts";
@@ -68,7 +69,7 @@ export async function fetchAmbientChunk(
     const controller = new AbortController();
     const abort = () => controller.abort(signal.reason);
     signal.addEventListener("abort", abort, { once: true });
-    const timer = setTimeout(() => controller.abort(new Error("Ambient request timed out")), 15000);
+    const timer = setTimeout(() => controller.abort(new Error("Ambient request timed out")), API_REQUEST_TIMEOUT_MS);
     let retryMs = backoff[attempt];
     try {
       const response = await authenticatedFetch("/api/v1/audio/ambient/chunks", {

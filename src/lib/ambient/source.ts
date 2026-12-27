@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Exact ambient catalogue revalidation
 
+import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
 import { authenticatedFetch } from "../api";
 import { AmbientHttpError } from "./api";
 import type { AmbientSource } from "./contracts";
@@ -27,7 +28,7 @@ export async function revalidateAmbientSource(source: AmbientSource, signal: Abo
   const controller = new AbortController();
   const abort = () => controller.abort(signal.reason);
   signal.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(() => controller.abort(new Error("Ambient catalogue request timed out")), 15000);
+  const timer = setTimeout(() => controller.abort(new Error("Ambient catalogue request timed out")), API_REQUEST_TIMEOUT_MS);
   try {
     const response = await authenticatedFetch(
       `/api/v1/audio/soundscape-library/${expected.source_id}/versions/${expected.source_version}`,

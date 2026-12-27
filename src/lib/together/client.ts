@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Authenticated REST client for /session/together collective rooms
 import { boundedAbortSignal } from "../abort-signals";
+import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
 import type {
   FriendRoomSummary,
   RoomInvitationSummary,
@@ -204,7 +205,7 @@ function parsePastRoom(value: unknown): PastRoomSummary {
 export async function loadTogetherLobby(signal: AbortSignal): Promise<TogetherLobbyData> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const [invRaw, friendRoomsRaw, friendsRaw, historyRaw] = await Promise.all([
     authenticatedJson<unknown>("/api/v1/sessions/group/rooms/invitations", { signal: bounded }),
     authenticatedJson<unknown>("/api/v1/sessions/group/rooms/friends", { signal: bounded }),
@@ -251,7 +252,7 @@ export async function fetchRoomSnapshot(
 ): Promise<ActiveRoomSnapshot> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const raw = await authenticatedJson<unknown>(
     `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}`,
     { signal: bounded },
@@ -276,7 +277,7 @@ export async function inviteFriendToRoom(
 ): Promise<boolean> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const raw = await authenticatedJson<unknown>(
     `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}/invite`,
     {
@@ -307,7 +308,7 @@ export async function leaveRoomOverRest(
 ): Promise<boolean> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const raw = await authenticatedJson<unknown>(
     `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}/leave`,
     {
@@ -350,7 +351,7 @@ export async function setEvsShareOverRest(
 ): Promise<ShareScope | null> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const raw = await authenticatedJson<unknown>(
     `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}/share`,
     {
@@ -381,7 +382,7 @@ export async function setSelfReportShareOverRest(
 ): Promise<ShareScope | null> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const raw = await authenticatedJson<unknown>(
     `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}/self-report-share`,
     {
@@ -412,7 +413,7 @@ export async function submitRoomCheckIn(
 ): Promise<boolean> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const raw = await authenticatedJson<unknown>(
     `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}/checkin`,
     {
@@ -479,7 +480,7 @@ export async function fetchHostRoomResponses(
 ): Promise<HostRoomResponsesSnapshot> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const raw = await authenticatedJson<unknown>(
     `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}/responses`,
     { signal: bounded },
@@ -525,7 +526,7 @@ export async function adaptRoomOverRest(
 ): Promise<AdaptRoomResult | null> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const body: Record<string, unknown> = {};
   if (input.protocolId !== undefined) body.protocol_id = input.protocolId;
   if (input.intensity !== undefined) body.intensity = input.intensity;
@@ -566,7 +567,7 @@ export async function deleteRoomOverRest(
 ): Promise<boolean> {
   signal.throwIfAborted();
   const epoch = sessionEpoch();
-  const bounded = boundedAbortSignal(signal, 15_000);
+  const bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const raw = await authenticatedJson<unknown>(
     `/api/v1/sessions/group/rooms/${encodeURIComponent(roomId)}`,
     {

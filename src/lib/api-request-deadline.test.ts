@@ -255,6 +255,11 @@ afterEach(async () => {
 });
 
 describe("finite authenticated transport", () => {
+  it("gives a request fifteen seconds", () => {
+    // The clients of the journals, the findings, the rooms and the audio use the same limit.
+    expect(API_REQUEST_TIMEOUT_MS).toBe(15_000);
+  });
+
   it("ends a completed JSON operation and clears its deadline", async () => {
     const start = vi.spyOn(window, "setTimeout");
     const stop = vi.spyOn(window, "clearTimeout");

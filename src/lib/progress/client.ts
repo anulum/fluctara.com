@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Authenticated and admitted progress reads
 import { boundedAbortSignal } from "../abort-signals";
+import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
 import { authenticatedJson } from "../api";
 import { sessionEpoch } from "../session-transition";
 import type { Achievement, Level, Overview, Summary } from "./contracts";
@@ -92,7 +93,7 @@ function summary(value: unknown, account: string): Summary {
  */
 export async function loadOverview(account: string, signal: AbortSignal): Promise<Overview> {
   signal.throwIfAborted();
-  const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, 15_000);
+  const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
   const [s, a, l] = await Promise.all([
     authenticatedJson<unknown>("/api/v1/progress/summary", { signal: bounded }),
     authenticatedJson<unknown>("/api/v1/progress/achievements", { signal: bounded }),

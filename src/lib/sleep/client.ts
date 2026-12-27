@@ -7,6 +7,7 @@
 // Fluctara — Actual authenticated sleep journal operations
 
 import { boundedAbortSignal, combineAbortSignals } from "../abort-signals";
+import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
 import { authenticatedFetch, authenticatedJson } from "../api";
 import { LISTENING_ADMISSION_HEADER } from "../ambient/api";
 import { sessionEpoch } from "../session-transition";
@@ -23,7 +24,7 @@ import type {
 /** Use the shared cookie/CSRF transport with the request lifetime and account generation. */
 async function request(path: string, signal: AbortSignal, method = "GET", value?: unknown): Promise<unknown> {
     signal.throwIfAborted();
-    const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, 15_000);
+    const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
     const result = await authenticatedJson<unknown>(path, { method, signal: bounded, body: value === undefined ? undefined : JSON.stringify(value) });
     bounded.throwIfAborted();
     if (sessionEpoch() !== epoch) throw new Error("Sleep journal account changed");
@@ -193,7 +194,7 @@ export class SleepClient {
     } else {
       sleepAudioModeInput(input.session_type);
     }
-    const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, 15_000);
+    const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
     const headers: Record<string, string> = {};
     if (admissionId) headers[LISTENING_ADMISSION_HEADER] = admissionId;
     const response = await authenticatedFetch("/api/v1/sleep/audio/render", {

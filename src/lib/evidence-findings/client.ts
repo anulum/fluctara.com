@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Real authenticated finding operations
 import { boundedAbortSignal } from "../abort-signals";
+import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
 import { authenticatedFetch } from "../api";
 import { sessionEpoch } from "../session-transition";
 import type { Correction, Create, Finding, LifecycleChange } from "./contracts";
@@ -38,7 +39,7 @@ export class FindingsClient {
   private signal(): AbortSignal {
     this.lifetime.throwIfAborted();
     if (findingSessionGeneration() !== this.epoch) throw new Error("Evidence findings account changed");
-    return boundedAbortSignal(this.lifetime, 15_000);
+    return boundedAbortSignal(this.lifetime, API_REQUEST_TIMEOUT_MS);
   }
 
   private async request(path: string, init: RequestInit): Promise<unknown> {
