@@ -7,10 +7,13 @@
 // Fluctara — Cross-origin isolation of every exported page in Chromium, Firefox and WebKit
 import { projectRoot, testDir } from "./playwright-paths";
 import { defineConfig, devices } from "@playwright/test";
+import { HANGING_STEP_MS, HANGING_TEST_MS, SERVER_START_MS } from "./limits";
 
 const PORT = 3101;
 
 export default defineConfig({
+  timeout: HANGING_TEST_MS,
+  expect: { timeout: HANGING_STEP_MS },
   testDir,
   testMatch: "**/*.isolation.spec.ts",
   fullyParallel: true,
@@ -33,6 +36,6 @@ export default defineConfig({
     command: `pnpm serve:export --host 127.0.0.1 --port ${PORT}`,
     url: `http://127.0.0.1:${PORT}/login`,
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: SERVER_START_MS,
   },
 });

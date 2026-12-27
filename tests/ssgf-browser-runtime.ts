@@ -9,6 +9,7 @@ import { cymaticsBrowserCommands, installCymaticsTransport } from "./cymatics-br
 import type { BrowserCommandContext } from "vitest/node";
 import type { Download } from "@playwright/test";
 import { PlaywrightBrowserProvider, playwright } from "@vitest/browser-playwright";
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 type StreamFault = "none" | "json" | "frame" | "initial-count" | "audio" | "extra-log" |
   "incomplete" | "completion" | "refusal" | "mid-batch-refusal" | "unsolicited" | "timeout" | "disconnect";
@@ -18,7 +19,7 @@ const downloads = new WeakMap<BrowserCommandContext["page"], Promise<Download>>(
 /** Arm an actual browser download before its deliberate UI action. */
 async function prepareSsgfDownload({ page }: BrowserCommandContext): Promise<void> {
   if (downloads.has(page)) throw new Error("This page already owns a pending download.");
-  downloads.set(page, page.waitForEvent("download", { timeout: 5000 }));
+  downloads.set(page, page.waitForEvent("download", { timeout: HANGING_STEP_MS }));
 }
 
 /** Read and remove only the downloaded file owned by this exact page. */
@@ -87,7 +88,7 @@ class SsgfBrowserProvider extends PlaywrightBrowserProvider {
 
 /** Native Chromium provider with the actual geometry transport installed before tests. */
 export function ssgfBrowserProvider() {
-  const options = { launchOptions: { channel: "chromium" }, actionTimeout: 5000 };
+  const options = { launchOptions: { channel: "chromium" }, actionTimeout: HANGING_STEP_MS };
   const provider = playwright(options);
   provider.providerFactory = (project) => new SsgfBrowserProvider(project, options);
   return provider;

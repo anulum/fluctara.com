@@ -10,6 +10,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AudioGeneration } from "./audio-generation";
 import { clearAudioIntents } from "./audio-intents";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 // Native fixture provenance is in tests/fixtures/STUDIO.md; real HTTP coverage
 // belongs to tests/e2e/audio-generation.real.spec.ts, not these transport doubles.
@@ -137,7 +138,7 @@ it("lets a stopped request be resumed at once without the stale attempt clearing
   vi.stubGlobal("fetch", fetch);
   const generation = new AudioGeneration();
   const stopped = generation.generate("binaural", body, controller.signal);
-  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1), { timeout: HANGING_STEP_MS });
   controller.abort();
   const resumed = generation.generate("binaural", body);
   await expect(stopped).rejects.toMatchObject({ name: "AbortError" });

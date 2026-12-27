@@ -27,8 +27,8 @@ beforeAll(async () => {
   await startRuntime();
   first = await claimsApi.submit(submission("first", await evidence("first")));
   second = await claimsApi.submit(submission("second", await evidence("second")));
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 
 describe("claims of one owner", () => {
   it("lists them up to the limit and hides them from another account", async () => {
@@ -73,7 +73,7 @@ describe("claims of one owner", () => {
     // The server forgives spaces too, so only the request shows that they never leave the browser.
     performance.clearResourceTimings();
     await claimsApi.disclosures({ limit: 57, evidenceGraphIds: [` ${graph} `, " "], sourceIds: [" record-first ", " "] });
-    await expect.poll(sentUrls, { timeout: 15_000 }).toContainEqual(
+    await expect.poll(sentUrls).toContainEqual(
       expect.stringMatching(new RegExp(`/disclosures\\?limit=57&evidence_graph_ids=${graph}&source_ids=record-first$`)),
     );
     expect(await claimsApi.disclosures({ limit: 1 })).toMatchObject({ truncated: true, items: [{ disposition: "active" }] });

@@ -12,6 +12,7 @@ import { readStudioAudiovisualPreview } from "../src/lib/studio-export-archive";
 import { StudioAudioExports } from "../src/lib/studio-export-client";
 import type { StudioAudioExportJob } from "../src/lib/studio-export-contract";
 import { studioProjects } from "../src/lib/studio-projects";
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 let original!: Blob, job!: StudioAudioExportJob, raw!: Uint8Array<ArrayBuffer>;
 let central = 0;
@@ -48,7 +49,7 @@ beforeAll(async () => {
     width: 640, height: 360, frame_rate: { numerator: 30000, denominator: 1001 },
     scenes: [{ start_audio_frame: 0, figure: capabilities.figures[0].id, seed: 42 }],
   } }, crypto.randomUUID(), signal());
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + HANGING_STEP_MS;
   while ((job.state === "queued" || job.state === "running") && Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 50));
     job = await api.read(job.operation_id, signal());
@@ -58,7 +59,7 @@ beforeAll(async () => {
   raw = new Uint8Array(await original.arrayBuffer());
   central = new DataView(raw.buffer).getUint32(raw.length - 6, true);
   expect((await readStudioAudiovisualPreview(original, job, signal())).poster.size).toBeGreaterThan(0);
-}, 20000);
+});
 
 it("returns only the actual verified original poster and short video roles", async () => {
   const preview = await readStudioAudiovisualPreview(original, job, signal());

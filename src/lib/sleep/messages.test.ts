@@ -13,14 +13,14 @@ import { actualJson, startRuntime, stopRuntime } from "../../../tests/neuron-mod
 import { Workspace } from "@/components/sleep/Workspace";
 import { sleepMessages } from "./messages";
 let account = "";
-beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; }, 120_000);
-afterAll(stopRuntime, 120_000); afterEach(cleanup);
+beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; });
+afterAll(stopRuntime); afterEach(cleanup);
 it("presents reported REM and unavailable values in Slovak through the actual journal", async () => {
   const m = sleepMessages("sk"); render(createElement(Workspace, { account, m }));
-  await waitFor(() => expect(screen.getByRole("button", { name: m.startSleep })).toBeEnabled(), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByRole("button", { name: m.startSleep })).toBeEnabled());
   fireEvent.change(screen.getByLabelText(m.target), { target: { value: "rem" } });
   fireEvent.click(screen.getByRole("button", { name: m.startSleep }));
-  await waitFor(() => expect(screen.getByRole("button", { name: m.append })).toBeEnabled(), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByRole("button", { name: m.append })).toBeEnabled());
   expect(screen.getByText(m.score)).toBeVisible(); expect(screen.getByText(m.unavailable)).toBeVisible();
   expect(screen.getAllByRole("option", { name: "REM (nahlásené)" })).toHaveLength(2);
   expect(screen.getByRole("link", { name: m.privacy })).toHaveAttribute("href", "/privacy");

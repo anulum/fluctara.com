@@ -16,8 +16,8 @@ const acknowledgement = "If this account needs verification, a new email has bee
 
 beforeAll(async () => {
   await startRuntime();
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(async () => {
   cleanup();
   globalThis.fetch = runtimeFetch;
@@ -51,7 +51,7 @@ it("keeps a newer verification failure when a previous link is refused late", as
   } finally {
     release.resolve();
   }
-}, 60_000);
+});
 
 it.each([
   [new TypeError("Connection interrupted"), "Connection interrupted"],
@@ -77,4 +77,4 @@ it.each([
   expect(await screen.findByText(acknowledgement)).toBeVisible();
   expect(screen.queryByText(message)).toBeNull();
   expect(statuses).toEqual([202, 202]);
-}, 60_000);
+});

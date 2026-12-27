@@ -13,6 +13,7 @@ import { StudioAudioExports } from "../src/lib/studio-export-client";
 import { studioProjects, type StudioDocument, type StudioProjectRevision } from "../src/lib/studio-projects";
 import "../src/app/globals.css";
 import { openHistoryExport } from "./studio-export-browser-fixtures";
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 let owner = "", saved!: StudioProjectRevision<StudioDocument>;
 const signal = () => new AbortController().signal;
@@ -28,12 +29,12 @@ beforeAll(async () => {
     width: 640, height: 360, frame_rate: { numerator: 30000, denominator: 1001 },
     scenes: [{ start_audio_frame: 0, figure: capability.figures[0].id, seed: 42 }],
   } }, crypto.randomUUID(), signal());
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + HANGING_STEP_MS;
   while ((job.state === "queued" || job.state === "running") && Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 50)); job = await api.read(job.operation_id, signal());
   }
   expect(job.state).toBe("succeeded");
-}, 20000);
+});
 beforeEach(async () => { await commands.selectCymaticsAccount(0); await page.viewport(800, 740); });
 afterEach(async () => { cleanup(); document.documentElement.style.fontSize = ""; await page.viewport(800, 740); });
 
@@ -65,7 +66,7 @@ it("retains usable targets and original video at 320 pixels with normal and doub
   await open();
   await openHistoryExport(/Accessible AV original/);
   await page.getByRole("button", { name: "Load verified video preview", exact: true }).click();
-  await expect.poll(() => document.querySelector("video")?.src.startsWith("blob:"), { timeout: 5000 }).toBe(true);
+  await expect.poll(() => document.querySelector("video")?.src.startsWith("blob:")).toBe(true);
   const video = document.querySelector("video")!;
   expect(video.muted).toBe(true); expect(video.autoplay).toBe(false);
   for (const size of ["100%", "200%"]) {
@@ -84,7 +85,7 @@ it("retains usable targets and original video at 320 pixels with normal and doub
   }
   video.scrollIntoView({ block: "center" }); video.focus();
   await userEvent.keyboard(" ");
-  await expect.poll(() => video.currentTime > 0, { timeout: 5000 }).toBe(true);
+  await expect.poll(() => video.currentTime > 0).toBe(true);
   expect(video.muted).toBe(true);
   video.pause();
 });

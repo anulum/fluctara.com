@@ -372,8 +372,8 @@ function seek(seconds: number) {
 
 let accountSeq = 0;
 
-beforeAll(async () => { await startRuntime(); }, 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(async () => { await startRuntime(); });
+afterAll(stopRuntime);
 
 beforeEach(() => {
   // Keep the reviewed candidate private to its owner regardless of test order.

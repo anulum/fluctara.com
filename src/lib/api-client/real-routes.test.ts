@@ -32,8 +32,8 @@ let account = "";
 beforeAll(async () => {
   await startRuntime();
   account = (await actualJson("/api/v1/auth/me") as { id: string }).id;
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 
 describe("two-factor sign-in", () => {
   it("refuses to change the factors of an account that has none", async () => {
@@ -88,7 +88,7 @@ describe("SCPN engine", () => {
     expect(scpn.layers).toHaveLength(16);
     expect(compiled.layers).toHaveLength(16);
     expect(compiled.layers[0].name).not.toBe(scpn.layers[0].name);
-  }, 60_000);
+  });
 });
 
 describe("practice records", () => {

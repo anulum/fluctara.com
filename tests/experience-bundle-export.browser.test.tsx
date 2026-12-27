@@ -11,7 +11,7 @@ import { commands, page } from "vitest/browser";
 import { ExperienceBundleExport } from "../src/components/studio/ExperienceBundleExport";
 import { nativeExperience, nativeExperienceJob, type ExperienceBrowserFixture } from "./experience-bundle-browser-fixtures";
 let fixture: ExperienceBrowserFixture;
-beforeAll(async () => { const user = await commands.selectCymaticsAccount(2); fixture = await nativeExperience(user.id); }, 30000);
+beforeAll(async () => { const user = await commands.selectCymaticsAccount(2); fixture = await nativeExperience(user.id); });
 beforeEach(async () => { await commands.selectCymaticsAccount(2); });
 afterEach(async () => {
   cleanup();
@@ -61,7 +61,7 @@ it("pages genuine claimed purchases and preserves selections through the actual 
   await page.getByRole("checkbox").nth(32).click();
   await page.getByRole("button", { name: "Download private experience" }).click();
   await expect.element(page.getByText("Private working file verified and downloaded.")).toBeVisible();
-}, 30000);
+});
 
 
 it("reports genuine availability and companion transport failures without enabling a download", async () => {
@@ -124,7 +124,7 @@ it("preserves real paginated companions through network failure, retry and an ab
   await page.getByRole("button", { name: "More purchase companions" }).click();
   expect(await commands.waitCymaticsResponse("export-more")).toBe(200);
   mounted.unmount(); await commands.releaseCymaticsResponse("export-more");
-}, 30000);
+});
 
 it.each(["projection", "pcm", "settings", "project"] as const)("refuses a different genuine signed original file with changed %s", async mismatch => {
   const other = mismatch === "projection" ? fixture.job : (await nativeExperienceJob(fixture.owner, { title: "Another original native project", duration_s: mismatch === "pcm" ? 0.2 : 4, format: mismatch === "settings" ? "flac" : "wav" })).job;
@@ -135,4 +135,4 @@ it.each(["projection", "pcm", "settings", "project"] as const)("refuses a differ
   await expect.element(download).toBeEnabled(); await download.click();
   await expect.element(page.getByRole("alert")).toHaveTextContent("The experience file could not be verified or downloaded.");
   await expect.element(page.getByText("Private working file verified and downloaded.")).not.toBeInTheDocument();
-}, 30000);
+});

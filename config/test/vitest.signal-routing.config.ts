@@ -8,6 +8,7 @@
 import { defineConfig } from "vitest/config";
 import config from "./vitest.config";
 import { signalRoutingProject } from "../../tests/signal-routing-browser-project";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 /** Exercise the real native audio graph with the complete new-owner coverage gate. */
 export default defineConfig({
@@ -16,7 +17,7 @@ export default defineConfig({
   test: {
     fileParallelism: false,
     maxWorkers: 1,
-    testTimeout: 15_000,
+    testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } },
     projects: [signalRoutingProject(config)],
     coverage: {
       provider: "v8",

@@ -10,6 +10,7 @@ import { readExperienceArchive, type ExperienceArchive } from "../src/lib/experi
 import { StudioAudioExports } from "../src/lib/studio-export-client";
 import { parseStudioExportSettings, type StudioAudioExportJob, type StudioAudioExportReceipt } from "../src/lib/studio-export-contract";
 import { studioProjects } from "../src/lib/studio-projects";
+import { HANGING_STEP_MS } from "../config/test/limits";
 /** Actual native HTTP output, reusable immutable bytes and independently verified local metadata. */
 export interface ExperienceBrowserFixture {
   /** Exact disposable authenticated principal. */
@@ -36,9 +37,9 @@ export async function nativeExperienceJob(owner: string, options: { title?: stri
     ...(options.format === "audiovisual" ? { video: { width: 640, height: 360, frame_rate: { numerator: 30000, denominator: 1001 }, scenes: [{ start_audio_frame: 0, figure: "spiral-right", seed: 42 }] } } : {}),
   });
   let job = await exports.submit(saved, quality, crypto.randomUUID(), signal());
-  const deadline = performance.now() + 15000;
+  const deadline = performance.now() + HANGING_STEP_MS;
   while (job.state === "queued" || job.state === "running") {
-    if (performance.now() >= deadline) throw new Error("Actual native fixture exceeded the original completion budget");
+    if (performance.now() >= deadline) throw new Error("Actual native fixture did not end");
     await new Promise(resolve => setTimeout(resolve, 50)); job = await exports.read(job.operation_id, signal());
   }
   if (job.state !== "succeeded" || !job.receipt) throw new Error("The actual native fixture did not produce completed original media");

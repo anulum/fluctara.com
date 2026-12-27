@@ -41,7 +41,7 @@ it("exports actual saved audio and server fields, then verifies the original pos
   await expect.element(page.getByRole("group", { name: "Visual cue 2", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Remove visual cue 2" }).click();
   await submit.click();
-  await expect.poll(() => Array.from(document.querySelectorAll('[role="status"]')).some(element => element.textContent === "Export completed"), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => Array.from(document.querySelectorAll('[role="status"]')).some(element => element.textContent === "Export completed")).toBe(true);
   const jobs = await ownedStudioExportJobs(api), job = jobs.find(row => row.manifest.project_id === saved.project_id)!;
   expect(job.manifest.settings.format).toBe("audiovisual");
   expect(job.manifest.revision).toBe(saved.revision);
@@ -52,7 +52,7 @@ it("exports actual saved audio and server fields, then verifies the original pos
   expect(preview.video.type).toBe("video/mp4");
   expect(preview.video.size).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Load verified video preview", exact: true }).click();
-  await expect.poll(() => document.querySelector("video")?.getAttribute("src")?.startsWith("blob:"), { timeout: 5000 }).toBe(true);
+  await expect.poll(() => document.querySelector("video")?.getAttribute("src")?.startsWith("blob:")).toBe(true);
   const video = document.querySelector("video")!;
   expect(video.controls).toBe(true); expect(video.muted).toBe(true);
   expect(video.autoplay).toBe(false); expect(video.paused).toBe(true);

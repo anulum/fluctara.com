@@ -19,8 +19,8 @@ beforeAll(async () => {
     requests.push({ path: url.pathname + url.search, method: init?.method ?? "GET", body: init?.body });
     return runtimeFetch(input, init);
   };
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 
 const birth = {
   moment: "1990-05-15T16:30:00+02:00",

@@ -12,16 +12,17 @@ import { readExperienceArchive } from "../src/lib/experience-bundle-archive";
 import { StudioAudioExports } from "../src/lib/studio-export-client";
 import type { StudioAudioExportJob } from "../src/lib/studio-export-contract";
 import { studioProjects } from "../src/lib/studio-projects";
+import { HANGING_STEP_MS } from "../config/test/limits";
 let owner = "";
 beforeEach(async () => { owner = (await commands.selectCymaticsAccount(0)).id; });
 const signal = () => new AbortController().signal;
 
-/** Observe only actual persisted native jobs within the original fifteen-second completion budget. */
+/** Observe only actual persisted native jobs until they end. */
 async function completed(api: StudioAudioExports, initial: StudioAudioExportJob): Promise<StudioAudioExportJob> {
-  const deadline = performance.now() + 15000;
+  const deadline = performance.now() + HANGING_STEP_MS;
   let job = initial;
   while (job.state === "queued" || job.state === "running") {
-    if (performance.now() >= deadline) throw new Error("Actual export did not complete within its original test budget");
+    if (performance.now() >= deadline) throw new Error("The actual export did not end");
     await new Promise(resolve => setTimeout(resolve, 50));
     job = await api.read(initial.operation_id, signal());
   }
@@ -57,7 +58,7 @@ it("takes actual owned native output to a verified file and independent matching
   await expect(bundles.import(new Blob([corrupt]), crypto.randomUUID(), signal())).rejects.toMatchObject({ status: 422 });
   await commands.selectCymaticsAccount(1);
   await expect(bundles.import(file, crypto.randomUUID(), signal())).rejects.toMatchObject({ status: 409 });
-}, 40000);
+});
 
 it("rejects invalid or cancelled intentions without inventing provider success", async () => {
   const api = new ExperienceBundles(owner), controller = new AbortController(); controller.abort();

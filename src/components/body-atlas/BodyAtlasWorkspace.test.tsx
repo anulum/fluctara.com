@@ -11,8 +11,8 @@ import { startRuntime, stopRuntime } from "../../../tests/neuron-model-runtime";
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
-}, 120000);
-afterAll(stopRuntime, 120000);
+});
+afterAll(stopRuntime);
 import { render, fireEvent, screen, cleanup } from "@testing-library/react";
 import { admitCatalogue, clockHour, inWindow, loadAtlas } from "@/lib/body-atlas/client";
 import { BodyAtlasWorkspace } from "./BodyAtlasWorkspace";

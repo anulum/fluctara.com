@@ -22,7 +22,8 @@ initial = engine.state()
 run = engine.advance(2)
 print(json.dumps({"initial": initial, "state": engine.state(), "audio": engine.audio_mapping(),
                   "run": {"logs": [asdict(row) for row in run["logs"]], "audio_mapping": run["audio_mapping"]}}))
-`], { cwd: backend, encoding: "utf8", timeout: 60_000 })) as Record<string, unknown>;
+`], { cwd: backend, encoding: "utf8", timeout: HANGING_STEP_MS })) as Record<string, unknown>;
+import { HANGING_STEP_MS } from "../../../config/test/limits";
 
 function observed(scope: Observation["scope"] = "account-rest"): Observation {
   const run = parseRun(receipts.run, 2);

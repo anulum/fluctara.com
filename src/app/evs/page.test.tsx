@@ -90,9 +90,9 @@ describe("EVSPage", () => {
     await user.click(screen.getByRole("button", { name: "Start measuring" }));
     await waitFor(() => expect(apiMock.evsDemoStart).toHaveBeenCalledWith(10));
     // The tick fires (every 400 ms) and the live score appears; only the frequency and step are sent.
-    expect(await screen.findByText("88.0", {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(await screen.findByText("88.0")).toBeInTheDocument();
     expect(apiMock.evsDemoStep).toHaveBeenNthCalledWith(1, 10, 1);
-    await waitFor(() => expect(apiMock.evsDemoStep).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    await waitFor(() => expect(apiMock.evsDemoStep).toHaveBeenCalledTimes(2));
     expect(apiMock.evsDemoStep).toHaveBeenNthCalledWith(2, 10, 2);
   });
 

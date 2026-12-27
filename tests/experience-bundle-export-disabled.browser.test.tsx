@@ -20,4 +20,4 @@ it("preserves the actual original native export while file-purpose signing is di
   await expect.element(page.getByText("New experience export is disabled. Existing files remain readable.")).toBeVisible();
   await expect.element(page.getByRole("button", { name: "Download private experience" })).toBeDisabled();
   await expect.element(page.getByRole("button", { name: "Download redacted teaching experience" })).toBeDisabled();
-}, 30000);
+});

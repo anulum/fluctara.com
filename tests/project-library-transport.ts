@@ -10,6 +10,7 @@
 // fulfill HTML after the test had returned to the real backend, and a thrown
 // docs fetch left the browser request hanging. One handler reads the current
 // mode and always settles the request.
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 /** Which negative path, if any, owns project requests in this context. */
 export type ProjectTransportMode = "pass" | "abort" | "html";
@@ -83,7 +84,7 @@ async function waitUntilAbortIntercepts<Response>(page: ProjectTransportPage<Res
   while (Date.now() < deadline) {
     await page.evaluate(async (path: string) => {
       try {
-        await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(1_000) });
+        await fetch(path, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
       } catch {
         // An abort, or a network failure, both settle the probe.
       }
@@ -146,7 +147,7 @@ export async function settleProjectRoute<Response>(
 export async function applyProjectTransport<Response>(
   page: ProjectTransportPage<Response>,
   mode: ProjectTransportMode,
-  probeForMs = 5_000,
+  probeForMs = HANGING_STEP_MS,
 ): Promise<void> {
   gate.mode = mode;
   const context = page.context();

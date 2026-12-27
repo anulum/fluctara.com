@@ -9,6 +9,7 @@
 import { projectRoot, testDir } from "./playwright-paths";
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
+import { HANGING_STEP_MS, HANGING_TEST_MS, SERVER_START_MS, SERVER_STOP_MS } from "./limits";
 
 const backendRoot = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
 const python = resolve(
@@ -21,12 +22,13 @@ const pythonPath = process.env.PYTHONPATH
 
 /** Serial real-browser action chains against the disposable backend and static export. */
 export default defineConfig({
+  timeout: HANGING_TEST_MS,
+  expect: { timeout: HANGING_STEP_MS },
   testDir,
   testMatch: "**/*.chain.real.spec.ts",
   workers: 1,
   fullyParallel: false,
   retries: 0,
-  timeout: 120_000,
   reporter: "list",
   outputDir: `${projectRoot}/output/playwright/chains-real-results`,
   use: {
@@ -99,8 +101,8 @@ export default defineConfig({
       },
       url: "http://127.0.0.1:8818/health",
       reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
-      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS },
+      timeout: SERVER_START_MS,
     },
     {
       cwd: projectRoot,
@@ -111,8 +113,8 @@ export default defineConfig({
       },
       url: "http://localhost:3118/login",
       reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
-      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS },
+      timeout: SERVER_START_MS,
     },
     {
       cwd: projectRoot,
@@ -125,8 +127,8 @@ export default defineConfig({
       },
       url: "http://127.0.0.1:8819/health",
       reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
-      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS },
+      timeout: SERVER_START_MS,
     },
     {
       cwd: projectRoot,
@@ -137,8 +139,8 @@ export default defineConfig({
       },
       url: "http://localhost:3119/login",
       reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
-      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS },
+      timeout: SERVER_START_MS,
     },
     {
       cwd: projectRoot,
@@ -151,8 +153,8 @@ export default defineConfig({
       },
       url: "http://127.0.0.1:8820/health",
       reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
-      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS },
+      timeout: SERVER_START_MS,
     },
     {
       cwd: projectRoot,
@@ -163,8 +165,8 @@ export default defineConfig({
       },
       url: "http://localhost:3120/login",
       reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
-      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS },
+      timeout: SERVER_START_MS,
     },
     {
       cwd: projectRoot,
@@ -177,8 +179,8 @@ export default defineConfig({
       },
       url: "http://127.0.0.1:8821/health",
       reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
-      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS },
+      timeout: SERVER_START_MS,
     },
     {
       cwd: projectRoot,
@@ -189,8 +191,8 @@ export default defineConfig({
       },
       url: "http://localhost:3121/login",
       reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
-      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS },
+      timeout: SERVER_START_MS,
     },
   ],
 });

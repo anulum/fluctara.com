@@ -18,7 +18,7 @@ async function clearExperienceCookies({ context }: BrowserCommandContext): Promi
 /** Prepare genuine local commerce/payment/claim transitions in this owned server's SQL. */
 async function seedExperiencePurchases({ project }: BrowserCommandContext, owner: string, count: number): Promise<void> {
   const backend = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
-  const { stdout } = await promisify(execFile)(resolve(backend, ".venv/bin/python"), ["-B", resolve(backend, "tests/e2e/prepare_experience_purchases.py"), "--state", project.getProvidedContext().experienceDatabaseState, "--owner", owner, "--count", String(count)], { cwd: backend, timeout: 15000, maxBuffer: 16384 });
+  const { stdout } = await promisify(execFile)(resolve(backend, ".venv/bin/python"), ["-B", resolve(backend, "tests/e2e/prepare_experience_purchases.py"), "--state", project.getProvidedContext().experienceDatabaseState, "--owner", owner, "--count", String(count)], { cwd: backend, maxBuffer: 16384 });
   const result: unknown = JSON.parse(stdout);
   if (!result || typeof result !== "object" || !("created" in result) || result.created !== count) throw new Error("Original local purchase preparation was not confirmed");
 }
@@ -60,10 +60,10 @@ async function inspectExperienceOffline({ context, page }: BrowserCommandContext
     if (!await frame.getByRole("region", { name: "Local experience workspace", exact: true }).count()) continue;
     await context.setOffline(true);
     try {
-      await frame.getByText("Offline; reference revocation cannot be checked here.", { exact: true }).waitFor({ timeout: 5000 });
+      await frame.getByText("Offline; reference revocation cannot be checked here.", { exact: true }).waitFor();
       if (fileBase64 !== undefined) {
         await frame.getByLabel("Experience ZIP file", { exact: true }).setInputFiles({ name: "offline-original.zip", mimeType: "application/zip", buffer: Buffer.from(fileBase64, "base64") });
-        await frame.waitForFunction(() => { const input = document.querySelector('input[type="file"]'); return input instanceof HTMLInputElement && !input.disabled; }, undefined, { timeout: 5000 });
+        await frame.waitForFunction(() => { const input = document.querySelector('input[type="file"]'); return input instanceof HTMLInputElement && !input.disabled; }, undefined);
       }
       return { offline: await frame.evaluate(() => !navigator.onLine), saveDisabled: await frame.getByRole("button", { name: "Verify references and save as a new project" }).isDisabled(), audioPaused: await frame.locator("audio").evaluate(element => element instanceof HTMLAudioElement && element.paused), errorVisible: await frame.getByRole("alert").count() > 0 };
     } finally { await context.setOffline(false); }

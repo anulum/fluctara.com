@@ -24,8 +24,8 @@ const m = sleepMessages("en");
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
-}, 120_000);
-afterAll(stopRuntime, 120_000); afterEach(cleanup);
+});
+afterAll(stopRuntime); afterEach(cleanup);
 /** Change actual cookie identity and notify the shared session generation owner. */
 async function switchAccount(index: number | null) {
   await act(async () => {
@@ -43,19 +43,19 @@ it("renders the static pending English page without accessing private browser st
 it("uses actual authentication and navigation, switches language and destroys the previous account's draft", async () => {
   render(<RoutedPage />);
   expect(screen.getByText(m.checking)).toBeVisible();
-  await screen.findByText(m.emptyDreams, {}, { timeout: 10_000 });
+  await screen.findByText(m.emptyDreams);
   expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/sleep")).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: m.startDream }));
-  await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled(), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled());
   fireEvent.change(screen.getByLabelText(m.narrative), { target: { value: "Private first account draft" } });
   await switchAccount(1);
-  await screen.findByText(m.emptyDreams, {}, { timeout: 10_000 }); expect(screen.queryByRole("textbox")).toBeNull();
+  await screen.findByText(m.emptyDreams); expect(screen.queryByRole("textbox")).toBeNull();
   await act(async () => { setInterfaceLanguage("sk"); });
   const sk = sleepMessages("sk"); expect(screen.getByRole("heading", { name: sk.title })).toBeVisible();
   expect(screen.getByText(sk.emptyDreams)).toBeVisible();
   expect((await actualJson("/api/v1/sleep/dreams?limit=100") as { sessions: unknown[] }).sessions).toHaveLength(0);
   await switchAccount(null);
-  await waitFor(() => expect(screen.getByRole("link", { name: sk.signIn })).toHaveAttribute("href", "/login"), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByRole("link", { name: sk.signIn })).toHaveAttribute("href", "/login"));
   expect(screen.queryByRole("region", { name: sk.dreams })).toBeNull();
   await act(async () => { setInterfaceLanguage("en"); });
-}, 30_000);
+});

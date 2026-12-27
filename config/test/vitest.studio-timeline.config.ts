@@ -10,6 +10,7 @@ import { playwright } from "@vitest/browser-playwright";
 import config from "./vitest.config";
 import { signalPlayerProject } from "../../tests/signal-visual-browser-project";
 import { signalRoutingProject } from "../../tests/signal-routing-browser-project";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 export default defineConfig({
   ...config,
@@ -25,9 +26,9 @@ export default defineConfig({
         define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         test: {
           name: "studio-pcm", include: ["tests/studio-timeline.browser.test.ts"],
-          setupFiles: ["./vitest.setup.ts"], testTimeout: 15000, fileParallelism: false,
+          setupFiles: ["./vitest.setup.ts"], testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } }, fileParallelism: false,
           browser: { enabled: true, headless: true,
-            provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }),
+            provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: HANGING_STEP_MS }),
             instances: [{ browser: "chromium" }],
           },
         },

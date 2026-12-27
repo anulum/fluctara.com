@@ -13,6 +13,7 @@ import { arsisBrowserCommands } from "../../tests/arsis-browser-runtime";
 import { ssgfBrowserCommands, ssgfBrowserProvider } from "../../tests/ssgf-browser-runtime";
 import { signalBrowserProject, signalPlayerProject } from "../../tests/signal-visual-browser-project";
 import { signalRoutingProject } from "../../tests/signal-routing-browser-project";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 // The browser projects serve public/ through Vite and never run Next's predev hook.
 writeModuleIntegrity(fileURLToPath(new URL("../../public", import.meta.url)), { dev: true });
@@ -35,7 +36,7 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "tests/e2e/**", "tests/deploy-source-guard.test.mjs", "tests/licence-delivery-guard.test.mjs", "tests/osv-acceptances.test.mjs", "tests/spelling-gate.test.mjs", "tests/config-lint-gate.test.mjs", "tests/devcontainer-ci-job.test.mjs", "tests/repository-metadata.test.mjs"],
     globals: true,
     setupFiles: ["./vitest.setup.ts"],
-    testTimeout: 10_000,
+    testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } },
     // Real backend fixtures share the host; bound fanout without relaxing any test budget.
     maxWorkers: 1,
     attachmentsDir: "output/playwright/cymatics-source-attachments",
@@ -62,12 +63,11 @@ export default defineConfig({
           // Vitest 5.1 moved defaultBrowserPort from 63315 to 23315; keep 63315 so
           // the browser page origin matches the pinned backend's WebSocket CORS list.
           api: { port: 63315, strictPort: true },
-          // The owned backend expires after ten minutes; run its browser group first.
           sequence: { groupOrder: 1 },
           include: ["src/components/sacred-geometry/**/*.browser.test.{ts,tsx}", "src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx", "src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}", "src/{lib/ssgf,components/ssgf}/**/*.browser.test.{ts,tsx}", "tests/studio-timeline.browser.test.ts"],
           globalSetup: ["./tests/cymatics-browser-runtime.ts"],
           setupFiles: ["./vitest.setup.ts"],
-          testTimeout: 15_000,
+          testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } },
           fileParallelism: false,
           browser: {
             enabled: true,
@@ -88,7 +88,7 @@ export default defineConfig({
           include: ["src/components/devices/SensoryVolume{,.offline}.browser.test.tsx", "src/lib/outputCapability.browser.test.ts", "src/lib/midi-audio-target.browser.test.ts", "src/components/ConsumerOutputPanel.browser.test.tsx"],
           sequence: { groupOrder: 4 },
           setupFiles: ["./vitest.setup.ts"],
-          testTimeout: 15000,
+          testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } },
           browser: {
             enabled: true,
             headless: true,

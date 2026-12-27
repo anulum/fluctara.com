@@ -262,7 +262,7 @@ test("verifyOrigin checks HTML body inline script hashes on /login and 404 as we
 test("the CLI entry point verifies a live local origin, reports usage errors and stays silent on import", async () => {
   const script = join(projectRoot, "scripts/verify-live-web-headers.mjs");
 
-  const usage = spawnSync(process.execPath, [script], { cwd: projectRoot, encoding: "utf8", timeout: 60_000 });
+  const usage = spawnSync(process.execPath, [script], { cwd: projectRoot, encoding: "utf8", timeout: 600_000 });
   assert.equal(usage.status, 1);
   assert.match(usage.stderr, /usage: node scripts\/verify-live-web-headers\.mjs <origin>/);
 
@@ -282,7 +282,7 @@ test("the CLI entry point verifies a live local origin, reports usage errors and
     const { stdout, stderr } = await execFileAsync(process.execPath, [script, `http://127.0.0.1:${address.port}`], {
       cwd: projectRoot,
       encoding: "utf8",
-      timeout: 60_000,
+      timeout: 600_000,
     });
     assert.equal(stderr, "");
     const parsed = JSON.parse(stdout);
@@ -295,7 +295,7 @@ test("the CLI entry point verifies a live local origin, reports usage errors and
   const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
     cwd: projectRoot,
     encoding: "utf8",
-    timeout: 60_000,
+    timeout: 600_000,
   });
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stdout, "");

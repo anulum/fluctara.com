@@ -18,12 +18,12 @@ const previousLocks = Object.getOwnPropertyDescriptor(navigator, "locks");
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
-}, 120_000);
+});
 afterAll(async () => {
   if (previousLocks) Object.defineProperty(navigator, "locks", previousLocks);
   else Reflect.deleteProperty(navigator, "locks");
   await stopRuntime();
-}, 120_000);
+});
 afterEach(async () => {
   cleanup();
   globalThis.fetch = runtimeFetch;
@@ -71,7 +71,7 @@ it.each([
   expect(send).toBeEnabled();
   expect(statuses).toEqual([401]);
   expect((await api.me()).id).toBe(account.id);
-}, 60_000);
+});
 
 it.each([
   ["received", "Invalid or expired email-change proof"],
@@ -92,4 +92,4 @@ it.each([
     expect((await api.me()).email).toBe(account.email);
     await waitForRuntimeRequests();
   });
-}, 60_000);
+});

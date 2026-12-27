@@ -17,6 +17,7 @@ import {
 } from "./api";
 import { API_BASE } from "./config";
 import { SESSION_EPOCH_KEY, refreshObservedSession, sameSessionLineage, sessionEpoch, subscribeSessionChanges } from "./session-transition";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 function clearCookies() {
   for (const c of document.cookie.split(";")) {
@@ -1674,7 +1675,7 @@ describe("serialized session observations", () => {
       return new Response(JSON.stringify(url.endsWith("/logout") ? { status: "logged_out" } : { user, csrf: "new-csrf" }), { status: 200 });
     });
     const logout = api.logout();
-    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    await vi.waitFor(() => expect(calls).toHaveLength(1), { timeout: HANGING_STEP_MS });
     const login = kind === "password" ? api.login(user.email, "password") : kind === "mfa" ? api.mfaVerify("123456") : api.passkeyAuthenticationVerify("ceremony", { id: "credential" });
     await Promise.resolve(); expect(calls).toHaveLength(1);
     finish(); await logout; await login;

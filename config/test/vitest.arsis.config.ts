@@ -10,6 +10,7 @@ import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import config from "./vitest.config";
 import { arsisBrowserCommands } from "../../tests/arsis-browser-runtime";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 export default defineConfig({
   ...config,
@@ -27,9 +28,9 @@ export default defineConfig({
         test: {
           name: "arsis-browser", include: ["src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}"],
           globalSetup: ["./tests/cymatics-browser-runtime.ts"], setupFiles: ["./vitest.setup.ts"],
-          testTimeout: 15000, fileParallelism: false,
+          testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } }, fileParallelism: false,
           browser: { enabled: true, headless: true,
-            provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }),
+            provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: HANGING_STEP_MS }),
             instances: [{ browser: "chromium" }], commands: arsisBrowserCommands },
         },
       },

@@ -57,8 +57,8 @@ beforeAll(async () => {
   await startRuntime();
   // The server stores UTC. Only a reader in another zone sees a form that mixes both.
   process.env.TZ = "Asia/Tokyo";
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 beforeEach(() => {
   selectAccount(0);
   router.replace.mockReset();

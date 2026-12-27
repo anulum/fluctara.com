@@ -9,6 +9,7 @@ import { createServer } from "node:net";
 import { chromium, type Browser } from "playwright";
 import { PlaywrightBrowserProvider, playwright } from "@vitest/browser-playwright";
 import { attachWithNativeTabs } from "./native-tabs";
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 /** Reserve an ephemeral loopback port for this owned browser's debugging listener. */
 async function loopbackPort(): Promise<number> {
@@ -46,7 +47,7 @@ class SignalBrowserProvider extends PlaywrightBrowserProvider {
 
 /** Use native foreground/background semantics for real visibility and reduced-motion qualification. */
 export function signalVisualBrowserProvider() {
-  const options = { launchOptions: { channel: "chromium" }, actionTimeout: 5000 };
+  const options = { launchOptions: { channel: "chromium" }, actionTimeout: HANGING_STEP_MS };
   const provider = playwright(options);
   provider.providerFactory = project => new SignalBrowserProvider(project, options);
   return provider;

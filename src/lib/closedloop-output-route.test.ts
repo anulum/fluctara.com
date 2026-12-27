@@ -9,6 +9,7 @@
 import { makeFakeContext, makeFakeWorkletCtor, realWasmModule } from "../../tests/closedloop-worklet-harness";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startClosedLoopWorkletSession } from "./closedloop-worklet-engine";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -52,7 +53,7 @@ describe("live output evidence", () => {
       events.dispatchEvent(new Event("sinkchange"));
       expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
       expect(harness.sentMessages.at(-1)).toMatchObject({ type: "route", latencyMeasured: false });
-      await vi.waitFor(() => expect(session.routeAssessment().routeRefusal).toBe("bluetooth_a2dp_refused"));
+      await vi.waitFor(() => expect(session.routeAssessment().routeRefusal).toBe("bluetooth_a2dp_refused"), { timeout: HANGING_STEP_MS });
       expect(reasons.at(-1)).toContain("Bluetooth A2DP");
       expect(harness.sentMessages.at(-1)).toMatchObject({ type: "route", isBluetoothA2dp: true });
       expect(session.updateRouteProfile({ outputLatencyOverrideMs: 90, transportKind: "bluetooth_a2dp" })
@@ -73,7 +74,7 @@ describe("live output evidence", () => {
       events.dispatchEvent(new Event("sinkchange"));
       expect(session.routeAssessment().tier1Admissible).toBe(false);
       outputs[2].label = "Bluetooth A2DP Headphones";
-      await vi.waitFor(() => expect(session.routeAssessment().routeRefusal).toBe("bluetooth_a2dp_refused"));
+      await vi.waitFor(() => expect(session.routeAssessment().routeRefusal).toBe("bluetooth_a2dp_refused"), { timeout: HANGING_STEP_MS });
       session.updateRouteProfile({ sinkLabel: "Wireless", transportKind: "bluetooth_a2dp" });
       devices.dispatchEvent(new Event("devicechange"));
       expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
@@ -187,7 +188,7 @@ describe("live output evidence", () => {
         listing.resolve(change === "removed" ? [] : outputs);
         await vi.waitFor(() => expect(session.routeAssessment().routeRefusal).toBe(
           change === "removed" ? "route_latency_unmeasured" : "bluetooth_a2dp_refused",
-        ));
+        ), { timeout: HANGING_STEP_MS });
         expect(harness.sentMessages.at(-1)).toMatchObject({ type: "route", latencyMeasured: false });
       } finally {
         await session.dispose();
@@ -254,7 +255,7 @@ describe("live output evidence", () => {
         expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
       }
       second.resolve();
-      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(true));
+      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(true), { timeout: HANGING_STEP_MS });
       expect(session.routeAssessment().outputLatencyMs).toBeCloseTo(10.6667, 3);
       expect(session.updateRouteProfile({ calibratedLoopbackMs: 18 }).outputLatencyMs).toBe(18);
       if (order === "first") {
@@ -262,7 +263,7 @@ describe("live output evidence", () => {
         return;
       }
       first.resolve();
-      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(false));
+      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(false), { timeout: HANGING_STEP_MS });
       expect(session.routeAssessment().routeRefusal).toBe("route_latency_unmeasured");
       expect(harness.sentMessages.at(-1)).toMatchObject({
         type: "route", isBluetoothA2dp: false, latencyMeasured: false,
@@ -341,7 +342,7 @@ describe("live output evidence", () => {
       expect(pending.tier1Admissible).toBe(false);
       expect(harness.sentMessages.at(-1)).toMatchObject({ type: "route", latencyMeasured: false });
       ack.resolve();
-      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(true));
+      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(true), { timeout: HANGING_STEP_MS });
       expect(session.routeAssessment().outputLatencyMs).toBeCloseTo(10.6667, 3);
     } finally {
       ack.resolve();

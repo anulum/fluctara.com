@@ -13,11 +13,11 @@ import { Workspace } from "./Workspace";
 
 const m = sleepMessages("en");
 let account = "";
-beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; }, 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; });
+afterAll(stopRuntime);
 afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 /** Wait for the actual four-route read or confirmed-write refresh to settle. */
-async function ready() { await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled(), { timeout: 10_000 }); }
+async function ready() { await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled()); }
 
 it("preserves explicit loading/refusal and retries actual saved reads without a fabricated empty view", async () => {
   selectAccount(null);

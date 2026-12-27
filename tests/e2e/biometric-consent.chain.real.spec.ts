@@ -150,13 +150,13 @@ async function startLiveRun(page: Page, engine: string): Promise<void> {
   await page.getByRole("button", { name: "Start session" }).click();
   await expect(page.getByRole("button", { name: "Stop session" })).toBeVisible();
   await expect
-    .poll(async () => (await readSyntheticStrap(page)).notifications, { timeout: 15_000 })
+    .poll(async () => (await readSyntheticStrap(page)).notifications)
     .toBeGreaterThanOrEqual(8);
 }
 
 /** The run ended for the withdrawal: stopped, the choice asked for, the strap released. */
 async function expectRunEndedForWithdrawal(page: Page): Promise<void> {
-  await expect(page.getByRole("button", { name: "Start session" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("button", { name: "Start session" })).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "need the biometric choice" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Connect BLE heart rate" })).toBeVisible();
   await expect
@@ -176,7 +176,6 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
   test("grant, live loop, sealed export, withdrawal mid-run in another tab, erasure, refusal and bystander isolation", async ({
     page,
   }) => {
-    test.setTimeout(240_000);
     const state = readState();
     const { rights_db: rightsDb, shared_db: sharedDb, closedloop_state_db: stateDb } = state.stores;
     const subjectId = state.subject.user.id;
@@ -265,7 +264,7 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
       () =>
         new Promise<unknown>((resolve, reject) => {
           const socket = new WebSocket(`${window.location.origin.replace(/^http/, "ws")}/ws/closedloop`);
-          const timer = window.setTimeout(() => reject(new Error("no reply on /ws/closedloop")), 10_000);
+          const timer = window.setTimeout(() => reject(new Error("no reply on /ws/closedloop")), 120_000);
           socket.onopen = () =>
             socket.send(JSON.stringify({ action: "ingest", data: { rr_intervals_ms: [830] } }));
           socket.onmessage = (event) => {

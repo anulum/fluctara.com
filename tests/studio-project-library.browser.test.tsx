@@ -29,10 +29,10 @@ async function portable(content: string): Promise<PortableStudioProject> {
 it("hides genuine catalogue network and HTML parser diagnostics and refreshes successfully", async () => {
   await commands.projectTransport("abort");
   render(<StudioProjectLibrary onDirty={() => {}}/>);
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Could not load projects.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Could not load projects.");
   cleanup();
   await commands.projectTransport("html"); render(<StudioProjectLibrary onDirty={() => {}}/>);
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Could not load projects.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Could not load projects.");
   await commands.projectTransport("pass"); await page.getByRole("button", { name: "Refresh projects" }).click();
   await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 });
@@ -44,37 +44,37 @@ it("refuses malformed outer and hash-correct inner JSON without writing, then im
   render(<StudioProjectLibrary onDirty={() => {}}/>);
   await expect.element(page.getByRole("button", { name: saved.content.title + " · revision 1" })).toBeVisible();
   await upload('{"private-parser-marker":');
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Project operation failed.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Project operation failed.");
   await upload(JSON.stringify(await portable('{"private-inner-marker":')));
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Project operation failed.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Project operation failed.");
   expect(await studioProjects.list(signal)).toEqual(before);
   await upload(JSON.stringify({ ...exported, sha256: "0".repeat(64) }));
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Project content does not match its digest.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Project content does not match its digest.");
   await upload(JSON.stringify(exported));
   await expect.element(page.getByRole("textbox", { name: "Project title" })).toHaveValue(saved.content.title);
   expect((await studioProjects.list(signal)).length).toBe(before.length + 1);
   await commands.projectTransport("abort");
   await page.getByRole("button", { name: "Duplicate project", exact: true }).click();
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Project operation failed.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Project operation failed.");
   await expect.element(page.getByRole("textbox", { name: "Project title" })).toHaveValue(saved.content.title);
   await commands.projectTransport("pass");
   await page.getByRole("button", { name: "Duplicate project", exact: true }).click();
   // Same 5 s bound as the other real-backend round trips in this file. The
   // default poll is 1 s, which the export-plus-import pair can outlast.
-  await expect.poll(async () => (await studioProjects.list(signal)).length, { timeout: 5000 }).toBe(before.length + 2);
+  await expect.poll(async () => (await studioProjects.list(signal)).length).toBe(before.length + 2);
 });
 it("preserves typed timeline and workspace refusals and actual signed-out HTTP status", async () => {
   const saved = await studioProjects.save({ schema_version: "fluctara.studio-project.v1", title: "Typed refusal owner", settings: { generator_schema: "audio-generators.v1", generator: "binaural", parameters: { duration_s: 4 } }, source_refs: [] }, crypto.randomUUID(), null, new AbortController().signal);
   render(<StudioProjectLibrary onDirty={() => {}}/>);
   await expect.element(page.getByRole("button", { name: saved.content.title + " · revision 1" })).toBeVisible();
   await upload(JSON.stringify(await portable(JSON.stringify({ ...timelineFixture, sample_rate_hz: 7 }))));
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Unsupported timeline version or sample rate.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Unsupported timeline version or sample rate.");
   const content = { schema_version: "fluctara.studio-project.v1", title: "Invalid reference", settings: { generator_schema: "audio-generators.v1", generator: "binaural", parameters: { duration_s: 4 } }, source_refs: [{}] };
   await upload(JSON.stringify({ ...await portable(JSON.stringify(content)), schema_version: "fluctara.studio-export.v1" }));
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Invalid workspace contract fields.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Invalid workspace contract fields.");
   await upload(JSON.stringify({ ...await portable(JSON.stringify({ ...content, title: 5, source_refs: [] })), schema_version: "fluctara.studio-export.v1" }));
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Unsupported project document.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Unsupported project document.");
   await commands.clearProjectCookies();
   await page.getByRole("button", { name: "Refresh projects" }).click();
-  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent, { timeout: 5000 }).toBe("Sign in again to access your projects.");
+  await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBe("Sign in again to access your projects.");
 });

@@ -8,6 +8,7 @@
 import { defineConfig } from "vitest/config";
 import config from "./vitest.config";
 import { ssgfBrowserCommands, ssgfBrowserProvider } from "../../tests/ssgf-browser-runtime";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 export default defineConfig({
   ...config,
@@ -30,7 +31,7 @@ export default defineConfig({
           api: { port: 63315, strictPort: true },
           include: ["src/components/ssgf/Workspace.browser.test.tsx", "src/lib/ssgf/stream.browser.test.ts"],
           globalSetup: ["./tests/ssgf-browser-runtime.ts"], setupFiles: ["./vitest.setup.ts"],
-          testTimeout: 30_000, fileParallelism: false,
+          testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } }, fileParallelism: false,
           browser: { enabled: true, headless: true, provider: ssgfBrowserProvider(),
             instances: [{ browser: "chromium" }], commands: ssgfBrowserCommands },
         },

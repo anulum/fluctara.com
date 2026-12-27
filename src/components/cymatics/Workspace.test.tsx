@@ -19,7 +19,7 @@ let serial = 0;
 const signal = () => new AbortController().signal;
 const button = (name: string) => screen.getByRole("button", { name });
 const edit = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
-beforeAll(() => startRuntime(), 120_000); afterAll(stopRuntime, 120_000);
+beforeAll(() => startRuntime()); afterAll(stopRuntime);
 beforeEach(async () => {
   selectAccount(0); await cymaticsApi.remove(signal());
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));

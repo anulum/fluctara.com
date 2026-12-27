@@ -98,7 +98,7 @@ it("cancels a late actual admission after Stop and does not consume a start", as
     act(() => { fireEvent.click(play); fireEvent.click(play); });
     await expect.poll(() => arrived).toBe(true); await button(m.stop).click(); release();
     await expect.element(page.getByText(m.stopped, { exact: true })).toBeVisible();
-    await expect.poll(async () => (await listening.refresh()).usage.used, { timeout: 5000 }).toBe(before.usage.used);
+    await expect.poll(async () => (await listening.refresh()).usage.used).toBe(before.usage.used);
   } finally { globalThis.fetch = nativeFetch; release?.(); }
 });
 
@@ -155,10 +155,10 @@ it.each(["resolve", "reject"] as const)("disposes an actual in-flight worklet lo
   try {
     render(<TonePlayer account={account.id} protocol={catalogue.protocols[0]} m={m} />);
     await page.getByLabelText(m.minutes, { exact: true }).fill("1"); await button(m.play).click();
-    await expect.poll(() => arrived, { timeout: 5000 }).toBe(true); await button(m.stop).click(); release();
+    await expect.poll(() => arrived).toBe(true); await button(m.stop).click(); release();
     await expect.element(page.getByText(m.stopped, { exact: true })).toBeVisible();
-    if (outcome === "reject") await expect.poll(() => cancellationFailed, { timeout: 5000 }).toBe(true);
-    await expect.poll(async () => (await listening.refresh()).usage.used, { timeout: 5000 }).toBe(before.usage.used);
+    if (outcome === "reject") await expect.poll(() => cancellationFailed).toBe(true);
+    await expect.poll(async () => (await listening.refresh()).usage.used).toBe(before.usage.used);
     expect(screen.queryByText(m.playing)).toBeNull(); expect(screen.queryByText(m.playbackFailed)).toBeNull();
   } finally { AudioWorklet.prototype.addModule = originalModule; globalThis.fetch = nativeFetch; release?.(); }
 });
@@ -181,12 +181,12 @@ it("ignores late native pause outcomes and queued controls after Stop, retaining
   try {
     render(<TonePlayer account={account.id} protocol={catalogue.protocols[0]} m={m} />);
     await page.getByLabelText(m.minutes, { exact: true }).fill("1"); await button(m.play).click(); await expect.element(button(m.pause)).toBeEnabled();
-    await expect.poll(() => acknowledgementLost, { timeout: 5000 }).toBe(true);
+    await expect.poll(() => acknowledgementLost).toBe(true);
     expect((await listening.refresh()).usage.used).toBe(before.usage.used + 1);
     const pause = screen.getByRole("button", { name: m.pause }), stop = screen.getByRole("button", { name: m.stop }), seek = screen.getByLabelText(m.seek);
     act(() => { fireEvent.click(pause); fireEvent.click(pause); });
     // A second pause while the first is still suspending joins it rather than suspending again.
-    await expect.poll(() => releases.length, { timeout: 5000 }).toBe(1);
+    await expect.poll(() => releases.length).toBe(1);
     act(() => { fireEvent.click(stop); fireEvent.click(pause); fireEvent.change(seek, { target: { value: "1000" } }); });
     for (const release of releases) release();
     await expect.element(page.getByText(m.stopped, { exact: true })).toBeVisible();

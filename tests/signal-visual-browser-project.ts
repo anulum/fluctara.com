@@ -9,6 +9,7 @@ import type { ViteUserConfig } from "vitest/config";
 import { signalVisualBrowserProvider } from "./signal-visual-browser-provider";
 import { signalVisualBrowserCommands } from "./signal-visual-browser-commands";
 import { cymaticsBrowserCommands } from "./cymatics-browser-runtime";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "../config/test/limits";
 
 /** Qualify native visibility, audio and canvas under both aggregate and dedicated gates. */
 export function signalBrowserProject(config: Pick<ViteUserConfig, "resolve" | "oxc">) {
@@ -17,7 +18,7 @@ export function signalBrowserProject(config: Pick<ViteUserConfig, "resolve" | "o
     test: { name: "actual-signal-browser", include: ["tests/signal-visual*.browser.test.{ts,tsx}"],
       sequence: { groupOrder: 3 },
       exclude: ["tests/signal-visual-player.browser.test.tsx"],
-      setupFiles: ["./vitest.setup.ts"], testTimeout: 15000, fileParallelism: false,
+      setupFiles: ["./vitest.setup.ts"], testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } }, fileParallelism: false,
       browser: { enabled: true, headless: false, provider: signalVisualBrowserProvider(),
         instances: [{ browser: "chromium" as const }], commands: signalVisualBrowserCommands },
     },
@@ -33,7 +34,7 @@ export function signalPlayerProject(config: Pick<ViteUserConfig, "resolve" | "ox
       // Keep the finite backend alive by running before the lengthy jsdom group.
       sequence: { groupOrder: 1 },
       globalSetup: ["./tests/signal-visual-player-runtime.ts"], setupFiles: ["./vitest.setup.ts"],
-      testTimeout: 15000, fileParallelism: false,
+      testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } }, fileParallelism: false,
       browser: { enabled: true, headless: false, provider: signalVisualBrowserProvider(),
         instances: [{ browser: "chromium" as const }], commands: { ...signalVisualBrowserCommands, ...cymaticsBrowserCommands } },
     },

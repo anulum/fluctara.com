@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { verifyLibraryTransition } from "./library-transition";
 import { DatabaseSync } from "node:sqlite";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 interface SeededAccount {
   id: string;
@@ -268,7 +269,7 @@ test.describe("Chain C4 — Real purchase to download", () => {
             ...process.env,
             PYTHONPATH: resolve(BACKEND_ROOT, "src"),
           },
-          timeout: 30_000,
+          timeout: HANGING_STEP_MS,
         },
       );
       expect(result.status).toBe(2);

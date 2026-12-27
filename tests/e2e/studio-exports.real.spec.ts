@@ -12,6 +12,7 @@ import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { test as base, expect } from "@playwright/test";
 import { forwardToBackend } from "../forward-to-backend";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 /** Keep application assets local and forward only API calls to actual owned authentication/DSP. */
 const test = base.extend({
@@ -60,7 +61,7 @@ for (const kind of ["generator", "timeline"] as const) {
       const response = await admission;
       expect(response.status()).toBe(202);
       const admitted = await response.json() as { operation_id: string };
-      await expect(exports.getByRole("status").filter({ hasText: "Export completed" })).toBeVisible({ timeout: 30000 });
+      await expect(exports.getByRole("status").filter({ hasText: "Export completed" })).toBeVisible();
       const downloadable = page.waitForResponse(value => value.url().includes(`/${admitted.operation_id}/download`) && value.request().method() === "GET");
       const saved = page.waitForEvent("download");
       await exports.getByRole("button", { name: "Download verified audio", exact: true }).click();
@@ -72,7 +73,7 @@ for (const kind of ["generator", "timeline"] as const) {
       const decoded: { frames: number; channels: number; rate: number; finite: boolean } = JSON.parse(
         execFileSync(resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA", ".venv/bin/python"),
           ["-B", "-c", "import json,sys,numpy as np,soundfile as sf; x,r=sf.read(sys.argv[1],always_2d=True); print(json.dumps(dict(frames=len(x),channels=x.shape[1],rate=r,finite=bool(np.isfinite(x).all()))))", path!],
-          { encoding: "utf8", timeout: 10000 }).trim()
+          { encoding: "utf8", timeout: HANGING_STEP_MS }).trim()
       );
       expect(decoded).toEqual({ frames: 8820, channels: 2, rate: 44100, finite: true });
       expect(download.suggestedFilename()).toBe(`${admitted.operation_id}.${format}`);

@@ -17,13 +17,13 @@ const m = ssgfMessages("en"), signal = () => new AbortController().signal;
 const button = (name: string) => screen.getByRole("button", { name });
 const restButton = (name: string) => within(screen.getByRole("region", { name: m.rest })).getByRole("button", { name });
 const edit = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name, { exact: true }), { target: { value } });
-beforeAll(() => startRuntime(), 120_000); afterAll(stopRuntime, 120_000);
+beforeAll(() => startRuntime()); afterAll(stopRuntime);
 beforeEach(async () => { selectAccount(0); await ssgfApi.reset(signal()); await ssgfApi.remove(signal()); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 
 async function open() {
   const view = render(<Workspace messages={m} />);
-  await waitFor(() => expect(button(m.save)).toBeEnabled(), { timeout: 5000 });
+  await waitFor(() => expect(button(m.save)).toBeEnabled());
   return view;
 }
 async function init() {

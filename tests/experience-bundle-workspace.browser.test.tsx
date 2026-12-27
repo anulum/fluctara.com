@@ -16,7 +16,7 @@ import ExperiencePage from "../src/app/studio/experience/page";
 import vectorText from "./fixtures/experience-bundles.json?raw";
 import { nativeExperience, nativeExperienceJob, type ExperienceBrowserFixture } from "./experience-bundle-browser-fixtures";
 let fixture: ExperienceBrowserFixture;
-beforeAll(async () => { const user = await commands.selectCymaticsAccount(1); fixture = await nativeExperience(user.id); }, 30000);
+beforeAll(async () => { const user = await commands.selectCymaticsAccount(1); fixture = await nativeExperience(user.id); });
 beforeEach(async () => { await commands.selectCymaticsAccount(1); });
 afterEach(() => { cleanup(); });
 const cacheKey = "fluctara.experience-issuer-pins.v1";
@@ -52,7 +52,7 @@ it("opens original file input without autosave, starts only deliberate native pl
   await page.getByRole("button", { name: "Close local experience" }).click();
   expect(audio.paused).toBe(true); expect(document.querySelector("audio")).toBeNull();
   await expect.element(input).toHaveFocus();
-}, 20000);
+});
 
 it("keeps the verified previous workspace on invalid replacement and can open while signed out", async () => {
   await commands.clearExperienceCookies();
@@ -277,7 +277,7 @@ it("keeps the same save identity across genuine wrong-operation refusal and an u
     await expect.element(page.getByRole("status").filter({ hasText: "Saved independent project" })).toBeVisible();
     expect((await studioProjects.list(new AbortController().signal)).length).toBe(before + 1);
   } finally { await commands.releaseCymaticsResponse("uncertain-save"); }
-}, 30000);
+});
 
 it("shows genuine original companions without retrieving paid bytes", async () => {
   await commands.seedExperiencePurchases(fixture.owner, 1);
@@ -290,7 +290,7 @@ it("shows genuine original companions without retrieving paid bytes", async () =
   await expect.element(page.getByRole("region", { name: "Reference companions" })).toBeVisible();
   await expect.element(page.getByText(`Purchase ${purchase.purchase_id}:`, { exact: false })).toBeVisible();
   expect(document.querySelector("audio")?.paused).toBe(true);
-}, 30000);
+});
 
 /** Corrupt bytes in-place inside one stored ZIP member and re-sign manifest.json with a test Ed25519 key. */
 async function corruptMemberAndResign(
@@ -476,7 +476,7 @@ it("shows native timeline/AV profile metadata and actual decoder refusals withou
     if (retained !== null) localStorage.setItem(cacheKey, retained);
     else localStorage.removeItem(cacheKey);
   }
-}, 45000);
+});
 
 
 it.each(["flac", "mp3", "audiovisual"] as const)("manually decodes the actual native %s file without implicit output", async format => {
@@ -499,4 +499,4 @@ it.each(["flac", "mp3", "audiovisual"] as const)("manually decodes the actual na
   }
   await page.getByRole("button", { name: "Close local experience" }).click();
   expect(audio.paused).toBe(true); expect(document.querySelector("audio,video")).toBeNull();
-}, 30000);
+});

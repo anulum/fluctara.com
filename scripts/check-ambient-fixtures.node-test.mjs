@@ -172,7 +172,7 @@ test("the CLI entry point reports a missing backend interpreter and stays silent
     cwd: root,
     env: { ...process.env, FLUCTARA_E2E_BACKEND_ROOT: missingBackend },
     encoding: "utf8",
-    timeout: 60_000,
+    timeout: 600_000,
   });
   assert.equal(run.status, 1);
   assert.match(run.stdout, /could not render/);
@@ -180,7 +180,7 @@ test("the CLI entry point reports a missing backend interpreter and stays silent
   const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
     cwd: root,
     encoding: "utf8",
-    timeout: 60_000,
+    timeout: 600_000,
   });
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stdout, "");

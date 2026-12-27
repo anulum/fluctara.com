@@ -19,8 +19,8 @@ let account = "";
 beforeAll(async () => {
   await startRuntime("tests/e2e/serve_evidence_findings_runtime.py");
   account = (await actualJson("/api/v1/auth/me") as { id: string }).id;
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); globalThis.fetch = runtimeFetch; selectAccount(0); localStorage.removeItem(SESSION_EPOCH_KEY); });
 const mount = (owner = account, language = "en") => render(<Workspace account={owner} generation={findingSessionGeneration()} messages={findingMessages(language)} language={language} />);
 const value = (element: HTMLElement, text: string) => fireEvent.change(element, { target: { value: text } });
@@ -68,7 +68,7 @@ it("creates, corrects, reads history and integrity, then confirms an actual term
   expect(screen.queryByRole("button", { name: "Correct this finding" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Read reports" }));
   expect(await screen.findByText("Hidden by the privacy threshold")).toBeInTheDocument();
-}, 30_000);
+});
 
 it("shows actual empty Slovak data and unavailable source choices", async () => {
   selectAccount(1); const bob = (await actualJson("/api/v1/auth/me") as { id: string }).id;
@@ -140,7 +140,7 @@ it("submits complete declared references and a contradiction, corrects its time 
   fireEvent.click(screen.getByRole("button", { name: "Confirm action" }));
   await screen.findByRole("article", { name: "finding.complete-form · Revision 3" });
   expect(screen.getByText("This terminal finding cannot be corrected or changed again.")).toBeVisible();
-}, 30_000);
+});
 
 it("filters real owner data, looks up an exact owned source and rejects incomplete form submissions", async () => {
   mount(); await screen.findByRole("button", { name: "Open finding finding.alice.0" });

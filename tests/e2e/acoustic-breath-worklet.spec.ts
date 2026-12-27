@@ -290,7 +290,7 @@ test.describe("Zero-hardware local acoustic breath-phase AudioWorklet", () => {
     await expect(page.getByRole("button", { name: "Stop Acoustic Sensor" })).toBeVisible();
 
     const consumer = page.getByTestId("breathe-sensor-bus-consumer");
-    await expect(consumer).toBeVisible({ timeout: 10_000 });
+    await expect(consumer).toBeVisible();
     await expect(consumer).toContainText("browser:acoustic-breath:");
 
     await page.getByRole("button", { name: "Stop Acoustic Sensor" }).click();

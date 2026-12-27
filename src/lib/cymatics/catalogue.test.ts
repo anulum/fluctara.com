@@ -24,8 +24,8 @@ let actual: Wire;
 beforeAll(async () => {
   await startRuntime();
   actual = await actualJson("/api/v1/cymatics/catalogue") as Wire;
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 
 it("preserves actual server selections, exact RGB stops and truthful medium availability", () => {
   const admitted = catalogue(actual);

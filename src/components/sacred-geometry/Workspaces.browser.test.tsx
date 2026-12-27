@@ -98,7 +98,7 @@ it("steps on both transports, reports manual input and clears it on withdrawal",
   await act(() => choose(false));
   await screen.findByText("Start simulation");
   await signOut();
-}, 30000);
+});
 
 it("draws geometry and active petals before and during motion, then releases audio and socket", async () => {
   render(<GeometryPage />);
@@ -140,7 +140,7 @@ it("draws geometry and active petals before and during motion, then releases aud
   await button("Connect live socket").click();
   await screen.findByText("Disconnect live socket");
   await signOut();
-}, 45000);
+});
 
 it("withholds all three workspaces with expired cookies", async () => {
   await commands.clearArsisAccount();
@@ -151,7 +151,7 @@ it("withholds all three workspaces with expired cookies", async () => {
       <SacredGeometryWorkspace />
     </>,
   );
-  await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(3), { timeout: 8000 });
+  await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(3));
 });
 
 it("reports an invalid account clock and refreshes the local time when returning", async () => {
@@ -252,7 +252,7 @@ it("reports expired access on every geometry control without changing the last v
   }
   fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "cosmic" } });
   await screen.findByText("Could not update Sacred Geometry configuration.");
-}, 30000);
+});
 
 it("cannot present a stale image after the field is disposed", async () => {
   const source = document.createElement("canvas");

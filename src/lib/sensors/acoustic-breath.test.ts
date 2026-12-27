@@ -26,6 +26,7 @@ import {
   type AcousticBreathTelemetry,
   type BreathWorkletNodeLike,
 } from "./acoustic-breath";
+import { HANGING_STEP_MS } from "../../../config/test/limits";
 
 function makeDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -370,7 +371,7 @@ describe("startAcousticBreathSession unified lifetime, integrity & failure paths
 
     await vi.waitFor(() => {
       expect(trackStop).toHaveBeenCalledTimes(0);
-    });
+    }, { timeout: HANGING_STEP_MS });
     controller.abort();
     expect(trackStop).toHaveBeenCalledTimes(1);
     expect(close).toHaveBeenCalledTimes(1);

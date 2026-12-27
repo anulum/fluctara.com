@@ -17,7 +17,7 @@ const repository = process.cwd(), script = resolve("benchmarks/studio-exports.mj
 
 /** Invoke the actual benchmark command with a finite lifetime and caller-owned output. */
 function run(args, cwd = repository) {
-  return spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", timeout: 20000 });
+  return spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", timeout: 600_000 });
 }
 
 test("actual benchmark records all nine continuous workloads and the interrupted glide and never overwrites a receipt", () => {

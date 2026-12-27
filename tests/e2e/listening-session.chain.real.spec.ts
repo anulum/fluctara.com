@@ -14,6 +14,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, type Download, type Page } from "@playwright/test";
 import { progressMessages } from "../../src/lib/progress/messages";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 interface SeededAccount {
   token: string;
@@ -218,7 +219,6 @@ test.describe("Chain C2 — Real listening session", () => {
     page,
   }) => {
     // Accommodates the genuine >= 60 s server-timed delivery interval (no fake clock).
-    test.setTimeout(180_000);
     const state = readState();
     expect(state.native_engine.has_rust).toBe(true);
     const listenerId = state.listener.user.id;
@@ -247,7 +247,7 @@ test.describe("Chain C2 — Real listening session", () => {
             PYTHONPATH: resolve(backendRoot, "src"),
           },
           encoding: "utf8",
-          timeout: 30_000,
+          timeout: HANGING_STEP_MS,
         },
       );
       expect(refused.status).toBe(2);
@@ -475,7 +475,7 @@ test.describe("Chain C2 — Real listening session", () => {
 
     await expect(
       page.getByText("Ready: Noise · revision 1. Press Play to listen."),
-    ).toBeVisible({ timeout: 30_000 });
+    ).toBeVisible({ timeout: HANGING_STEP_MS });
     await expect(capacityRegion.getByRole("status")).toContainText("99 of 100");
 
     const [wavDownload] = await Promise.all([

@@ -17,8 +17,8 @@ import EvidenceFindingsPage from "./page";
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request: async (_name: string, action: () => Promise<unknown>) => action() } });
   await startRuntime("tests/e2e/serve_evidence_findings_runtime.py");
-}, 120_000);
-afterAll(stopRuntime, 120_000); afterEach(cleanup);
+});
+afterAll(stopRuntime); afterEach(cleanup);
 
 it("renders an actual static English authentication state without browser storage", () => {
   vi.stubGlobal("window", undefined);
@@ -38,15 +38,15 @@ async function switchAccount(index: number | null) {
 it("hydrates actual authentication, discards foreign records and observes sign-out", async () => {
   render(<EvidenceFindingsPage />);
   expect(screen.getByText("Checking account…")).toBeVisible();
-  await screen.findByRole("button", { name: "Open finding finding.alice.0" }, { timeout: 10_000 });
+  await screen.findByRole("button", { name: "Open finding finding.alice.0" });
   expect(screen.getByRole("link", { name: "Open evidence inspector" })).toHaveAttribute("href", "/maps");
   expect(screen.getByRole("link", { name: "Open claims" })).toHaveAttribute("href", "/evidence/claims");
   await switchAccount(1);
-  await waitFor(() => expect(screen.getByText("No findings match these filters.")).toBeVisible(), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByText("No findings match these filters.")).toBeVisible());
   expect(screen.queryByRole("button", { name: "Open finding finding.alice.0" })).toBeNull();
   await act(async () => { setInterfaceLanguage("sk"); });
   await screen.findByRole("heading", { name: "Evidencia nálezov" });
   await switchAccount(null);
   await screen.findByRole("link", { name: "Prihlás sa a zobraz svoje nálezy" });
   expect(screen.queryByRole("button", { name: "Nový nález" })).toBeNull();
-}, 30_000);
+});

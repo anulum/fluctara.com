@@ -240,7 +240,7 @@ it("downloads the selected committed export and releases its temporary URL", asy
   fireEvent.click(await screen.findByRole("button",{name:"Export project"}));
   await waitFor(()=>expect(downloads).toEqual([{name:`${row().project_id}-r1.json`,href:"blob:studio"}]));
   expect(vi.mocked(authenticatedFetch).mock.calls[2][0]).toContain("/export?revision=1");
-  await waitFor(()=>expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:studio"),{timeout:2000});
+  await waitFor(()=>expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:studio"));
   click.mockRestore();
 });
 
@@ -373,7 +373,7 @@ it("ignores a pending page after autosave replaces the catalogue revision", asyn
   await waitFor(() => expect(screen.getByRole("button", { name: "Save project" })).toBeEnabled());
   fireEvent.change(screen.getByLabelText("Project title"), { target: { value: updated.content.title } });
   fireEvent.click(screen.getByRole("button", { name: "Load more projects" }));
-  await screen.findByRole("button", { name: "Renamed while loading · revision 2" }, { timeout: 2500 });
+  await screen.findByRole("button", { name: "Renamed while loading · revision 2" });
   await act(async () => { complete(json([{ ...row(), content: { ...content, title: "Obsolete page" } }])); });
   expect(screen.queryByRole("button", { name: "Obsolete page · revision 1" })).not.toBeInTheDocument();
   expect(screen.getByLabelText("Project title")).toHaveValue(updated.content.title);

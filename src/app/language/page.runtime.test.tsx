@@ -17,8 +17,8 @@ import LanguagePage from "./page";
 
 beforeAll(async () => {
   await startRuntime();
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(async () => {
   cleanup();
   globalThis.fetch = runtimeFetch;
@@ -52,7 +52,7 @@ it("keeps Slovak controls but uses the default text when the catalogue and profi
   expect(interrupted).toEqual(new Set(routes));
   expect(screen.getByLabelText("Jazyk rozhrania")).toBeVisible();
   expect(document.documentElement.lang).toBe("sk");
-}, 60_000);
+});
 
 it("uses Slovak for a lost save reply and allows retry without claiming success", async () => {
   await api.setPreferenceProfile({ language: "sk" });
@@ -69,4 +69,4 @@ it("uses Slovak for a lost save reply and allows retry without claiming success"
   fireEvent.click(save);
   expect(await screen.findByText("Uložené")).toBeVisible();
   expect(profileSettings(await api.getPreferenceProfile()).language).toBe("sk");
-}, 60_000);
+});

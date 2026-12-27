@@ -39,7 +39,7 @@ it("says nothing about a script that fails after the reader has left the 3D view
   render(<SensoryBodyMap {...props} />);
   press("3D volume");
   press("2D atlas");
-  await waitFor(() => expect(failed).toEqual(["inspector"]), { timeout: 10_000 });
+  await waitFor(() => expect(failed).toEqual(["inspector"]));
   // The rejected import settles before the next frame.
   await new Promise(requestAnimationFrame);
   await new Promise(requestAnimationFrame);

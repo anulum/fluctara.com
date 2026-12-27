@@ -17,8 +17,8 @@ beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   await startRuntime();
-}, 120_000);
-afterAll(async () => { await stopRuntime(); vi.unstubAllGlobals(); }, 120_000);
+});
+afterAll(async () => { await stopRuntime(); vi.unstubAllGlobals(); });
 afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 
 it("shows actual tier eligibility, recovers a real failed membership read and preserves skip-link admission", async () => {
@@ -33,10 +33,10 @@ it("shows actual tier eligibility, recovers a real failed membership read and pr
     return response;
   };
   const view = render(<PathnameContext value="/ssgf"><MembershipAccessProvider><AppHeader /><main>Geometry route</main></MembershipAccessProvider></PathnameContext>);
-  await screen.findByText(/Membership could not be verified/, {}, { timeout: 10_000 });
+  await screen.findByText(/Membership could not be verified/);
   refuse = false;
   fireEvent.click(screen.getByRole("button", { name: "Retry membership" }));
-  await waitFor(() => expect(screen.getByRole("navigation", { name: "Primary" }).querySelector('a[href="/devices"]')).toHaveTextContent("PREMIUM"), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByRole("navigation", { name: "Primary" }).querySelector('a[href="/devices"]')).toHaveTextContent("PREMIUM"));
   expect(observed).toBe(2);
   expect(screen.getByText(/PRO plan feature · outside your current membership/)).toBeVisible();
   expect(screen.getByRole("link", { name: "Compare the plans" })).toHaveAttribute("href", "/membership");
@@ -53,7 +53,7 @@ it("shows actual tier eligibility, recovers a real failed membership read and pr
   await act(async () => { await new Promise<void>((done) => requestAnimationFrame(() => done())); });
   expect(screen.queryByRole("main")).toBeNull();
   expect(link).toHaveAttribute("href", "/ssgf");
-}, 30_000);
+});
 
 it("serialises actual sign-out requests, labels lost acknowledgements and confirms an explicit retry", async () => {
   let release!: () => void, received = 0;
@@ -67,14 +67,14 @@ it("serialises actual sign-out requests, labels lost acknowledgements and confir
     return response;
   };
   render(<PathnameContext value="/ssgf"><MembershipAccessProvider><AppHeader /></MembershipAccessProvider></PathnameContext>);
-  await screen.findByRole("link", { name: "Your membership" }, { timeout: 10_000 });
+  await screen.findByRole("link", { name: "Your membership" });
   const button = screen.getByRole("button", { name: "Sign out" });
   act(() => { fireEvent.click(button); fireEvent.click(button); });
   await waitFor(() => expect(received).toBe(1));
   expect(button).toBeDisabled(); release();
-  await screen.findByRole("alert", {}, { timeout: 5000 });
+  await screen.findByRole("alert");
   expect(button).toBeEnabled();
   fireEvent.click(button);
-  await waitFor(() => expect(screen.queryByRole("link", { name: "Your membership" })).toBeNull(), { timeout: 5000 });
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Your membership" })).toBeNull());
   expect(received).toBe(2);
-}, 30_000);
+});

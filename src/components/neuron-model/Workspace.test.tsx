@@ -24,8 +24,8 @@ beforeAll(async () => {
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createUrl });
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeUrl });
   await startRuntime();
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 beforeEach(async () => {
   selectAccount(0); await neuronModelApi.remove(signal());
   createUrl.mockClear(); revokeUrl.mockClear();
@@ -33,7 +33,7 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 
 async function ready() {
-  await waitFor(() => expect(button(messages.save)).toBeEnabled(), { timeout: 10_000 });
+  await waitFor(() => expect(button(messages.save)).toBeEnabled());
 }
 
 it("performs all real operations and exports the actual run before clearing personal results", async () => {

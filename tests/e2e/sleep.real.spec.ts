@@ -26,7 +26,7 @@ async function install(page: Page, index: number) {
 }
 /** Await the admitted actual journal within the existing 15-second request contract, then its idle control. */
 async function ready(page: Page) {
-  await page.getByRole("region", { name: m.sleep, exact: true }).waitFor({ state: "visible", timeout: 15_000 });
+  await page.getByRole("region", { name: m.sleep, exact: true }).waitFor({ state: "visible" });
   await expect(page.getByRole("button", { name: m.refresh, exact: true })).toBeEnabled();
 }
 test.beforeEach(async ({ page }, info) => {
@@ -276,16 +276,15 @@ test.describe("continuous multi-slice sleep audio playback in Chromium", () => {
     await page.getByRole("button", { name: m.audioRender }).click();
 
     const audio = page.locator("audio");
-    await expect(audio).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(/#\d+ ·/)).toBeVisible({ timeout: 15_000 });
+    await expect(audio).toBeVisible();
+    await expect(page.getByText(/#\d+ ·/)).toBeVisible();
     await expect(audio).toHaveAttribute("src", /^blob:/);
 
     // The player advances by itself, and Chromium plays the first two slices, each from its own source.
-    await expect(page.getByText(/#([2-9]|\d{2,}) ·/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/#([2-9]|\d{2,}) ·/)).toBeVisible();
     await expect.poll(
       () => page.evaluate(() => Object.entries((window as unknown as { heard: Record<string, number> }).heard)
         .filter(([src, seconds]) => src.startsWith("blob:") && seconds > 0.05).length),
-      { timeout: 10_000 },
     ).toBeGreaterThanOrEqual(2);
     expect(renderedSlices.length).toBeGreaterThanOrEqual(2);
     expect(renderedSlices[0].peakHeader).toBe("-11.06");
@@ -297,7 +296,7 @@ test.describe("continuous multi-slice sleep audio playback in Chromium", () => {
     await page.getByRole("button", { name: m.tmrNewPlan }).click();
     await page.getByLabel(m.tmrTopic).fill("Chromium live-EEG boundary check");
     await page.getByRole("button", { name: m.tmrCreatePlan }).click();
-    await expect(page.getByText(m.tmrGatedRequiresLiveEeg)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(m.tmrGatedRequiresLiveEeg)).toBeVisible();
     await expect(page.getByRole("button", { name: /Evaluate N2\/N3/i })).toHaveCount(0);
     await page.getByRole("button", { name: m.tmrDeletePlan }).click();
   });

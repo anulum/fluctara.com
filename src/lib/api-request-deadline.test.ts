@@ -16,6 +16,7 @@ import { loadOverview } from "./progress/client";
 import { sessionEpoch } from "./session-transition";
 import { SleepClient } from "./sleep/client";
 import { fetchRoomSnapshot } from "./together/client";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 const TIMEOUT_MESSAGE = "Request timed out. Please try again.";
 const EXPORT = "/api/v1/privacy/sovereignty/export";
@@ -52,7 +53,7 @@ function sendJson(response: ServerResponse, payload: object = { csrf: "rotated",
 }
 
 async function waitForHeader(path: string): Promise<void> {
-  await vi.waitFor(() => expect(observedHeaders.has(path)).toBe(true), { timeout: 4_000 });
+  await vi.waitFor(() => expect(observedHeaders.has(path)).toBe(true), { timeout: HANGING_STEP_MS });
 }
 
 beforeEach(async () => {
@@ -215,7 +216,7 @@ describe("browser cancellation compatibility", () => {
     await rejected;
     await vi.waitFor(() => {
       for (const path of paths) expect(cancelledBodies).toContain(path);
-    });
+    }, { timeout: HANGING_STEP_MS });
   });
 
   it("disconnects the retained audio caller after success and refusal", async () => {
@@ -283,7 +284,7 @@ describe("finite authenticated transport", () => {
     await vi.waitFor(() => {
       expect(cancelledBodies).toContain("/cancel-json");
       expect(cancelledBodies).toContain("/cancel-raw");
-    });
+    }, { timeout: HANGING_STEP_MS });
   });
 
   it("completes signalled JSON and native raw requests without AbortSignal.any", async () => {
@@ -298,7 +299,7 @@ describe("finite authenticated transport", () => {
 
   it("discards an unread error body when an export is refused", async () => {
     await expect(api.downloadPrivacyExport("human")).rejects.toThrow("Export failed (403)");
-    await vi.waitFor(() => expect(cancelledBodies).toContain(EXPORT));
+    await vi.waitFor(() => expect(cancelledBodies).toContain(EXPORT), { timeout: HANGING_STEP_MS });
   });
 
   it("completes an authenticated retry after the original body breaks", async () => {
@@ -374,7 +375,7 @@ describe("finite authenticated transport", () => {
     await waitForHeader(REFRESH);
     caller.abort(cause);
     await rejected;
-    await vi.waitFor(() => expect(cancelledBodies).toContain(REFRESH));
+    await vi.waitFor(() => expect(cancelledBodies).toContain(REFRESH), { timeout: HANGING_STEP_MS });
     expect(requested.get("/cancel-rotation")).toBe(1);
   });
 
@@ -385,7 +386,7 @@ describe("finite authenticated transport", () => {
     afterRefreshBody = () => caller.abort(cause);
     await expect(authenticatedJson("/cancel-after-rotation", { signal: caller.signal }))
       .rejects.toBe(cause);
-    await vi.waitFor(() => expect(localStorage.getItem("fluctara_csrf")).toBe("rotated"));
+    await vi.waitFor(() => expect(localStorage.getItem("fluctara_csrf")).toBe("rotated"), { timeout: HANGING_STEP_MS });
     expect(requested.get("/cancel-after-rotation")).toBe(1);
   });
 
@@ -418,6 +419,6 @@ describe("finite authenticated transport", () => {
       for (const path of ["/json", "/error", EXPORT, "/write", "/retry", "/raw", "/no-headers"]) {
         expect(cancelledBodies).toContain(path);
       }
-    });
+    }, { timeout: HANGING_STEP_MS });
   }, API_REQUEST_TIMEOUT_MS + 12_000);
 });

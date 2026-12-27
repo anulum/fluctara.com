@@ -169,7 +169,7 @@ test("switches Contemplative <-> Instrumentation over live Web Audio with review
 
   const beforeSwitch = await page.evaluate(async () => {
     const w = window as unknown as { __fluctaraAppAudioContexts?: AudioContext[] };
-    const deadline = Date.now() + 2000;
+    const deadline = Date.now() + 120_000;
     while (Date.now() < deadline) {
       const active = (w.__fluctaraAppAudioContexts ?? []).find((c) => c.state === "running");
       if (active) {

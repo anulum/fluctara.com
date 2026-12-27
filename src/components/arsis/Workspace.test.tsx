@@ -18,7 +18,7 @@ const m = arsisMessages("en"); const signal = () => new AbortController().signal
 let api: ArsisClient;
 const button = (name: string) => screen.getByRole("button", { name });
 const edit = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name, { exact: true }), { target: { value } });
-beforeAll(() => startRuntime(), 120000); afterAll(stopRuntime, 120000);
+beforeAll(() => startRuntime()); afterAll(stopRuntime);
 beforeEach(async () => {
   selectAccount(0); api = new ArsisClient(String(object(await actualJson("/api/v1/auth/me")).id));
   await api.save({ ...await api.load(signal()), preferred_goals: [] }, signal());

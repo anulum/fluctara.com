@@ -22,8 +22,8 @@ const { router, visited } = recordingRouter();
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(async () => { await act(waitForRuntimeRequests); cleanup(); });
 
 /** Open the page of a signed-out person whose browser still holds the key of an interrupted deletion. */
@@ -50,7 +50,7 @@ it("says why an ended deletion cannot be resumed, and leaves for sign-in only wh
 
   fireEvent.click(screen.getByRole("button", { name: "Finish: return to sign in" }));
   await waitFor(() => expect(visited).toContain("/login"));
-}, 60_000);
+});
 
 it("offers the retry again after another refusal, and shows the receipt once the deletion is complete", async () => {
   await openResumed("k".repeat(400));
@@ -71,4 +71,4 @@ it("offers the retry again after another refusal, and shows the receipt once the
   await act(waitForRuntimeRequests);
   selectAccount(0);
   await expect(api.me()).rejects.toThrow("Invalid or expired token");
-}, 60_000);
+});

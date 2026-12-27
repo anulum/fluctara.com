@@ -35,7 +35,7 @@ test("takes a native saved experience into a separate workspace, then reopens si
     const exports = editor.getByRole("region", { name: "Audio exports" });
     await exports.getByLabel("Master precision", { exact: true }).selectOption("24");
     await exports.getByRole("button", { name: "Create audio export", exact: true }).click();
-    await expect(exports.getByRole("status").filter({ hasText: "Export completed" })).toBeVisible({ timeout: 30000 });
+    await expect(exports.getByRole("status").filter({ hasText: "Export completed" })).toBeVisible();
     const privateButton = exports.getByRole("button", { name: "Download private experience", exact: true });
     await expect(privateButton).toBeEnabled();
     const downloaded = page.waitForEvent("download");

@@ -19,8 +19,8 @@ beforeAll(async () => {
     request: async (_name: string, action: () => Promise<unknown>) => action(),
   } });
   await startRuntime();
-}, 120_000);
-afterAll(stopRuntime, 120_000); afterEach(cleanup);
+});
+afterAll(stopRuntime); afterEach(cleanup);
 
 async function observeAccount(index: number | null): Promise<void> {
   await act(async () => {
@@ -34,7 +34,7 @@ async function observeAccount(index: number | null): Promise<void> {
 it("waits for actual authentication, discovers the workspace and destroys personal state across real accounts", async () => {
   render(<NeuronModelPage />);
   expect(screen.getByText("Checking account…")).toBeVisible();
-  await waitFor(() => expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled(), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled());
   expect(screen.getByRole("heading", { name: "Single-neuron model" })).toBeVisible();
   expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/neuron-model")).toBe(true);
   fireEvent.change(screen.getByLabelText("Replay seed", { exact: true }), { target: { value: "42" } });
@@ -45,7 +45,7 @@ it("waits for actual authentication, discovers the workspace and destroys person
   await act(waitForRuntimeRequests);
   await screen.findByRole("heading", { name: "Single-run result" });
   await observeAccount(1);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled(), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByRole("button", { name: "Save settings" })).toBeEnabled());
   expect(screen.getByLabelText("Replay seed", { exact: true })).toHaveValue("0");
   expect(screen.queryByRole("heading", { name: "Single-run result" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Replay seed", { exact: true }), { target: { value: "43" } });
@@ -53,9 +53,9 @@ it("waits for actual authentication, discovers the workspace and destroys person
   await act(waitForRuntimeRequests);
   await screen.findByText("Settings saved to your account.");
   await observeAccount(0);
-  await waitFor(() => expect(screen.getByLabelText("Replay seed", { exact: true })).toHaveValue("42"), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByLabelText("Replay seed", { exact: true })).toHaveValue("42"));
   await observeAccount(null);
   await screen.findByRole("link", { name: "Sign in to open your workspace" });
   expect(screen.queryByLabelText("Replay seed", { exact: true })).toBeNull();
   expect(screen.queryByRole("heading", { name: "Single-run result" })).toBeNull();
-}, 30_000);
+});

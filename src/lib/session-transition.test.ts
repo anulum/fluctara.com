@@ -8,6 +8,7 @@
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { changesSession, refreshObservedSession, retryObservedSession, sameSessionLineage, sessionEpoch, SESSION_EPOCH_KEY, subscribeSessionChanges, withSessionLock } from "./session-transition";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 /** Every browser lock the module asked for in the current test. */
 const lockNames = new Set<string>();
@@ -34,7 +35,7 @@ it("orders mutations and observes the resulting generation without emitting a re
     ordered.push("logout"); await new Promise<void>((resolve) => { finish = resolve; });
   }, true);
   const login = withSessionLock(async () => { ordered.push("login"); return "account"; }, true);
-  await vi.waitFor(() => expect(ordered).toEqual(["logout"]));
+  await vi.waitFor(() => expect(ordered).toEqual(["logout"]), { timeout: HANGING_STEP_MS });
   finish(); await logout; expect(await login).toBe("account");
   expect(ordered).toEqual(["logout", "login"]);
   expect(sessionEpoch()).not.toBe(old);
@@ -141,7 +142,7 @@ it("keeps a new login waiting until the checked retry response completes", async
   const retry = retryObservedSession(old, async () => {
     await new Promise<void>((resolve) => { finish = resolve; }); return "original account response";
   });
-  await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+  await vi.waitFor(() => expect(finish).toBeTypeOf("function"), { timeout: HANGING_STEP_MS });
   const login = vi.fn().mockResolvedValue(undefined);
   const pending = withSessionLock(login, true);
   await Promise.resolve(); expect(login).not.toHaveBeenCalled();

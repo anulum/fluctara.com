@@ -12,7 +12,7 @@ const admissions = new WeakMap<BrowserCommandContext["page"], Promise<number>>()
 /** Subscribe before the real click; use the existing five-second browser action budget. */
 async function watchRoutingAdmission({ page }: BrowserCommandContext): Promise<void> {
   const pending = page.waitForResponse(response => response.request().method() === "POST" &&
-    new URL(response.url()).pathname === "/api/v1/membership/listening/admissions", { timeout: 5000 })
+    new URL(response.url()).pathname === "/api/v1/membership/listening/admissions")
     .then(response => response.status());
   // Attach a handler immediately; the caller still receives the actual rejection.
   void pending.catch(() => undefined);

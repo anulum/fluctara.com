@@ -11,6 +11,7 @@ import { nativePackets } from "../../../tests/ambient/fixtures";
 import { processor } from "../../../tests/ambient/processor";
 import { AmbientController } from "./controller";
 import type { AmbientStatus } from "./controller";
+import { HANGING_STEP_MS } from "../../../config/test/limits";
 
 const fixture = nativePackets[0];
 function setup() {
@@ -54,7 +55,7 @@ it("takes actual native HTTP PCM through controller custody to the shipped proce
   const h = setup();
   vi.stubGlobal("fetch", vi.fn((_url, init) => Promise.resolve(correlatedResponse(init))));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
-  await vi.waitFor(() => expect(h.states.some((state) => state.state === "playing")).toBe(true));
+  await vi.waitFor(() => expect(h.states.some((state) => state.state === "playing")).toBe(true), { timeout: HANGING_STEP_MS });
   const output = h.host.render(8192);
   expect(output.some((value) => value !== 0)).toBe(true);
   expect(output.every(Number.isFinite)).toBe(true);
@@ -78,7 +79,7 @@ it("re-buffers and arms again when the processor refuses an arm whose frame has 
     return Promise.resolve(correlatedResponse(init));
   }));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
-  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("playing"));
+  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("playing"), { timeout: HANGING_STEP_MS });
   expect(h.host.reports).toContainEqual({ type: "late", generation: 1 });
   expect(h.host.reports).not.toContainEqual({ type: "armed", generation: 1 });
   expect(h.host.reports).toContainEqual({ type: "armed", generation: 2 });
@@ -104,13 +105,13 @@ it("limits outstanding requests across rapid switches and aborts obsolete delive
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
   })));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
-  await vi.waitFor(() => expect(signals).toHaveLength(2));
+  await vi.waitFor(() => expect(signals).toHaveLength(2), { timeout: HANGING_STEP_MS });
   h.controller.start(fixture.source, 2, 4, { contextFrame: 0, contentFrame: 100 });
   expect(signals.every((signal) => signal.aborted)).toBe(true);
-  await vi.waitFor(() => expect(signals.length).toBe(4));
+  await vi.waitFor(() => expect(signals.length).toBe(4), { timeout: HANGING_STEP_MS });
   expect(signals.filter((signal) => !signal.aborted).length).toBe(2);
   h.controller.stop();
-  await vi.waitFor(() => expect(signals.every((signal) => signal.aborted)).toBe(true));
+  await vi.waitFor(() => expect(signals.every((signal) => signal.aborted)).toBe(true), { timeout: HANGING_STEP_MS });
   expect(h.messages.some((message) => message.type === "chunk")).toBe(false);
   expect(h.states.at(-1)?.reservedBytes).toBe(0);
   h.controller.dispose();
@@ -120,7 +121,7 @@ it("reports terminal errors without carrier commands and re-arms after context s
   const h = setup();
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(null, { status: 410 }))));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
-  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("error"));
+  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("error"), { timeout: HANGING_STEP_MS });
   expect(h.states.at(-1)?.message).toContain("410");
   h.context.state = "suspended";
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
@@ -128,7 +129,7 @@ it("reports terminal errors without carrier commands and re-arms after context s
   expect(h.states.at(-1)?.state).toBe("interrupted");
   h.context.state = "running";
   h.context.dispatchEvent(new Event("statechange"));
-  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("error"));
+  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("error"), { timeout: HANGING_STEP_MS });
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
   h.context.state = "closed";
   h.context.dispatchEvent(new Event("statechange"));
@@ -179,10 +180,10 @@ it("ends without arming when the source window expires during delivery", async (
     deliver = () => resolve(correlatedResponse(init));
   })));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
-  await vi.waitFor(() => expect(deliver).toBeTypeOf("function"));
+  await vi.waitFor(() => expect(deliver).toBeTypeOf("function"), { timeout: HANGING_STEP_MS });
   h.context.currentTime = 1;
   deliver!();
-  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("ended"));
+  await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("ended"), { timeout: HANGING_STEP_MS });
   expect(h.messages.some((message) => message.type === "arm")).toBe(false);
   expect(h.states.at(-1)?.reservedBytes).toBe(0);
   expect(h.states.some((state) => state.state === "playing")).toBe(false);
@@ -213,7 +214,7 @@ it("preserves buffered PCM and its cursor across a stopped audio clock", async (
   vi.stubGlobal("fetch", fetch);
   for (const h of [paused, continuous]) {
     h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
-    await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("playing"));
+    await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("playing"), { timeout: HANGING_STEP_MS });
     h.host.render(768);
     h.context.currentTime = 768 / 44100;
   }
@@ -241,12 +242,12 @@ it("accepts bounded pending PCM while paused without aborting its identity", asy
     deliver = () => resolve(correlatedResponse(init));
   })));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
-  await vi.waitFor(() => expect(deliver).toBeTypeOf("function"));
+  await vi.waitFor(() => expect(deliver).toBeTypeOf("function"), { timeout: HANGING_STEP_MS });
   h.context.state = "suspended";
   h.context.dispatchEvent(new Event("statechange"));
   expect(signal?.aborted).toBe(false);
   deliver!();
-  await vi.waitFor(() => expect(h.messages.some((message) => message.type === "chunk")).toBe(true));
+  await vi.waitFor(() => expect(h.messages.some((message) => message.type === "chunk")).toBe(true), { timeout: HANGING_STEP_MS });
   expect(h.messages.some((message) => message.type === "arm")).toBe(false);
   h.context.state = "running";
   h.context.dispatchEvent(new Event("statechange"));
@@ -265,7 +266,7 @@ it.each([false, true])("does not revive interrupted data when subsequently suspe
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
   })));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: fixture.request.start_frame });
-  await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0));
+  await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0), { timeout: HANGING_STEP_MS });
   h.context.state = "suspended";
   h.context.dispatchEvent(new Event("statechange"));
   h.context.state = "interrupted";
@@ -277,7 +278,7 @@ it.each([false, true])("does not revive interrupted data when subsequently suspe
   }
   h.context.state = "running";
   h.context.dispatchEvent(new Event("statechange"));
-  await vi.waitFor(() => expect(signals.some((signal) => !signal.aborted)).toBe(true));
+  await vi.waitFor(() => expect(signals.some((signal) => !signal.aborted)).toBe(true), { timeout: HANGING_STEP_MS });
   expect(h.messages.filter((message) => message.type === "reset")).toHaveLength(2);
   h.controller.dispose();
 });
@@ -293,7 +294,7 @@ it("records what was played, not what was fetched", async () => {
   vi.stubGlobal("fetch", vi.fn((_url, init) => Promise.resolve(correlatedResponse(init))));
   const start = fixture.request.start_frame;
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: start });
-  await vi.waitFor(() => expect(h.states.some((state) => state.state === "playing")).toBe(true));
+  await vi.waitFor(() => expect(h.states.some((state) => state.state === "playing")).toBe(true), { timeout: HANGING_STEP_MS });
 
   const beforePlayback = h.controller.consumption();
   expect(beforePlayback).not.toBeNull();

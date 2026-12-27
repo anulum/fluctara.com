@@ -20,8 +20,8 @@ beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request: async (_name: string, action: () => Promise<unknown>) => action() } });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   await startRuntime();
-}, 120_000);
-afterAll(async () => { await stopRuntime(); vi.unstubAllGlobals(); }, 120_000);
+});
+afterAll(async () => { await stopRuntime(); vi.unstubAllGlobals(); });
 afterEach(cleanup);
 
 async function account(index: number | null) {
@@ -38,14 +38,14 @@ it("routes through actual account confirmation and destroys the previous private
   await cymaticsApi.save(image, new AbortController().signal);
   render(<CymaticsPage />);
   expect(screen.getByText(m.loading)).toBeVisible();
-  await waitFor(() => expect(screen.getByLabelText("m", { exact: true })).toHaveValue(7), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByLabelText("m", { exact: true })).toHaveValue(7));
   expect(screen.getByRole("heading", { name: m.title })).toBeVisible();
   expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/cymatics")).toBe(true);
   fireEvent.change(screen.getByLabelText("m", { exact: true }), { target: { value: "12" } });
   await account(1);
-  await waitFor(() => expect(screen.getByLabelText("m", { exact: true })).toHaveValue(3), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByLabelText("m", { exact: true })).toHaveValue(3));
   await account(0);
-  await waitFor(() => expect(screen.getByLabelText("m", { exact: true })).toHaveValue(7), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByLabelText("m", { exact: true })).toHaveValue(7));
   await account(null); await screen.findByRole("link", { name: m.signIn });
   expect(screen.queryByLabelText("m", { exact: true })).toBeNull();
-}, 30_000);
+});

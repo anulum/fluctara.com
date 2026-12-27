@@ -18,8 +18,8 @@ const signal = () => new AbortController().signal;
 beforeAll(async () => {
   await startRuntime();
   account = (await actualJson("/api/v1/auth/me") as { id: string }).id; client = new SleepClient(account);
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(() => { globalThis.fetch = runtimeFetch; selectAccount(0); localStorage.removeItem(SESSION_EPOCH_KEY); });
 
 it("starts with genuinely empty owner data and then exercises all13 actual operations", async () => {
@@ -96,7 +96,7 @@ it("times out an actually unresponsive request without inventing an empty journa
     new Promise<Response>((_resolve, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true }));
   const start = Date.now(); await expect(client.load(signal())).rejects.toThrow();
   expect(Date.now() - start).toBeGreaterThanOrEqual(14_500);
-}, 20_000);
+});
 
 
 /** Corrupt only a real server acknowledgement to prove that it cannot confirm a different intent. */

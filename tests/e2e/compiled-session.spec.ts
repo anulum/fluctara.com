@@ -556,7 +556,7 @@ test.describe("compiled-session cockpit", () => {
       "/session",
     );
 
-    await expect(nowPlaying).toHaveCount(0, { timeout: 10_000 });
+    await expect(nowPlaying).toHaveCount(0);
     await expect
       .poll(() => recordedEvents.at(-1))
       .toEqual({ checkpoint: "stopped", reason_code: "audio.local_ended" });

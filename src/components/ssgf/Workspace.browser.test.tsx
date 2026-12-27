@@ -84,7 +84,7 @@ it("runs the complete account and independent connection lifecycles on the actua
   fireEvent.click(button(rest, messages.state));
   await waitFor(() => expect(within(rest).getByText(/Completed cycles: 0/)).toBeVisible());
   expect(within(rest).getByText(messages.unknown)).toBeVisible();
-}, 30_000);
+});
 
 it("refuses invalid stream drafts and ignores stale controls after an explicit disconnect", async () => {
   render(<Workspace messages={messages} />);

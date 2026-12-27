@@ -21,7 +21,6 @@ interface QueueState {
 test("a queued render survives reload and completes once without another unit", async ({ page }) => {
   // The shared 30-request/minute audio budget can throttle the final download; the
   // client waits out Retry-After, so allow for one throttled interval.
-  test.setTimeout(180_000);
   const state = JSON.parse(readFileSync("output/audio-real-state.json", "utf8")) as QueueState;
   const submissions: Array<{ intent: string | undefined; status: number; operation: string | undefined }> = [];
   page.on("response", (response) => {
@@ -59,7 +58,7 @@ test("a queued render survives reload and completes once without another unit", 
     await page.getByRole("button", { name: "Generate", exact: true }).click();
     await expect(page.getByText(/Queued · next to render/)).toBeVisible();
     rmSync(state.queue_hold.control);
-    await expect(page.getByRole("link", { name: "Download WAV", exact: true })).toBeVisible({ timeout: 120_000 });
+    await expect(page.getByRole("link", { name: "Download WAV", exact: true })).toBeVisible();
   } finally {
     rmSync(state.queue_hold.control, { force: true });
   }

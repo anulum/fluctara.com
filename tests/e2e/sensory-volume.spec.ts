@@ -127,7 +127,7 @@ test("focus every device on the reference body and switch regions during feedbac
   await atlas.click();
   const structures = map.getByLabel("Body structures");
   const region = map.getByLabel("Atlas region");
-  await expect(structures).toBeVisible({ timeout: 30000 });
+  await expect(structures).toBeVisible();
   await expect(map.locator('.thorax-layers input[type="checkbox"]')).toHaveCount(39);
   await structures.selectOption("peripheral");
   await expect(region).toHaveValue("arm");
@@ -190,7 +190,7 @@ test("reference anatomy stays independent of selected devices and route", async 
     await ref.selectOption(value);
     await expect(
       map.getByRole("link", { name: new RegExp("Human Reference Atlas · " + title) }),
-    ).toBeVisible({ timeout: 20000 });
+    ).toBeVisible();
     await expect(map.locator(".thorax-layers input[type=checkbox]")).toHaveCount(count);
     await expect(sites).toHaveValue(before);
     await expect(route).toHaveAttribute("aria-pressed", "true");
@@ -229,7 +229,7 @@ test("compare references without losing the cut, probe or device focus", async (
   await canvas.press("Shift+ArrowLeft");
   for (const id of ["male", "female"]) {
     await map.getByRole("button", { name: "Compare " + id }).click();
-    await expect(ref).toHaveValue(id, { timeout: 20000 });
+    await expect(ref).toHaveValue(id);
     await expect(map.getByLabel("Body structures")).toHaveValue("pelvic");
     await expect(map.getByLabel("Atlas region")).toHaveValue("pelvis");
     await expect(map.getByLabel("Atlas zoom")).toBeVisible();
@@ -262,7 +262,7 @@ test("isolate a probed structure, compare and drag away without changing devices
   const isolate = map.getByLabel("Isolate probed layer");
   await isolate.selectOption("skin");
   await map.getByRole("button", { name: "Compare male" }).click();
-  await expect(ref).toHaveValue("male", { timeout: 20000 });
+  await expect(ref).toHaveValue("male");
   await expect(isolate).toHaveValue("skin");
   await expect(map.getByLabel("Body structures")).toHaveValue("all");
   const canvas = scene.locator("canvas").last();
@@ -299,7 +299,7 @@ test("load only the requested anatomy, reject corruption and reuse verified data
   }, female);
   await ref.selectOption("female");
   const credit = map.getByRole("link", { name: /Human Reference Atlas · Female/ });
-  await expect(credit).toBeVisible({ timeout: 20000 });
+  await expect(credit).toBeVisible();
   expect(requests).toEqual([female]);
   await page.route("**/catalogue/anatomy/male?*", (route) => route.fulfill({ body: "damaged" }));
   await ref.selectOption("male");
@@ -311,7 +311,7 @@ test("load only the requested anatomy, reject corruption and reuse verified data
   await page.context().setOffline(true);
   await map.getByRole("button", { name: "3D volume" }).click();
   await ref.selectOption("female");
-  await expect(credit).toBeVisible({ timeout: 20000 });
+  await expect(credit).toBeVisible();
   expect(requests).toEqual([female, "/api/v1/catalogue/anatomy/male"]);
 });
 
@@ -331,7 +331,7 @@ test("section removes surface hits and restores the same sensor across specimens
     );
   for (const id of ["female", "male", "bp3d"]) {
     await ref.selectOption(id);
-    await expect(ref).toHaveValue(id, { timeout: 20000 });
+    await expect(ref).toHaveValue(id);
     await sensor.selectOption("chest-ecg");
     await expect(map.getByLabel("Atlas region")).toHaveValue("selected");
     await scene.scrollIntoViewIfNeeded();
@@ -363,7 +363,7 @@ test("turn a selected sensor behind the skin without losing zoom, section or rou
   await route.click();
   for (const id of ["female", "male", "bp3d"]) {
     await ref.selectOption(id);
-    await expect(ref).toHaveValue(id, { timeout: 20000 });
+    await expect(ref).toHaveValue(id);
     await sensor.selectOption("chest-ecg");
     await map.locator(".thorax-layers summary").click();
     const zoom = map.getByLabel("Atlas zoom");
@@ -389,7 +389,7 @@ test("calibrate a skin site independently on each specimen", async ({ page }) =>
   const { map, scene } = await openDevices(page);
   const ref = map.getByLabel("Reference anatomy");
   await ref.selectOption("female");
-  await expect(ref).toHaveValue("female", { timeout: 30000 });
+  await expect(ref).toHaveValue("female");
   await map.getByLabel("Inspect sensory site").selectOption("chest-ecg");
   await map.getByRole("button", { name: "Inspect depth" }).click();
   const canvas = scene.locator("canvas").last();
@@ -411,7 +411,7 @@ test("calibrate a skin site independently on each specimen", async ({ page }) =>
   await atlas.close();
   await expect(info).toContainText(offset + "mm offset");
   await map.getByRole("button", { name: "Compare male" }).click();
-  await expect(ref).toHaveValue("male", { timeout: 20000 });
+  await expect(ref).toHaveValue("male");
   await expect(reset).toBeDisabled();
   await map.getByRole("button", { name: "Compare female" }).click();
   await expect(ref).toHaveValue("female");
@@ -456,7 +456,7 @@ test("local OBJ placement survives reopening via a matching calibration file", a
   await pose.selectOption("z");
   await upload(obj);
   const ref = map.getByLabel("Reference anatomy");
-  await expect(ref).toHaveValue("scan", { timeout: 20000 });
+  await expect(ref).toHaveValue("scan");
   await expect(map.getByRole("button", { name: "Open reference section" })).toHaveCount(0);
   await expect(map.getByText(/1719 mm tall · OBJ units m/)).toBeVisible();
   const inspect = map.getByRole("button", { name: "Inspect depth" });
@@ -901,7 +901,7 @@ test("round-trip every published calibration site through each reference skin", 
   expect(Object.keys(profiles).sort()).toEqual(models);
   for (const model of models) {
     await reference.selectOption(model);
-    await expect(reference).toHaveValue(model, { timeout: 30000 });
+    await expect(reference).toHaveValue(model);
     if (await inspect.getAttribute("aria-pressed") !== "true") await inspect.click();
     const sites = await picker.locator("option").evaluateAll(options =>
       options.map(option => ({ id: option.getAttribute("value")!, label: option.textContent! })),

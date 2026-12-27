@@ -9,17 +9,20 @@ import { projectRoot } from "./playwright-paths";
 import { resolve } from "node:path";
 import { defineConfig } from "@playwright/test";
 import audio from "./playwright.audio-real.config";
+import { HANGING_STEP_MS, HANGING_TEST_MS, SERVER_START_MS, SERVER_STOP_MS } from "./limits";
 
 export default defineConfig({
+  timeout: HANGING_TEST_MS,
+  expect: { timeout: HANGING_STEP_MS },
   ...audio,
   use: { ...audio.use, baseURL: "http://127.0.0.1:3101" },
-  testMatch: ["studio-timeline.real.spec.ts"], timeout: 180000,
+  testMatch: ["studio-timeline.real.spec.ts"],
   outputDir: `${projectRoot}/output/playwright/studio-timeline-real-results`,
   webServer: [
     { command: `.venv/bin/python tests/e2e/serve_audio_runtime.py --state ${resolve("output/audio-real-state.json")}`,
       cwd: resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA"), env: { FLUCTARA_STUDIO_WRITES_ENABLED: "true", FLUCTARA_AUTH_RATE_LIMIT_REQUESTS: "100" },
-      url: "http://127.0.0.1:8767/health", reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: 10000 }, timeout: 120000 },
+      url: "http://127.0.0.1:8767/health", reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS }, timeout: SERVER_START_MS },
     { cwd: projectRoot, command: "pnpm build && pnpm serve:export --host 127.0.0.1 --port 3101", url: "http://127.0.0.1:3101/studio",
-      reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: 10000 }, timeout: 180000 },
+      reuseExistingServer: false, gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS }, timeout: SERVER_START_MS },
   ],
 });

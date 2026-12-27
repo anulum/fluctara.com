@@ -104,7 +104,6 @@ test("the shipped vagal worklet plays each ear's tone in a real browser audio co
 });
 
 test("vagal rhythms render binaurally on the chosen carrier from the signed-in player", async ({ page }) => {
-  test.setTimeout(180_000);
   await openAudioStudio(page, "protocols");
   const choices = await page.context().newPage();
   await choices.goto("https://app.fluctara.com/privacy");
@@ -130,8 +129,8 @@ test("vagal rhythms render binaurally on the chosen carrier from the signed-in p
     return saved.status;
   }, csrf?.value ?? "");
   expect(status).toBe(200);
-  const passport = page.waitForResponse("**/api/v1/calibration/passport", { timeout: 15000 });
-  const consent = page.waitForResponse("**/api/v1/privacy/consent", { timeout: 15000 });
+  const passport = page.waitForResponse("**/api/v1/calibration/passport");
+  const consent = page.waitForResponse("**/api/v1/privacy/consent");
   const carrierHeaders: string[] = [];
   page.on("response", (response) => {
     if (response.headers()["x-fluctara-carrier-hz"]) carrierHeaders.push(response.headers()["x-fluctara-carrier-hz"]);
@@ -154,7 +153,7 @@ test("vagal rhythms render binaurally on the chosen carrier from the signed-in p
   await expect(page.getByTestId("ear-frequencies")).toHaveText("Left 440 Hz · Right 441 Hz · difference 1 Hz");
 
   await page.getByRole("button", { name: "Render 1 min WAV", exact: true }).click();
-  await expect(page.getByText("vagus_low_frequency_440hz_binaural_60s.wav")).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("vagus_low_frequency_440hz_binaural_60s.wav")).toBeVisible();
   const wav = decodeWav(await download(page, page.locator("main")));
   expect([wav.channels, wav.rate, wav.left.length]).toEqual([2, 44_100, 60 * 44_100]);
   const ear = (samples: Float64Array, hz: number) => powerAt(samples, wav.rate, hz, 25, 35);
@@ -181,7 +180,6 @@ test("vagal rhythms render binaurally on the chosen carrier from the signed-in p
 });
 
 test("protocol audio shows server details, refuses an impossible notch and renders the pacer", async ({ page }) => {
-  test.setTimeout(180_000);
   const tinnitusRequests: string[] = [];
   page.on("request", (request) => {
     if (request.url().includes("/api/v1/protocols/tinnitus/generate")) tinnitusRequests.push(request.url());
@@ -209,7 +207,7 @@ test("protocol audio shows server details, refuses an impossible notch and rende
   await hrv.getByLabel(/Breathing rate/).fill("5");
   await hrv.getByLabel(/Duration/).fill("1");
   await hrv.getByRole("button", { name: "Render 1 min WAV", exact: true }).click();
-  await expect(hrv.getByText("protocol_hrv_60s.wav")).toBeVisible({ timeout: 120_000 });
+  await expect(hrv.getByText("protocol_hrv_60s.wav")).toBeVisible();
   const wav = decodeWav(await download(page, hrv));
   expect([wav.channels, wav.rate, wav.left.length]).toEqual([2, 44_100, 60 * 44_100]);
   expect(wav.left.every((sample, index) => sample === wav.right[index])).toBe(true);

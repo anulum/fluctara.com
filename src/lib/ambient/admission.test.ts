@@ -23,6 +23,7 @@ import { scene as buildScene, DEFAULT_MASTER_VOLUME } from "../session-plans";
 import type { SceneBody, SessionPlan } from "../session-plans";
 import { admitBed, carrierWorstCasePeak, maxAdmissibleBedGainDb } from "./headroom";
 import { MIN_BED_GAIN_DB } from "./bed-adapter";
+import { HANGING_STEP_MS } from "../../../config/test/limits";
 
 const fixture = nativePackets[0];
 
@@ -413,7 +414,7 @@ describe("custody under a server-decided level", () => {
   it("sends a v1 request and adopts no level when no carrier is declared", async () => {
     const h = setup(null);
     begin(h.controller);
-    await vi.waitFor(() => expect(h.states.some((s) => s.state === "playing")).toBe(true));
+    await vi.waitFor(() => expect(h.states.some((s) => s.state === "playing")).toBe(true), { timeout: HANGING_STEP_MS });
     expect(h.bodies[0].schema_version).toBe("fluctara.ambient-chunk-request.v1");
     expect(h.bodies[0].carrier).toBeUndefined();
     expect(h.levels).toEqual([]);
@@ -422,7 +423,7 @@ describe("custody under a server-decided level", () => {
   it("declares the carrier and adopts the level the server granted", async () => {
     const h = setup(-24);
     begin(h.controller, declared);
-    await vi.waitFor(() => expect(h.levels.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(h.levels.length).toBeGreaterThan(0), { timeout: HANGING_STEP_MS });
     expect(h.bodies[0].schema_version).toBe("fluctara.ambient-chunk-request.v2");
     expect(h.bodies[0].bed_gain_db).toBe(-18);
     expect(h.bodies[0].carrier).toEqual(declared.carrier);
@@ -436,8 +437,8 @@ describe("custody under a server-decided level", () => {
     begin(h.controller, declared);
     // Wait for custody to have taken more than one chunk, not merely to have
     // asked for more than one: the agreement being tested is between answers.
-    await vi.waitFor(() => expect(h.levels.length).toBeGreaterThan(0));
-    await vi.waitFor(() => expect(h.bodies.length).toBeGreaterThan(2));
+    await vi.waitFor(() => expect(h.levels.length).toBeGreaterThan(0), { timeout: HANGING_STEP_MS });
+    await vi.waitFor(() => expect(h.bodies.length).toBeGreaterThan(2), { timeout: HANGING_STEP_MS });
     expect(h.states.some((s) => s.state === "error")).toBe(false);
     expect(h.levels).toEqual([-24]);
   });
@@ -450,7 +451,7 @@ describe("custody under a server-decided level", () => {
     // evidence that any audio was accepted.
     const h = setup(-24, { steady: true });
     begin(h.controller, declared);
-    await vi.waitFor(() => expect(h.states.some((s) => s.state === "playing")).toBe(true));
+    await vi.waitFor(() => expect(h.states.some((s) => s.state === "playing")).toBe(true), { timeout: HANGING_STEP_MS });
     expect(h.levels).toEqual([-24]);
     // Mutation guard: a request-only field the queue does not exclude rejects
     // every chunk. Naming the fields keeps the exclusion honest if v3 adds one.
@@ -467,10 +468,10 @@ describe("custody under a server-decided level", () => {
     // reach neither the level policy nor the worklet.
     const h = setup(-24, { hold: true });
     begin(h.controller, declared);
-    await vi.waitFor(() => expect(h.bodies.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(h.bodies.length).toBeGreaterThan(0), { timeout: HANGING_STEP_MS });
     h.controller.stop();
     h.release();
-    await vi.waitFor(() => expect(h.settled).toBe(true));
+    await vi.waitFor(() => expect(h.settled).toBe(true), { timeout: HANGING_STEP_MS });
     expect(h.levels).toEqual([]);
     expect(h.states.some((s) => s.state === "playing")).toBe(false);
   });
@@ -478,7 +479,7 @@ describe("custody under a server-decided level", () => {
   it("stops rather than play a bed whose level changed mid-custody", async () => {
     const h = setup(-24);
     begin(h.controller, declared);
-    await vi.waitFor(() => expect(h.states.some((s) => s.state === "error")).toBe(true));
+    await vi.waitFor(() => expect(h.states.some((s) => s.state === "error")).toBe(true), { timeout: HANGING_STEP_MS });
     expect(h.states.at(-1)?.message).toContain("level changed");
     // Adopted once, from the chunk that first carried an answer, and never again.
     expect(h.levels).toEqual([-24]);

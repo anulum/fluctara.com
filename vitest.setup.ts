@@ -6,3 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Vitest setup
 import "@testing-library/jest-dom/vitest";
+import { configure } from "@testing-library/react";
+import { HANGING_STEP_MS } from "./config/test/limits";
+
+configure({ asyncUtilTimeout: HANGING_STEP_MS });

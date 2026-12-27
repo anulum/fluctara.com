@@ -9,6 +9,7 @@
 import { defineConfig } from "vitest/config";
 import config from "./vitest.config";
 import { ssgfBrowserCommands, ssgfBrowserProvider } from "../../tests/ssgf-browser-runtime";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 /** Actual HTTP, account controls and native Blob/download coverage for every journal owner. */
 export default defineConfig({
@@ -22,7 +23,7 @@ export default defineConfig({
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
         test: { name: "sleep-browser", include: ["src/components/sleep/Workspace.browser.test.tsx"],
           globalSetup: ["./tests/cymatics-browser-runtime.ts"], setupFiles: ["./vitest.setup.ts"],
-          testTimeout: 30_000, fileParallelism: false,
+          testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } }, fileParallelism: false,
           browser: { enabled: true, headless: true, provider: ssgfBrowserProvider(), instances: [{ browser: "chromium" }], commands: ssgfBrowserCommands } } },
     ],
     coverage: { ...config.test?.coverage, provider: "istanbul", reportOnFailure: true,

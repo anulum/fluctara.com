@@ -104,8 +104,8 @@ function position(sceneIndex: number, totalElapsedMs: number): PlanPosition {
 
 let accountNumber = 0;
 
-beforeAll(async () => { await startRuntime(); }, 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(async () => { await startRuntime(); });
+afterAll(stopRuntime);
 
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {

@@ -103,7 +103,7 @@ it("uploads the original skin, airway, circulation and neural channels", async (
   const hash = await crypto.subtle.digest("SHA-256", pixels);
   expect(Array.from(new Uint8Array(hash), v => v.toString(16).padStart(2, "0")).join(""))
     .toBe("b92db05f656516cd85dbb106ad49f4b7fe96f18db5d5cfb5499a915f228292ee");
-}, 30000);
+});
 
 it("restores the atlas after actual GPU loss and survives a cancelled lazy mount", async () => {
   const { container, unmount } = render(<SensoryBodyMap {...props} />);
@@ -280,7 +280,7 @@ it("keeps the full camera scale when trimming the reference anatomy", async () =
   const overlay = scene.querySelector<HTMLCanvasElement>("canvas[tabindex]")!;
   const gl = body.getContext("webgl2")!;
   fireEvent.change(ref, { target: { value: "male" } });
-  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  await waitFor(() => expect(ref).toBeEnabled());
   for (const value of ["full", "left", "full"]) {
     fireEvent.change(screen.getByLabelText("Atlas region"), { target: { value } });
     await waitFor(() => {
@@ -309,7 +309,7 @@ it("keeps fresh cadence on reference changes and suspends it away from the heart
   let femaleProgram: WebGLProgram | null = null;
   for (const id of ["female", "male"]) {
     fireEvent.change(ref, { target: { value: id } });
-    await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+    await waitFor(() => expect(ref).toBeEnabled());
     expect(ref).toHaveValue(id);
     const region = screen.getByLabelText("Atlas region");
     if (id === "male") expect(region).toHaveValue("head");
@@ -346,7 +346,7 @@ it("keeps fresh cadence on reference changes and suspends it away from the heart
   click("Body atlas");
   await waitFor(() => expect(gl.isProgram(femaleProgram)).toBe(false));
   expect(gl.isProgram(maleProgram)).toBe(false);
-}, 30000);
+});
 
 it("centres a catalogue location once and leaves subsequent camera changes intact", async () => {
   const catalog = [{
@@ -400,7 +400,7 @@ it("keeps three mobile route names on the right through a resize", async () => {
         last = y;
       }
       expect(groups).toBe(3);
-    }, { timeout: 5000 });
+    });
   }
 });
 
@@ -436,7 +436,7 @@ it("wraps cut route captions on a narrow canvas and restores one line on resize"
         expect(ink(5, 11)).toBe(false);
         expect(ink(25, 30)).toBe(false);
       }
-    }, { timeout: 5000 });
+    });
   }
 });
 
@@ -449,16 +449,16 @@ it("restores keyboard focus when reopening a linked structure", async () => {
     await waitFor(() => {
       expect(container.querySelector(".thorax-layers input:checked")?.parentElement)
         .toHaveTextContent("Uterus");
-    }, { timeout: 15000 });
+    });
     await userEvent.click(screen.getByRole("button", { name: "2D atlas" }));
     screen.getByRole("button", { name: "3D volume" }).focus();
     await userEvent.keyboard("{Enter}");
-    await screen.findByLabelText("Inspect sensory site", {}, { timeout: 15000 });
+    await screen.findByLabelText("Inspect sensory site");
     await waitFor(() => expect(container.querySelector(".volume-scene canvas[tabindex]")).toHaveFocus());
   } finally {
     history.replaceState(history.state, "", original);
   }
-}, 45000);
+});
 
 it("returns to the linked layer after a change of region or manual layering", async () => {
   serveReferenceFiles();
@@ -467,7 +467,7 @@ it("returns to the linked layer after a change of region or manual layering", as
     history.replaceState(history.state, "", "#structure/female/uterus");
     const { container } = render(<SensoryBodyMap {...props} />);
     const active = () => container.querySelectorAll(".thorax-layers input:checked");
-    await waitFor(() => expect(active()).toHaveLength(1), { timeout: 15000 });
+    await waitFor(() => expect(active()).toHaveLength(1));
     const region = screen.getByLabelText("Atlas region");
     const choose = (value: string) => fireEvent.change(region, { target: { value } });
     choose("full");
@@ -487,7 +487,7 @@ it("returns to the linked layer after a change of region or manual layering", as
   } finally {
     history.replaceState(history.state, "", original);
   }
-}, 45000);
+});
 
 it("leaves the view alone when the person acts before the structure has loaded", async () => {
   serveReferenceFiles();
@@ -506,7 +506,7 @@ it("leaves the view alone when the person acts before the structure has loaded",
   } finally {
     history.replaceState(history.state, "", original);
   }
-}, 45000);
+});
 
 it("stays silent about a wrong download that the person's action has made irrelevant", async () => {
   await caches.delete("fluctara-anatomy-v1");
@@ -521,7 +521,7 @@ it("stays silent about a wrong download that the person's action has made irrele
   try {
     history.replaceState(history.state, "", address);
     render(<SensoryBodyMap {...props} />);
-    await waitFor(() => expect(requests).toBe(1), { timeout: 15000 });
+    await waitFor(() => expect(requests).toBe(1));
     // Two more downloads, one after the other, are refused after the one of the page.
     const { loadStructure } = await import("./sensory-thorax.js");
     for (let turn = 0; turn < 2; turn++)
@@ -532,7 +532,7 @@ it("stays silent about a wrong download that the person's action has made irrele
   } finally {
     history.replaceState(history.state, "", original);
   }
-}, 45000);
+});
 
 it("leaves focus and position alone when the reader moves on before the volume arrives", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
@@ -542,10 +542,10 @@ it("leaves focus and position alone when the reader moves on before the volume a
   const other = screen.getByRole("button", { name: "posterior" });
   other.focus();
   expect(container.querySelector(".volume-scene")).toBeNull();
-  await screen.findByLabelText("Volume layers", {}, { timeout: 15000 });
+  await screen.findByLabelText("Volume layers");
   await new Promise(requestAnimationFrame);
   expect(other).toHaveFocus();
-}, 30000);
+});
 
 it("says that the anatomy is unavailable when the download is not the named body", async () => {
   await caches.delete("fluctara-anatomy-v1");
@@ -557,8 +557,6 @@ it("says that the anatomy is unavailable when the download is not the named body
     expect(
       await screen.findByText(
         "Reference anatomy unavailable. The view is unchanged.",
-        {},
-        { timeout: 15000 },
       ),
     ).toBeVisible();
     expect(screen.getByRole("group", { name: /Anatomical anterior/ })).toBeVisible();
@@ -566,7 +564,7 @@ it("says that the anatomy is unavailable when the download is not the named body
   } finally {
     history.replaceState(history.state, "", original);
   }
-}, 45000);
+});
 
 it("follows the structure address without changing a device selection", async () => {
   serveReferenceFiles();
@@ -575,21 +573,19 @@ it("follows the structure address without changing a device selection", async ()
     history.replaceState(history.state, "", "#structure/female/uterus");
     const { container } = render(<SensoryBodyMap {...props} />);
     const checked = () => container.querySelectorAll(".thorax-layers input[type=checkbox]:checked");
-    await waitFor(() => expect(checked()).toHaveLength(1), { timeout: 15000 });
+    await waitFor(() => expect(checked()).toHaveLength(1));
     expect(screen.getByLabelText("Atlas region")).toHaveValue("structure");
     expect(checked()[0].parentElement).toHaveTextContent("Uterus");
     location.hash = "structure/male/uterus";
     await screen.findByText(
       "The male reference has no structure “Uterus and cervix”. Shown: Uterus and cervix, female reference.",
-      {},
-      { timeout: 15000 },
     );
     expect(screen.getByLabelText("Reference anatomy")).toHaveValue("female");
     expect(checked()[0].parentElement).toHaveTextContent("Uterus");
     const sites = screen.getByLabelText("Inspect sensory site");
     fireEvent.change(sites, { target: { value: "chest-ecg" } });
     location.hash = "structure/male/kidneys";
-    await waitFor(() => expect(screen.getByLabelText("Reference anatomy")).toHaveValue("male"), { timeout: 15000 });
+    await waitFor(() => expect(screen.getByLabelText("Reference anatomy")).toHaveValue("male"));
     expect(checked()).toHaveLength(1);
     expect(checked()[0].parentElement).toHaveTextContent("Kidneys");
     expect(sites).toHaveValue("chest-ecg");
@@ -602,14 +598,14 @@ it("follows the structure address without changing a device selection", async ()
       const pixels = overlay.getContext("2d")!.getImageData(0, 0, width, height).data;
       return pixels.some((value, index) => index % 4 === 3 && value > 0);
     };
-    await waitFor(() => expect(hasInk()).toBe(false), { timeout: 5000 });
+    await waitFor(() => expect(hasInk()).toBe(false));
     fireEvent.change(screen.getByLabelText("Atlas region"), { target: { value: "full" } });
-    await waitFor(() => expect(hasInk()).toBe(true), { timeout: 5000 });
+    await waitFor(() => expect(hasInk()).toBe(true));
     expect(sites).toHaveValue("chest-ecg");
   } finally {
     history.replaceState(history.state, "", original);
   }
-}, 45000);
+});
 
 it("keeps wide feedback bends in controller port order for scalp and ear", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
@@ -678,7 +674,7 @@ it("keeps the clipped chest input between the two output ports when selection ch
       expect(pixels.some((r, i) =>
         i % 4 === 0 && pixels[i + 2] > 175 && pixels[i + 2] > r + 65 && pixels[i + 3] > 100,
       )).toBe(true);
-    }, { timeout: 5000 });
+    });
   }
 });
 
@@ -707,7 +703,7 @@ it("moves the selection ring between clipped route markers without changing dept
         );
         expect(ring).toBe(site === id);
       });
-    }, { timeout: 5000 });
+    });
   }
 });
 
@@ -731,7 +727,7 @@ it("renders the pending cut before refining a delayed frame", async () => {
   try {
     scene.style.removeProperty("display");
     scene.scrollIntoView();
-    await waitFor(() => expect(heights).toHaveLength(2), { timeout: 5000 });
+    await waitFor(() => expect(heights).toHaveLength(2));
     expect(heights[0]).toBeGreaterThan(0);
     expect(heights[0]).toBeLessThan(full);
     expect(heights[1]).toBe(full);
@@ -741,7 +737,7 @@ it("renders the pending cut before refining a delayed frame", async () => {
   } finally {
     observer.disconnect();
   }
-}, 30000);
+});
 
 it("centres the volume in a wide scene without narrowing the sensor plane", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
@@ -760,7 +756,7 @@ it("centres the volume in a wide scene without narrowing the sensor plane", asyn
     expect(view.width).toBeLessThan(260);
     expect(view.left + view.right).toBeCloseTo(plane.left + plane.right, 1);
     expect(body.height).toBeGreaterThan(480);
-  }, { timeout: 5000 });
+  });
   fireEvent.change(framing, { target: { value: "head" } });
   await waitFor(() => expect(body.getBoundingClientRect().width).toBe(960));
 });
@@ -771,7 +767,7 @@ it("keeps the far chest behind skin during rotation and after settling", async (
   click("3D volume");
   const ref = await screen.findByLabelText("Reference anatomy");
   fireEvent.change(ref, { target: { value: "male" } });
-  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  await waitFor(() => expect(ref).toBeEnabled());
   fireEvent.change(screen.getByLabelText("Inspect sensory site"), { target: { value: "chest-ecg" } });
   click("Turn 180°");
   const scene = container.querySelector<HTMLElement>(".volume-scene")!;
@@ -786,13 +782,13 @@ it("keeps the far chest behind skin during rotation and after settling", async (
   observer.observe(body, { attributes: true, attributeFilter: ["height"] });
   try {
     fireEvent.keyDown(overlay, { key: "ArrowRight" });
-    await waitFor(() => expect(frames).toHaveLength(2), { timeout: 5000 });
+    await waitFor(() => expect(frames).toHaveLength(2));
     expect(frames[0].height).toBeLessThan(frames[1].height);
     expect(frames.map(frame => frame.covered)).toEqual([true, true]);
   } finally {
     observer.disconnect();
   }
-}, 30000);
+});
 
 it("draws settled nerves with more pixels than the full body", async () => {
   serveReferenceFiles();
@@ -804,14 +800,14 @@ it("draws settled nerves with more pixels than the full body", async () => {
   scene.style.height = "480px";
   scene.scrollIntoView();
   fireEvent.change(ref, { target: { value: "male" } });
-  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  await waitFor(() => expect(ref).toBeEnabled());
   const [body] = scene.querySelectorAll("canvas");
   const settled = (density: number) =>
-    waitFor(() => expect(body.height).toBe(Math.round(480 * density)), { timeout: 5000 });
+    waitFor(() => expect(body.height).toBe(Math.round(480 * density)));
   await settled(Math.max(1.25, devicePixelRatio));
   fireEvent.change(screen.getByLabelText("Body structures"), { target: { value: "neural" } });
   await settled(2);
-}, 30000);
+});
 
 /** Mount the drawing module alone, as the public map does, with one selected site and no feedback route. */
 async function mountSite(id: string) {
@@ -850,14 +846,14 @@ it("names a site without a signal state on either side and hides the empty statu
     expect(status).toBeEmptyDOMElement();
     expect(status).not.toBeVisible();
     expect(status).toHaveAttribute("data-state", "");
-    await waitFor(() => expect(sideInk(overlay).filter(Boolean)).toHaveLength(1), { timeout: 5000 });
+    await waitFor(() => expect(sideInk(overlay).filter(Boolean)).toHaveLength(1));
     const front = sideInk(overlay).map(Boolean);
     show({ back: true });
-    await waitFor(() => expect(sideInk(overlay).map(Boolean)).toEqual(front.toReversed()), { timeout: 5000 });
+    await waitFor(() => expect(sideInk(overlay).map(Boolean)).toEqual(front.toReversed()));
     // An input is drawn in blue, an output in orange.
     expect(warmInk(overlay)).toBe(0);
     show({ back: true, output: true });
-    await waitFor(() => expect(warmInk(overlay)).toBeGreaterThan(0), { timeout: 5000 });
+    await waitFor(() => expect(warmInk(overlay)).toBeGreaterThan(0));
   } finally {
     remove();
   }
@@ -869,7 +865,7 @@ it("names a selected site that lies behind the skin of the reference body", asyn
   try {
     const ref = screen.getByLabelText("Reference anatomy");
     fireEvent.change(ref, { target: { value: "male" } });
-    await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+    await waitFor(() => expect(ref).toBeEnabled());
     show({ back: true });
     expect(await screen.findByText(/Selected site behind skin/)).toBeVisible();
     const ink = () => sideInk(overlay).reduce((sum, side) => sum + side);
@@ -877,13 +873,13 @@ it("names a selected site that lies behind the skin of the reference body", asyn
     await waitFor(() => {
       named = ink();
       expect(named).toBeGreaterThan(0);
-    }, { timeout: 5000 });
+    });
     show({ back: true, selected: "" });
-    await waitFor(() => expect(ink()).toBeLessThan(named), { timeout: 5000 });
+    await waitFor(() => expect(ink()).toBeLessThan(named));
   } finally {
     remove();
   }
-}, 30000);
+});
 
 it("frames both hands through rotation on the female and male references", async () => {
   serveReferenceFiles();
@@ -897,7 +893,7 @@ it("frames both hands through rotation on the female and male references", async
     ["male", [[44.819, 52.919, 4.281], [-44.731, 52.206, 3.769]]],
   ] as const) {
     fireEvent.change(ref, { target: { value: variant } });
-    await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+    await waitFor(() => expect(ref).toBeEnabled());
     expect(ref).toHaveValue(variant);
     for (const [i, side] of ["left", "right"].entries()) {
       fireEvent.change(screen.getByLabelText("Atlas region"), { target: { value: side } });
@@ -912,10 +908,10 @@ it("frames both hands through rotation on the female and male references", async
         const extent = radius * Math.max(Math.abs(scale[0]), Math.abs(scale[1]));
         expect(extent).toBeGreaterThan(0.5);
         expect(extent).toBeLessThan(0.95);
-      }, { timeout: 5000 });
+      });
     }
   }
-}, 30000);
+});
 
 it("draws the skin solid on its own and lets the inner layers show through it", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
@@ -942,7 +938,7 @@ it("draws the skin solid on its own and lets the inner layers show through it", 
   };
   expect(await thigh("skin")).toBeGreaterThan(0.75);
   expect(await thigh("combined")).toBeLessThan(0.65);
-}, 30000);
+});
 
 it("lights the wrist contour at the original translucent skin opacity", async () => {
   serveReferenceFiles();
@@ -950,7 +946,7 @@ it("lights the wrist contour at the original translucent skin opacity", async ()
   click("3D volume");
   const ref = await screen.findByLabelText("Reference anatomy");
   fireEvent.change(ref, { target: { value: "female" } });
-  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  await waitFor(() => expect(ref).toBeEnabled());
   expect(ref).toHaveValue("female");
   const canvas = container.querySelector<HTMLCanvasElement>(".volume-scene canvas")!;
   const gl = canvas.getContext("webgl2")!;
@@ -973,7 +969,7 @@ it("lights the wrist contour at the original translucent skin opacity", async ()
   expect(skin).toBeGreaterThan(1000);
   expect(lit).toBeGreaterThan(0.06 * skin);
   expect(edges).toBeGreaterThan(30);
-}, 30000);
+});
 
 it("keeps the depth crosshair on the screen when the first readout wraps", async () => {
   serveReferenceFiles();
@@ -982,7 +978,7 @@ it("keeps the depth crosshair on the screen when the first readout wraps", async
   const ref = await screen.findByLabelText("Reference anatomy");
   const load = async (value: string) => {
     fireEvent.change(ref, { target: { value } });
-    await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+    await waitFor(() => expect(ref).toBeEnabled());
   };
   const centre = () => {
     const { top, height } = container.querySelector(".volume-scene")!.getBoundingClientRect();
@@ -990,7 +986,7 @@ it("keeps the depth crosshair on the screen when the first readout wraps", async
   };
   await load("male");
   click("Inspect depth");
-  const readout = await screen.findByText(/Near to far/, {}, { timeout: 5000 });
+  const readout = await screen.findByText(/Near to far/);
   const lines = document.createRange();
   lines.selectNodeContents(readout);
   const text = lines.getBoundingClientRect().height;
@@ -1004,9 +1000,9 @@ it("keeps the depth crosshair on the screen when the first readout wraps", async
   scrollBy(0, centre() + grown - text / 2 - innerHeight);
   click("Inspect depth");
   expect(centre()).toBeLessThan(innerHeight);
-  await screen.findByText(/Near to far/, {}, { timeout: 5000 });
-  await waitFor(() => expect(Math.abs(centre() - innerHeight / 2)).toBeLessThan(2), { timeout: 5000 });
-}, 30000);
+  await screen.findByText(/Near to far/);
+  await waitFor(() => expect(Math.abs(centre() - innerHeight / 2)).toBeLessThan(2));
+});
 
 it("drags the depth crosshair without rotating the anatomy", async () => {
   serveReferenceFiles();
@@ -1014,11 +1010,11 @@ it("drags the depth crosshair without rotating the anatomy", async () => {
   click("3D volume");
   const ref = await screen.findByLabelText("Reference anatomy");
   fireEvent.change(ref, { target: { value: "male" } });
-  await waitFor(() => expect(ref).toBeEnabled(), { timeout: 12000 });
+  await waitFor(() => expect(ref).toBeEnabled());
   click("Inspect depth");
   const overlay = container.querySelector<HTMLCanvasElement>(".volume-scene canvas[tabindex]")!;
   overlay.scrollIntoView();
-  await screen.findByText(/Near to far/, {}, { timeout: 5000 });
+  await screen.findByText(/Near to far/);
   const { width, height } = overlay.getBoundingClientRect();
   overlay.addEventListener("pointerdown", ({ pointerId, clientX, clientY }) => {
     fireEvent.pointerUp(overlay, { pointerId, clientX: clientX + width / 4, clientY: clientY + height / 4 });
@@ -1030,9 +1026,9 @@ it("drags the depth crosshair without rotating the anatomy", async () => {
     const pixels = overlay.getContext("2d")!.getImageData(x - 2, y - 2, 5, 5).data;
     expect(pixels.some((r, i) => i % 4 === 0 && r > 220 && pixels[i + 1] > 220 &&
       pixels[i + 2] < 200 && pixels[i + 3] > 200)).toBe(true);
-  }, { timeout: 5000 });
+  });
   expect(screen.getByText("Yaw 0° · Tilt 0°")).toBeVisible();
-}, 30000);
+});
 
 it("rotates through the release coordinates with or without an intermediate move", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
@@ -1104,7 +1100,7 @@ it("stops repainting behind a deep cut and resumes as the lungs emerge", async (
   fireEvent.input(cut, { target: { value: "-1" } });
   await settle();
   ctx.putImageData(mark, 0, 0);
-  await waitFor(() => expect(pixel()).not.toEqual(mark.data), { timeout: 5000 });
+  await waitFor(() => expect(pixel()).not.toEqual(mark.data));
 });
 
 it("moves the chest signal by distance along the clipped input curve", async () => {
@@ -1125,7 +1121,7 @@ it("moves the chest signal by distance along the clipped input curve", async () 
     expect(cut).toHaveValue("-18");
     expect(canvas.width).toBe(Math.round(288 * scale));
     expect(canvas.height).toBe(Math.round(500 * scale));
-  }, { timeout: 5000 });
+  });
   // Independent SVG distance measurement on the central input to the narrow controller.
   const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
   path.setAttribute("d", "M144 39 C56 39 56 326 56 326");
@@ -1141,7 +1137,7 @@ it("moves the chest signal by distance along the clipped input curve", async () 
     errors.push(Math.hypot(x - point.x, y - point.y));
   };
   try {
-    await waitFor(() => expect(errors.length).toBeGreaterThan(4), { timeout: 12000 });
+    await waitFor(() => expect(errors.length).toBeGreaterThan(4));
     expect(Math.max(...errors)).toBeLessThan(0.5);
   } finally {
     ctx.arc = arc;

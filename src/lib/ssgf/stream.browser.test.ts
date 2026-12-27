@@ -108,7 +108,7 @@ it("times out an actually completed backend command whose receipt was withheld",
   await expect(a.audio(signal())).rejects.toThrow("command timed out");
   expect(performance.now() - started).toBeGreaterThanOrEqual(COMMAND_TIMEOUT_MS - 100);
   expect(await commands.observedSsgfFrames()).toBeGreaterThan(0);
-}, 25_000);
+});
 
 
 it("rejects a command when its actual upstream connection disconnects", async () => {

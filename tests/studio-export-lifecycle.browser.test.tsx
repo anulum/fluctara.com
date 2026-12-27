@@ -25,7 +25,7 @@ afterEach(async () => {
   const active = retained.filter(job => job.state === "queued" || job.state === "running");
   await Promise.all(active.map(job => api.cancel(job.operation_id, signal)));
   await expect.poll(async () => (await Promise.all(active.map(job => api.read(job.operation_id, signal))))
-    .every(job => job.state !== "queued" && job.state !== "running"), { timeout: 15000 }).toBe(true);
+    .every(job => job.state !== "queued" && job.state !== "running")).toBe(true);
 });
 
 /** Save input through the actual authenticated project API before mounting export controls. */
@@ -89,16 +89,13 @@ it("retries a failed actual progress read and cancels the same original operatio
   render(<StudioExportPanel owner={owner} revision={saved} disabled={false}/>);
   await page.getByRole("button", { name: "Create audio export", exact: true }).click();
   await expect.poll(() => Array.from(document.querySelectorAll('[role="alert"]'))
-    .some(element => element.textContent?.includes("Could not refresh this export")),
-  { timeout: 15000 }).toBe(true);
+    .some(element => element.textContent?.includes("Could not refresh this export"))).toBe(true);
   fail = false;
   await page.getByRole("button", { name: "Retry export status", exact: true }).click();
   await expect.element(page.getByRole("alert").filter({ hasText: "Could not refresh this export" })).not.toBeInTheDocument();
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export running");
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export running");
   await page.getByRole("button", { name: "Cancel export", exact: true }).click();
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export cancelled");
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export cancelled");
 });
 
 it("expires a verified download URL and revokes a second live URL on unmount", async () => {
@@ -106,13 +103,12 @@ it("expires a verified download URL and revokes a second live URL on unmount", a
   const created = vi.spyOn(URL, "createObjectURL"), revoked = vi.spyOn(URL, "revokeObjectURL");
   const view = render(<StudioExportPanel owner={owner} revision={saved} disabled={false}/>);
   await page.getByRole("button", { name: "Create audio export", exact: true }).click();
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export completed");
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export completed");
   await page.getByRole("button", { name: "Download verified audio", exact: true }).click();
   await expect.poll(() => created.mock.results.length).toBe(1);
   const first: unknown = created.mock.results[0].value;
   expect(typeof first).toBe("string");
-  await expect.poll(() => revoked.mock.calls.some(([url]) => url === first), { timeout: 5000 }).toBe(true);
+  await expect.poll(() => revoked.mock.calls.some(([url]) => url === first)).toBe(true);
   await page.getByRole("button", { name: "Download verified audio", exact: true }).click();
   await expect.poll(() => created.mock.results.length).toBe(2);
   const second: unknown = created.mock.results[1].value;
@@ -140,8 +136,7 @@ it("exports saved loop cycles, normalizes FLAC precision and requires a single c
   await expect.element(page.getByLabelText("Master precision", { exact: true })).toHaveValue("24");
   await page.getByLabelText("Loop cycles", { exact: true }).fill("2");
   await submit.click();
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export completed");
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export completed");
   const jobs = await ownedJobs(new StudioAudioExports(owner));
   const original = jobs.find(job => job.manifest.project_id === saved.project_id);
   expect(original?.manifest.frame_count).toBe(9600);
@@ -189,8 +184,7 @@ it("disposes an initial real history request without restoring its previous acco
     await new StudioAudioExports(other).submit(otherSaved, { format: "wav", bit_depth: 24, cycles: 1 },
       crypto.randomUUID(), new AbortController().signal);
     render(<StudioExportHistory api={new StudioAudioExports(other)} changed="other" onOpen={() => {}}/>);
-    await expect.poll(() => document.querySelector('section[aria-label="Export history"]')?.textContent,
-      { timeout: 15000 }).toContain("Other account retained export");
+    await expect.poll(() => document.querySelector('section[aria-label="Export history"]')?.textContent).toContain("Other account retained export");
     expect(document.querySelector('section[aria-label="Export history"]')?.textContent).not.toContain("Export lifecycle");
     await expect.element(page.getByRole("alert", { name: "Export history error" })).not.toBeInTheDocument();
   } finally { held.release(); held.restore(); }
@@ -215,12 +209,11 @@ it("disposes a real in-flight history page and allows a clean first-page reload"
     await expect.poll(() => document.querySelectorAll('section[aria-label="Export history"] li').length).toBe(25);
     await expect.element(page.getByRole("alert", { name: "Export history error" })).not.toBeInTheDocument();
   } finally { held.release(); held.restore(); }
-}, 60000);
+});
 
 it("shows the authored account refusal for an actual submission instead of a generic transport error", async () => {
   const saved = await revision();
   render(<StudioExportPanel owner="foreign" revision={saved} disabled={false}/>);
   await page.getByRole("button", { name: "Create audio export", exact: true }).click();
-  await expect.poll(() => document.querySelector('section[aria-label="Audio exports"] > [role="alert"]')?.textContent,
-    { timeout: 15000 }).toBe("The saved revision or export state changed. Review the original job.");
+  await expect.poll(() => document.querySelector('section[aria-label="Audio exports"] > [role="alert"]')?.textContent).toBe("The saved revision or export state changed. Review the original job.");
 });

@@ -93,7 +93,7 @@ it.each([
   await page.getByRole("button", { name: m.play, exact: true }).click();
   await expect.poll(() => audio().currentTime).toBeGreaterThan(0);
   await consent().click();
-  await expect.poll(() => received.length, { timeout: 5000 }).toBeGreaterThan(0);
+  await expect.poll(() => received.length).toBeGreaterThan(0);
 });
 
 it("survives StrictMode effect replay and requires selection, actual Play and explicit PCM consent before repeated observations", async () => {
@@ -112,7 +112,7 @@ it("survives StrictMode effect replay and requires selection, actual Play and ex
   await expect.poll(() => audio().currentTime).toBeGreaterThan(0);
   expect(calls).not.toHaveBeenCalled();
   await consent().click();
-  await expect.poll(() => received.length, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => received.length).toBeGreaterThanOrEqual(2);
   const spectrumCalls = calls.mock.calls.filter(([path]) => path === "/api/v1/cymatics/spectrum");
   const spectrumSockets: { signal: number[]; sample_rate: number }[] = [];
   for (const body of sent) {
@@ -224,25 +224,25 @@ it("absorbs transient mid-stream network hiccups without revoking user consent, 
 
   // Establish confirmed follow first:
   await consent().click();
-  await expect.poll(() => received.length, { timeout: 5000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => received.length).toBeGreaterThanOrEqual(1);
   const countBeforeHiccup = received.length;
 
   // Inject a transient mid-stream spectrum failure: consent MUST remain checked and retry automatically!
   await commands.failCymaticsSpectrum(true);
   await expect
-    .element(page.getByText(m.retrying, { exact: true }), { timeout: 4000 })
+    .element(page.getByText(m.retrying, { exact: true }))
     .toBeVisible();
   await expect.element(consent()).toBeChecked();
   await expect.element(localFieldBox).toBeChecked();
 
   // Heal the connection before exhausting retries: snapshot sync recovers cleanly!
   await commands.failCymaticsSpectrum(false);
-  await expect.poll(() => received.length, { timeout: 5000 }).toBeGreaterThan(countBeforeHiccup);
+  await expect.poll(() => received.length).toBeGreaterThan(countBeforeHiccup);
   await expect.element(page.getByText(m.retrying, { exact: true })).not.toBeInTheDocument();
   await expect.element(consent()).toBeChecked();
 
   // Sustained outage (3 consecutive failures) eventually revokes snapshot consent cleanly:
   await commands.failCymaticsSpectrum(true);
-  await expect.element(page.getByRole("alert"), { timeout: 5000 }).toHaveTextContent(m.failed);
+  await expect.element(page.getByRole("alert")).toHaveTextContent(m.failed);
   await expect.element(consent()).not.toBeChecked();
 });

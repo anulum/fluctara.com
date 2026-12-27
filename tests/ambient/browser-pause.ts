@@ -23,7 +23,7 @@ export async function captureAmbientPause() {
   let node: AudioWorkletNode | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waitUntil = async (predicate: () => boolean) => {
-    const deadline = performance.now() + 8000;
+    const deadline = performance.now() + 120_000;
     while (!predicate()) {
       if (performance.now() > deadline) throw new Error("Pause acceptance timed out");
       if (states.at(-1)?.state === "error") throw new Error(states.at(-1)?.message);
@@ -52,7 +52,7 @@ export async function captureAmbientPause() {
     await waitUntil(() => context.currentTime >= anchor / 44100 + 2);
     await context.suspend();
     const captured = new Promise<{ start: number; pcm: Float32Array }>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error("Capture sink did not respond")), 2000);
+      timer = setTimeout(() => reject(new Error("Capture sink did not respond")), 120_000);
       sink!.port.onmessage = ({ data }) => { clearTimeout(timer); resolve(data); };
     });
     sink.port.postMessage("capture");

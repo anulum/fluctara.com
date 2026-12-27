@@ -15,8 +15,8 @@ import MailPreferencesPage from "./page";
 
 beforeAll(async () => {
   await startRuntime();
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(async () => {
   cleanup();
   globalThis.fetch = runtimeFetch;
@@ -66,7 +66,7 @@ it("discards a late load failure after reopening mail preferences", async () => 
   } finally {
     release.resolve();
   }
-}, 60_000);
+});
 
 it.each([
   ["PATCH", "/api/v1/mail/preferences", "Save mail preferences", "Mail preferences saved."],
@@ -92,4 +92,4 @@ it.each([
   if (unsubscribe) expect(saved).not.toBeChecked();
   else expect(saved).toBeChecked();
   expect((await api.getMailPreferences()).consents.digest).toBe(!unsubscribe);
-}, 60_000);
+});

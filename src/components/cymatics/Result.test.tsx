@@ -22,8 +22,8 @@ beforeAll(async () => {
   await startRuntime();
   initial = await cymaticsApi.render({ ...defaultControls(), width: 16, height: 8 }, new AbortController().signal);
   replacement = await cymaticsApi.render({ ...defaultControls(), study: defaultStudy("faraday"), width: 32, height: 16 }, new AbortController().signal);
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 beforeEach(() => {
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn((blob: Blob) => {
     const url = `blob:result-${++serial}`; blobs.set(url, blob); return url;

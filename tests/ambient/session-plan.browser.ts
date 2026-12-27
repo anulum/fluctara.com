@@ -39,7 +39,7 @@ export async function captureSessionPlan(inputPlan: SessionPlan, rate: 44100 | 4
     sink.connect(context.destination); // The capture processor never writes physical output samples.
     let armOnRoute = seekMs === undefined;
     const captured = new Promise<CapturedWindow>((resolve, reject) => {
-      deadline = setTimeout(() => reject(new Error("Player capture timed out")), frames / rate * 1000 + 15000);
+      deadline = setTimeout(() => reject(new Error("Player capture timed out")), frames / rate * 1000 + 120_000);
       sink!.port.onmessage = ({ data }: MessageEvent<CapturedWindow & { error?: string }>) => {
         if (data.error) reject(new Error(data.error));
         else resolve(data);

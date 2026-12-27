@@ -8,11 +8,14 @@
 import { projectRoot, testDir } from "./playwright-paths";
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
+import { HANGING_STEP_MS, HANGING_TEST_MS, SERVER_START_MS, SERVER_STOP_MS } from "./limits";
 
 // The backend checkout that serves the disposable runtime; CI sets the commit it pins.
 const backendRoot = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
 
 export default defineConfig({
+  timeout: HANGING_TEST_MS,
+  expect: { timeout: HANGING_STEP_MS },
   testDir,
   testMatch: "**/visual-dose.real.spec.ts",
   fullyParallel: false,
@@ -41,8 +44,8 @@ export default defineConfig({
         `"${backendRoot}/.venv/bin/python" "${backendRoot}/tests/e2e/serve_visual_runtime.py" --state $PWD/output/visual-real-state.json`,
       url: "http://127.0.0.1:8766/health",
       reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
-      timeout: 120_000,
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS },
+      timeout: SERVER_START_MS,
     },
     {
       cwd: projectRoot,
@@ -50,7 +53,7 @@ export default defineConfig({
         "NEXT_PUBLIC_API_BASE=http://127.0.0.1:8766 npm run build && npm run serve:export -- --host 127.0.0.1 --port 3100",
       url: "http://127.0.0.1:3100/session",
       reuseExistingServer: false,
-      timeout: 180_000,
+      timeout: SERVER_START_MS,
     },
   ],
 });

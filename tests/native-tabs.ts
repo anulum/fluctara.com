@@ -9,6 +9,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { chromium, type Browser } from "playwright";
 import { WebSocket, WebSocketServer } from "ws";
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 /**
  * Attach to the browser that listens for debugging on a loopback port, without Playwright's focus emulation.
@@ -37,7 +38,7 @@ export async function attachWithNativeTabs(port: number): Promise<Browser> {
   });
   try {
     const { port: relayPort } = relay.address() as AddressInfo;
-    const browser = await chromium.connectOverCDP(`ws://127.0.0.1:${relayPort}`, { noDefaults: true, timeout: 5000 });
+    const browser = await chromium.connectOverCDP(`ws://127.0.0.1:${relayPort}`, { noDefaults: true, timeout: HANGING_STEP_MS });
     browser.on("disconnected", () => relay.close());
     return browser;
   } catch (failure) { relay.close(); throw failure; }

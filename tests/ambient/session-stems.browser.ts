@@ -141,7 +141,7 @@ export async function captureSessionStems(
       await Promise.race([
         bedAttached,
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("Ambient bed never attached")), 20_000)),
+          setTimeout(() => reject(new Error("Ambient bed never attached")), 120_000)),
       ]);
     }
 

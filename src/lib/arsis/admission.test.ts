@@ -22,8 +22,8 @@ beforeAll(async () => {
   suggestionSource = object(await actualJson("/api/v1/arsis/recommendations", JSON.stringify(request)));
   statsSource = object(await actualJson(`/api/v1/arsis/user/${account}/stats`));
   preferenceSource = object(await actualJson("/api/v1/arsis/preferences"));
-}, 120000);
-afterAll(stopRuntime, 120000);
+});
+afterAll(stopRuntime);
 
 it("rejects invalid JSON shapes, text, finite ranges and unsafe counters", () => {
   for (const value of [null, undefined, false, 1, "x", []]) expect(() => object(value)).toThrow();

@@ -18,8 +18,8 @@ beforeAll(async () => {
   account = (await actualJson("/api/v1/auth/me") as { id: string }).id; client = new SleepClient(account);
   const row = await client.startSleep("n3", signal()); await client.stage(row.session_id,"n3",0,signal());
   await client.startDream("dream_recall",signal()); await client.saveClock({chronotype:"evening",wake_time:"08:30",sleep_time:"00:30"},signal());
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(() => { globalThis.fetch = runtimeFetch; selectAccount(0); localStorage.removeItem(SESSION_EPOCH_KEY); });
 
 type Fault = [string, string, unknown];

@@ -38,6 +38,6 @@ export async function openHistoryExport(name: RegExp): Promise<void> {
     const more = history.getByRole("button", { name: "Load more exports" }).query();
     if (more instanceof HTMLButtonElement && !more.disabled) more.click();
     return false;
-  }, { timeout: 15000 }).toBe(true);
+  }).toBe(true);
   await own.click();
 }

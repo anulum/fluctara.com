@@ -13,6 +13,7 @@ import { StudioAudioExports } from "../src/lib/studio-export-client";
 import type { StudioAudioExportJob } from "../src/lib/studio-export-contract";
 import { studioProjects } from "../src/lib/studio-projects";
 import { ownedStudioExportJobs } from "./studio-export-browser-fixtures";
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 let owner = "", job!: StudioAudioExportJob, api!: StudioAudioExports;
 const signal = () => new AbortController().signal;
@@ -28,19 +29,19 @@ beforeAll(async () => {
     width: 640, height: 360, frame_rate: { numerator: 30000, denominator: 1001 },
     scenes: [{ start_audio_frame: 0, figure: capability.figures[0].id, seed: 42 }],
   } }, crypto.randomUUID(), signal());
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + HANGING_STEP_MS;
   while ((job.state === "queued" || job.state === "running") && Date.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 50)); job = await api.read(job.operation_id, signal());
   }
   expect(job.state).toBe("succeeded");
-}, 20000);
+});
 beforeEach(async () => { await commands.selectCymaticsAccount(0); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 /** Wait for an actual verified Blob preview; no successful transport or media is replaced. */
 async function load() {
   await page.getByRole("button", { name: "Load verified video preview", exact: true }).click();
-  await expect.poll(() => document.querySelector("video")?.src.startsWith("blob:"), { timeout: 5000 }).toBe(true);
+  await expect.poll(() => document.querySelector("video")?.src.startsWith("blob:")).toBe(true);
   return document.querySelector("video")!;
 }
 

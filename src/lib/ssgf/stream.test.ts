@@ -43,7 +43,7 @@ it("bounds a real unanswered upgrade and closes its owned transport", async () =
   await expect(GeometryStream.connect(new AbortController().signal, () => {})).rejects.toThrow("connection timed out");
   expect(sockets.size).toBe(1);
   expect(performance.now() - started).toBeGreaterThanOrEqual(COMMAND_TIMEOUT_MS - 100);
-}, 25_000);
+});
 it("uses secure WebSocket transport for an explicitly configured HTTPS API", async () => {
   vi.stubEnv("NEXT_PUBLIC_API_BASE", "https://geometry.fluctara.test/");
   vi.resetModules();

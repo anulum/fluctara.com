@@ -13,8 +13,8 @@ import { ssgfApi } from "./client";
 
 const signal = () => new AbortController().signal;
 const controls = (): Preferences => ({ ...defaultPreferences(), n_micro: 2, n_outer: 2, seed_decimal: "18446744073709551615" });
-beforeAll(() => startRuntime(), 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(() => startRuntime());
+afterAll(stopRuntime);
 beforeEach(async () => { selectAccount(0); await ssgfApi.reset(signal()); await ssgfApi.remove(signal()); });
 afterEach(() => { globalThis.fetch = runtimeFetch; selectAccount(0); });
 

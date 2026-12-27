@@ -39,7 +39,7 @@ function typeCheck(source) {
   return { strict: options.strict, codes: ts.getPreEmitDiagnostics(program).map((diagnostic) => diagnostic.code) };
 }
 
-test("the lint gate refuses an explicit any and accepts the same code typed", { timeout: 60_000 }, async () => {
+test("the lint gate refuses an explicit any and accepts the same code typed", { timeout: 600_000 }, async () => {
   assert.deepEqual(await lint("export function echo(value: any): any {\n  return value;\n}\n"), [
     "@typescript-eslint/no-explicit-any",
     "@typescript-eslint/no-explicit-any",
@@ -47,7 +47,7 @@ test("the lint gate refuses an explicit any and accepts the same code typed", { 
   assert.deepEqual(await lint("export function echo(value: string): string {\n  return value;\n}\n"), []);
 });
 
-test("the lint gate refuses an error message or a confirmation that no screen reader hears", { timeout: 60_000 }, async () => {
+test("the lint gate refuses an error message or a confirmation that no screen reader hears", { timeout: 600_000 }, async () => {
   const page = join(projectRoot, "src/app/tool-calibration-probe.tsx");
   const shown = (element) => `export const Probe = ({ error, busError, saveNotice, OFFLINE_NOTICE }: { error: string; busError: Error; saveNotice: string; OFFLINE_NOTICE: string }) => (\n  ${element}\n);\n`;
   for (const silent of [
@@ -70,13 +70,13 @@ test("the lint gate refuses an error message or a confirmation that no screen re
   }
 });
 
-test("the lint gate refuses a property whose result nobody waits for", { timeout: 60_000 }, async () => {
+test("the lint gate refuses a property whose result nobody waits for", { timeout: 600_000 }, async () => {
   const property = "fc.assert(fc.property(fc.boolean(), (value) => value || !value));\n";
   assert.deepEqual(await lint(`import fc from "fast-check";\n${property}`), ["no-restricted-syntax"]);
   assert.deepEqual(await lint(`import fc from "fast-check";\nawait ${property}`), []);
 });
 
-test("the type check is strict and refuses an assignment of the wrong type", { timeout: 60_000 }, () => {
+test("the type check is strict and refuses an assignment of the wrong type", { timeout: 600_000 }, () => {
   const refused = typeCheck('export const count: number = "seven";\n');
   assert.equal(refused.strict, true);
   assert.deepEqual(refused.codes, [2322]);

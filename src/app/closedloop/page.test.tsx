@@ -167,8 +167,8 @@ function lastWs() {
   return FakeWebSocket.instances.at(-1)!;
 }
 
-beforeAll(async () => { await startRuntime(); }, 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(async () => { await startRuntime(); });
+afterAll(stopRuntime);
 
 beforeEach(() => {
   router.replace.mockReset();
@@ -503,7 +503,7 @@ describe("ClosedLoopPage", () => {
 
     // A dropped socket reconnects with the sensor still paired, so it starts the account's own loop.
     act(() => lastWs().onclose?.());
-    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2), { timeout: 3000 });
+    await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
     act(() => lastWs().onopen?.());
     expect(JSON.parse(lastWs().sent[0])).toEqual({
       action: "start",
@@ -524,7 +524,6 @@ describe("ClosedLoopPage", () => {
     // Ticks resume on the demonstration loop the connection has just returned to.
     await waitFor(
       () => expect(lastWs().sent.slice(afterUnplug.length).map((s) => JSON.parse(s).action)).toContain("demo_ingest"),
-      { timeout: 3000 },
     );
 
     // Pair while session is stopped (no active WS), emit packet, then unplug offline

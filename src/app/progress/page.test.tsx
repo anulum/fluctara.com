@@ -17,8 +17,8 @@ import ProgressPage from "./page";
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request: async (_name: string, action: () => Promise<unknown>) => action() } });
   await startRuntime("tests/e2e/serve_progress_runtime.py");
-}, 120_000);
-afterAll(stopRuntime, 120_000); afterEach(cleanup);
+});
+afterAll(stopRuntime); afterEach(cleanup);
 it("renders the real static page with English server messages without browser storage", () => {
   vi.stubGlobal("window", undefined);
   try {
@@ -51,14 +51,14 @@ async function switchAccount(index: number | null) {
 it("hydrates real authentication, discovers the route, destroys old personal data and signs out", async () => {
   render(<ProgressPage />);
   expect(screen.getByText("Checking account…")).toBeVisible();
-  await waitFor(() => expect(screen.getByText("First Step")).toBeVisible(), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByText("First Step")).toBeVisible());
   expect(screen.getByRole("heading", { name: "Your progress" })).toBeVisible();
   expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/progress")).toBe(true);
   expect(screen.getByRole("link", { name: "Open Rewards" })).toHaveAttribute("href", "/rewards");
   expect(screen.getByRole("link", { name: "Open Analytics" })).toHaveAttribute("href", "/analytics");
   await switchAccount(1);
-  await waitFor(() => expect(screen.getByText("No earned catalogue achievements yet.")).toBeVisible(), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByText("No earned catalogue achievements yet.")).toBeVisible());
   expect(screen.queryByText("Earned", { exact: true })).toBeNull();
   await switchAccount(null); await screen.findByRole("link", { name: "Sign in to view your progress" });
   expect(screen.queryByRole("region", { name: "Server-timed rewards" })).toBeNull();
-}, 30_000);
+});

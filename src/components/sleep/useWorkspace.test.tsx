@@ -13,11 +13,11 @@ import { Workspace } from "./Workspace";
 
 const m = sleepMessages("en");
 let account = "";
-beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; }, 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; });
+afterAll(stopRuntime);
 afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 /** Wait for the actual four-route read or confirmed-write refresh to settle. */
-async function ready() { await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled(), { timeout: 10_000 }); }
+async function ready() { await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled()); }
 
 import { renderHook } from "@testing-library/react";
 import { useWorkspace } from "./useWorkspace";
@@ -70,7 +70,7 @@ it("distinguishes confirmed writes from failed refresh and preserves a confirmed
 
 it("refuses a genuinely failed write without retry and serialises already pending public intents", async () => {
   const view = renderHook(() => useWorkspace(account));
-  await waitFor(() => expect(view.result.current.busy).toBeNull(), { timeout: 10_000 });
+  await waitFor(() => expect(view.result.current.busy).toBeNull());
   act(() => view.result.current.cancel());
   selectAccount(null);
   await act(async () => { await view.result.current.run({ kind: "startSleep", stage: "n3" }); });

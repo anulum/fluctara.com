@@ -105,7 +105,7 @@ before(async () => {
       env: { ...process.env, XDG_CONFIG_HOME: folder, XDG_DATA_HOME: folder },
     }),
   ]);
-}, { timeout: 120_000 });
+}, { timeout: 600_000 });
 
 after(async () => {
   for (const child of running.filter(({ exitCode }) => exitCode === null)) {

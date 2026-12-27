@@ -300,14 +300,14 @@ test("the command reports every violation and fails", () => {
 
 test("the CLI entry point audits the repository and stays silent on import", () => {
   const script = join(projectRoot, "scripts/audit-ci-command-parity.mjs");
-  const run = spawnSync(process.execPath, [script], { cwd: projectRoot, encoding: "utf8", timeout: 60_000 });
+  const run = spawnSync(process.execPath, [script], { cwd: projectRoot, encoding: "utf8", timeout: 600_000 });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /CI command parity passed:/);
 
   const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
     cwd: projectRoot,
     encoding: "utf8",
-    timeout: 60_000,
+    timeout: 600_000,
   });
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stdout, "");

@@ -8,8 +8,11 @@
 
 import { projectRoot, testDir } from "./playwright-paths";
 import { defineConfig, devices } from "@playwright/test";
+import { HANGING_STEP_MS, HANGING_TEST_MS, SERVER_START_MS } from "./limits";
 
 export default defineConfig({
+  timeout: HANGING_TEST_MS,
+  expect: { timeout: HANGING_STEP_MS },
   testDir,
   testIgnore: ["**/*.real.spec.ts", "**/*.isolation.spec.ts", "**/*.nightly.spec.ts"],
   fullyParallel: false,
@@ -41,6 +44,6 @@ export default defineConfig({
     command: "pnpm serve:export --host 127.0.0.1 --port 3100",
     url: "http://127.0.0.1:3100/cosmos",
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: SERVER_START_MS,
   },
 });

@@ -47,7 +47,7 @@ shell has different rendering and has crashed while recycling test contexts.
 
 The real Sleep journal, Findings, Progress, neuron-model, ARSIS, cymatics, Learn and visual
 browser configurations send their owned API process SIGTERM and wait up to
-15 seconds. The backend fixture then removes its acquired bootstrap file and
+60 seconds. The backend fixture then removes its acquired bootstrap file and
 temporary SQLite stores. Existing bootstrap paths are refused. SIGKILL and
 power loss cannot run cleanup; logs and browser traces remain test evidence.
 

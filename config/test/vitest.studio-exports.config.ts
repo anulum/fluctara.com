@@ -10,6 +10,7 @@ import config from "./vitest.config";
 import { playwright } from "@vitest/browser-playwright";
 import { cymaticsBrowserCommands } from "../../tests/cymatics-browser-runtime";
 import { studioExportBrowserCommands } from "../../tests/studio-export-browser-commands";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 export default defineConfig({
   resolve: config.resolve, oxc: config.oxc,
@@ -25,9 +26,9 @@ export default defineConfig({
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
         test: { name: "studio-export-browser", include: ["tests/studio-export*.browser.test.{ts,tsx}"],
           globalSetup: ["./tests/studio-export-browser-runtime.ts"], setupFiles: ["./vitest.setup.ts"],
-          fileParallelism: false, testTimeout: 20000,
+          fileParallelism: false, testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } },
           browser: { enabled: true, headless: true,
-            provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }),
+            provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: HANGING_STEP_MS }),
             instances: [{ browser: "chromium" }], commands: { ...cymaticsBrowserCommands, ...studioExportBrowserCommands } },
         },
       },

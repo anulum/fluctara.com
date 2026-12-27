@@ -22,8 +22,8 @@ import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
-}, 120000);
-afterAll(stopRuntime, 120000);
+});
+afterAll(stopRuntime);
 it("requires consent even for a manual zero and never infers a measurement", async () => {
   const { targets } = await loadCoherence();
   await startCoherenceSession(targets.targets[0]);

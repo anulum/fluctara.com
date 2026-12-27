@@ -24,14 +24,12 @@ it("shows a genuinely terminated worker's retained failure and keeps a deliberat
   const api = new StudioAudioExports(owner);
   render(<StudioExportPanel owner={owner} revision={saved} disabled={false}/>);
   await page.getByRole("button", { name: "Create audio export", exact: true }).click();
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export running");
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export running");
   const original = (await ownedStudioExportJobs(api)).find(job => job.manifest.project_id === saved.project_id);
   expect(original).toBeDefined();
   const pid = await commands.terminateStudioExportChild(original!.operation_id);
   expect(pid).toBeGreaterThan(0);
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export failed");
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export failed");
   await expect.element(page.getByRole("alert")).toHaveTextContent("Studio export stopped before retaining a complete file");
   await expect.element(page.getByRole("button", { name: "Create audio export", exact: true })).toBeEnabled();
   await expect.element(page.getByRole("button", { name: "Download verified audio" })).not.toBeInTheDocument();

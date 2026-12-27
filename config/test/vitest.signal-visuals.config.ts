@@ -8,6 +8,7 @@
 import { defineConfig } from "vitest/config";
 import config from "./vitest.config";
 import { signalBrowserProject, signalPlayerProject } from "../../tests/signal-visual-browser-project";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 /** Qualify native browser audio and canvas with the unchanged complete coverage gate. */
 export default defineConfig({
@@ -21,7 +22,7 @@ export default defineConfig({
       signalBrowserProject(config),
       signalPlayerProject(config),
     ],
-    fileParallelism: false, maxWorkers: 1, testTimeout: 15000,
+    fileParallelism: false, maxWorkers: 1, testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } },
     coverage: { provider: "v8", include: ["src/lib/visuals/*.ts", "src/components/visuals/*.tsx"],
       exclude: config.test?.coverage?.exclude,
       reporter: ["text", "text-summary", "json", "json-summary"],

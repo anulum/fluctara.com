@@ -373,7 +373,7 @@ test("a sign-in in another tab retires the expanded anatomy and catalogue inspec
   expect((await pack).status()).toBe(shipsAtlas ? 200 : 404);
   // Response headers arrive before the mesh is decoded and uploaded.
   // Both a successful mount and a refused pack re-enable the selector.
-  await expect(reference).toBeEnabled({ timeout: 30_000 });
+  await expect(reference).toBeEnabled();
   const expand = map.getByRole("button", { name: "Expand 3D" });
   const dialog = page.getByRole("dialog", { name: "Expanded anatomy" });
   if (shipsAtlas) {
@@ -488,7 +488,7 @@ test("compare female and male anatomy from the real catalogue in the same chest 
     const pack = await response;
     expect(pack.status()).toBe(200);
     expect(pack.headers()["content-type"]).toContain("application/octet-stream");
-    await expect(reference).toBeEnabled({ timeout: 30_000 });
+    await expect(reference).toBeEnabled();
     await expect(reference).toHaveValue(variant);
     await expect(map.getByRole("button", { name: "Body atlas", exact: true })).toHaveAttribute("aria-pressed", "true");
     if (variant === "female") await region.selectOption("chest");

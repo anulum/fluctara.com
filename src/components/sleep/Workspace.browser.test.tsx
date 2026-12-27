@@ -17,7 +17,7 @@ const m = sleepMessages("en"); let account = "";
 beforeEach(async () => { account = (await commands.selectCymaticsAccount(0)).id; });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 /** Await the actual four-route load in native Chromium. */
-async function ready() { await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled(), { timeout: 10_000 }); }
+async function ready() { await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled()); }
 it("downloads actual loaded account data through a native Blob URL, then recovers from browser refusals", async () => {
   const client = new SleepClient(account), signal = new AbortController().signal;
   const sleep = await client.startSleep("n3", signal); await client.stage(sleep.session_id, "n3", 0, signal);
@@ -39,4 +39,4 @@ it("downloads actual loaded account data through a native Blob URL, then recover
   await commands.prepareSsgfDownload(); fireEvent.click(screen.getByRole("button", { name: m.export }));
   expect((await commands.readSsgfDownload()).receipt).toMatchObject({ account });
   expect(screen.queryByRole("alert")).toBeNull(); expect(document.querySelector("a[download]")).toBeNull();
-}, 30_000);
+});

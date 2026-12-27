@@ -14,6 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 import { expect, test, type CDPSession, type Download, type Page, type Route } from "@playwright/test";
 
 import { installSyntheticHeartRateStrap, readSyntheticStrap } from "./synthetic-ble-heart-rate";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 interface SeededAccount {
   token: string;
@@ -975,7 +976,7 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
               : resolve(backendRoot, "src"),
           },
           encoding: "utf8",
-          timeout: 30_000,
+          timeout: HANGING_STEP_MS,
         },
       );
       expect(run.status).toBe(2);
@@ -1099,7 +1100,7 @@ test.describe("Chain C1 — Real Account Lifecycle", () => {
       await page.evaluate(() => document.documentElement.setAttribute("data-c1-hold-notifications", ""));
       const silent = await readSyntheticStrap(page);
       expect(silent).toMatchObject({ connected: true, notifying: true });
-      await expect(projected).toHaveCount(0, { timeout: 10_000 });
+      await expect(projected).toHaveCount(0);
       await expectReading("idle");
       expect(await readSyntheticStrap(page)).toEqual(silent);
       expect(detached).toBe(false);

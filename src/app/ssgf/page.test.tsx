@@ -22,8 +22,8 @@ beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   await startRuntime();
-}, 120_000);
-afterAll(async () => { await stopRuntime(); vi.unstubAllGlobals(); }, 120_000);
+});
+afterAll(async () => { await stopRuntime(); vi.unstubAllGlobals(); });
 afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; setInterfaceLanguage("en"); });
 async function account(index: number | null) {
   await act(async () => {
@@ -38,14 +38,14 @@ it("waits for actual account confirmation, mounts EN/SK navigation and destroys 
   await ssgfApi.save({ ...defaultPreferences(), seed_decimal: "18446744073709551615" }, signal());
   render(<SsgfPage />);
   expect(screen.getByText(m.waitAuth)).toBeVisible();
-  await waitFor(() => expect(screen.getByLabelText(m.seed)).toHaveValue("18446744073709551615"), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByLabelText(m.seed)).toHaveValue("18446744073709551615"));
   expect(screen.getByRole("heading", { name: m.title })).toBeVisible();
   expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/ssgf")).toBe(true);
   fireEvent.change(screen.getByLabelText(m.seed), { target: { value: "9007199254740993" } });
   await account(1);
-  await waitFor(() => expect(screen.getByLabelText(m.seed)).toHaveValue("42"), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByLabelText(m.seed)).toHaveValue("42"));
   await account(0);
-  await waitFor(() => expect(screen.getByLabelText(m.seed)).toHaveValue("18446744073709551615"), { timeout: 10_000 });
+  await waitFor(() => expect(screen.getByLabelText(m.seed)).toHaveValue("18446744073709551615"));
   act(() => { setInterfaceLanguage("sk"); });
   const sk = ssgfMessages("sk");
   expect(screen.getByRole("heading", { name: sk.title })).toBeVisible();
@@ -53,4 +53,4 @@ it("waits for actual account confirmation, mounts EN/SK navigation and destroys 
   await account(null);
   await screen.findByRole("link", { name: sk.signIn });
   expect(screen.queryByLabelText(sk.seed)).toBeNull();
-}, 30_000);
+});

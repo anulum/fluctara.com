@@ -29,8 +29,8 @@ import {
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
-}, 120000);
-afterAll(stopRuntime, 120000);
+});
+afterAll(stopRuntime);
 it("checks every palette, pattern and actual WAV and rejects inaudible carriers", async () => {
   const { modes, patterns } = await loadSacredGeometry();
   await toggleSacredSession(true);
@@ -58,7 +58,7 @@ it("checks every palette, pattern and actual WAV and rejects inaudible carriers"
   } finally {
     await toggleSacredSession(false);
   }
-}, 60000);
+});
 it("withholds a frame when a single pixel violates display bounds", () => {
   const data = new Uint8ClampedArray(128 * 128 * 4);
   for (let i = 0; i < data.length; i += 4) data.set([118, 118, 118, 255], i);

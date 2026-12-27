@@ -22,6 +22,7 @@ import {
 } from "./ambient/headroom";
 import type { AmbientStatus } from "./ambient/controller";
 import { AMBIENT_NOT_APPROVED_MESSAGE } from "./ambient/listening-approval";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 // These tests drive the bed with procedural fixture sources; which sources a listener may
 // hear is tested on its own, without this override, in the listening-approval tests.
@@ -571,7 +572,7 @@ describe("createSessionPlayer", () => {
     player.setAmbient(planWithBed().ambient ?? null);
     // The bed's worklet is verified first and registered once the check resolves.
     expect(integrity.verifyRuntimeModule).toHaveBeenCalledWith("/ambient-worklet.js");
-    await vi.waitFor(() => expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js"));
+    await vi.waitFor(() => expect(h.ctx.audioWorklet.addModule).toHaveBeenCalledWith("/ambient-worklet.js"), { timeout: HANGING_STEP_MS });
     expect(player.isPlaying).toBe(true);
     player.dispose();
   });

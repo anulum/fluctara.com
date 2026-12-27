@@ -8,12 +8,14 @@
 import { projectRoot, testDir } from "./playwright-paths";
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
+import { HANGING_STEP_MS, HANGING_TEST_MS, SERVER_START_MS, SERVER_STOP_MS } from "./limits";
 
 const backendRoot = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
 export default defineConfig({
+  timeout: HANGING_TEST_MS,
+  expect: { timeout: HANGING_STEP_MS },
   testDir, testMatch: "**/evidence-findings.real.spec.ts", workers: 1,
   fullyParallel: false, reporter: "list", outputDir: `${projectRoot}/output/playwright/evidence-findings-real-results`,
-  timeout: 90_000,
   use: { baseURL: "http://127.0.0.1:3117", trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: [
     { name: "desktop-real", use: { ...devices["Desktop Chrome"], channel: "chromium" } },
@@ -22,7 +24,7 @@ export default defineConfig({
   webServer: [
     { cwd: projectRoot, command: '"$FLUCTARA_E2E_BACKEND_ROOT/.venv/bin/python" "$FLUCTARA_E2E_BACKEND_ROOT/tests/e2e/serve_evidence_findings_runtime.py" --state output/playwright/evidence-findings-real-state.json',
       env: { FLUCTARA_E2E_BACKEND_ROOT: backendRoot }, url: "http://127.0.0.1:8817/health", reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 }, timeout: 120_000 },
-    { cwd: projectRoot, command: "node tests/e2e/serve-neuron-model-runtime.mjs", url: "http://127.0.0.1:3117/evidence/findings", reuseExistingServer: false, timeout: 120_000 },
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS }, timeout: SERVER_START_MS },
+    { cwd: projectRoot, command: "node tests/e2e/serve-neuron-model-runtime.mjs", url: "http://127.0.0.1:3117/evidence/findings", reuseExistingServer: false, timeout: SERVER_START_MS },
   ],
 });

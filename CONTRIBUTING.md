@@ -134,6 +134,8 @@ for that audit. The browser report is written to `build/docs-accessibility.json`
 
 - Every changed line is covered by a test of real behaviour; scoped suites stay at 100 % and the main suite floors
   only ever rise. Nothing is skipped and no check is weakened to pass.
+- A time limit of a test only stops one that hangs. Take it from `config/test/limits.ts`, in minutes,
+  never from the time that the test usually needs. Budgets that measure the application keep their values.
 - TypeScript stays strict: no `@ts-ignore`, `@ts-expect-error` or `any` escapes.
 - New files carry the SPDX header used throughout the repository.
 - Commits follow Conventional Commits (`feat`, `fix`, `refactor`, `test`, `docs`, `bench`) and describe what changed

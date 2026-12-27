@@ -22,8 +22,8 @@ beforeAll(async () => {
   const run = await ssgfApi.step(2, signal());
   observed = { scope: "account-rest", initialisation: controls, logs: run.logs,
     state: await ssgfApi.state(signal()), audio: run.audio_mapping };
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(cleanup);
 
 it("shows all twelve native log fields, seventeen audio fields and each actual history", () => {

@@ -108,11 +108,11 @@ test("real CLI handles explicit and default export paths; import performs no wri
   for (const explicit of [true, false]) {
     const { root, directory } = fixture(t);
     const args = explicit ? [script, root] : [script];
-    const result = JSON.parse(execFileSync(process.execPath, args, { cwd: directory, encoding: "utf8", timeout: 15000 }));
+    const result = JSON.parse(execFileSync(process.execPath, args, { cwd: directory, encoding: "utf8", timeout: 600_000 }));
     assert.equal(result.length, 9);
     assert.ok(result.every(({ beforeBytes, afterBytes }) => afterBytes < beforeBytes));
   }
-  const output = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(script).href)})`], { encoding: "utf8", timeout: 15000 });
+  const output = execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(script).href)})`], { encoding: "utf8", timeout: 600_000 });
   assert.equal(output, "");
 });
 

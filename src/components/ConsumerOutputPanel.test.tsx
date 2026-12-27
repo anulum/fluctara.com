@@ -46,8 +46,8 @@ async function storedProfile(): Promise<ConsumerOutputProfile> {
 }
 const status = () => screen.findByText(/^Status:/);
 
-beforeAll(async () => { await startRuntime(); }, 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(async () => { await startRuntime(); });
+afterAll(stopRuntime);
 afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; localStorage.removeItem(CONSUMER_OUTPUT_PROFILE_KEY); selectAccount(0); });
 
 describe("ConsumerOutputPanel", () => {

@@ -9,6 +9,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { nativePackets } from "../../../tests/ambient/fixtures";
 import type { AmbientSource } from "./contracts";
+import { HANGING_STEP_MS } from "../../../config/test/limits";
 let revalidateAmbientSource: typeof import("./source").revalidateAmbientSource;
 
 // Actual get_soundscape_source("procedural-gentle-rain", "1.0.0") response.
@@ -110,7 +111,7 @@ it("freezes the expected identity before the asynchronous lookup", async () => {
   reply = (response) => { waiting = response; };
   const mutable = { ...source };
   const result = revalidateAmbientSource(mutable, new AbortController().signal);
-  await vi.waitFor(() => expect(waiting).toBeDefined());
+  await vi.waitFor(() => expect(waiting).toBeDefined(), { timeout: HANGING_STEP_MS });
   mutable.kind = "wind";
   waiting!.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(catalogue));
   await result;
@@ -121,10 +122,10 @@ it("aborts a stalled HTTP body and releases the socket", async () => {
   reply = (response) => { waiting = response; response.writeHead(200, { "Content-Type": "application/json" }); response.write("{"); };
   const controller = new AbortController();
   const result = expect(revalidateAmbientSource(source, controller.signal)).rejects.toThrow("selection replaced");
-  await vi.waitFor(() => expect(waiting).toBeDefined());
+  await vi.waitFor(() => expect(waiting).toBeDefined(), { timeout: HANGING_STEP_MS });
   controller.abort(new Error("selection replaced"));
   await result;
-  await vi.waitFor(() => expect(waiting!.destroyed).toBe(true));
+  await vi.waitFor(() => expect(waiting!.destroyed).toBe(true), { timeout: HANGING_STEP_MS });
 });
 
 it.each([

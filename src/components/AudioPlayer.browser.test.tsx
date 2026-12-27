@@ -175,8 +175,8 @@ it.each(["stop", "replacement", "unmount"] as const)("cancels an actual unstarte
     else if (transition === "replacement") view.rerender(<AudioPlayer src={replacement} />);
     else view.unmount();
     expect(await commands.releaseCymaticsResponse()).toEqual({ status: 200, delivered: true });
-    await expect.poll(() => preparation, { timeout: 5000 }).toEqual(["resolved", "cancelling", "cancelled"]);
-    await expect.poll(async () => (await listening.refresh()).usage.used, { timeout: 5000 }).toBe(before);
+    await expect.poll(() => preparation).toEqual(["resolved", "cancelling", "cancelled"]);
+    await expect.poll(async () => (await listening.refresh()).usage.used).toBe(before);
     expect(previous.paused).toBe(true);
     expect(previous.currentTime).toBe(0);
     expect(document.querySelector('[role="alert"]')).toBeNull();

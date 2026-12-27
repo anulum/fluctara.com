@@ -12,6 +12,7 @@ import type { BrowserCommandContext } from "vitest/node";
 import { cymaticsBrowserCommands } from "../../tests/cymatics-browser-runtime";
 import { applyProjectTransport } from "../../tests/project-library-transport";
 import config from "./vitest.config";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 /** Clear only the actual disposable context cookies before checking sign-in refusal. */
 async function clearProjectCookies({ context }: BrowserCommandContext): Promise<void> {
@@ -33,8 +34,8 @@ export default defineConfig({
       { extends: false, resolve, oxc, define: { "process.env.NEXT_PUBLIC_API_BASE": JSON.stringify("") },
         optimizeDeps: { include: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@testing-library/react", "next/link"] },
         server: { proxy: { "/api/": "http://127.0.0.1:8817" } },
-        test: { name: "project-library-http", include: ["tests/studio-project-library.browser.test.tsx"], globalSetup: ["./tests/studio-export-browser-runtime.ts"], setupFiles: ["./vitest.setup.ts"], testTimeout: 15000, fileParallelism: false,
-          browser: { enabled: true, headless: true, provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: 5000 }), instances: [{ browser: "chromium" }], commands: { ...cymaticsBrowserCommands, clearProjectCookies, projectTransport } },
+        test: { name: "project-library-http", include: ["tests/studio-project-library.browser.test.tsx"], globalSetup: ["./tests/studio-export-browser-runtime.ts"], setupFiles: ["./vitest.setup.ts"], testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } }, fileParallelism: false,
+          browser: { enabled: true, headless: true, provider: playwright({ launchOptions: { channel: "chromium" }, actionTimeout: HANGING_STEP_MS }), instances: [{ browser: "chromium" }], commands: { ...cymaticsBrowserCommands, clearProjectCookies, projectTransport } },
         },
       },
     ],

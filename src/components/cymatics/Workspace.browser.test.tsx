@@ -115,7 +115,7 @@ it("preserves explicit controls when a suspended parent transition cancels obser
     await button("Render during response transition").click();
     await commands.releaseCymaticsResponse();
     await expect(observed).rejects.toHaveProperty("name", "AbortError");
-    await expect.poll(() => (replay().element() as HTMLAnchorElement).href, { timeout: 5000 }).not.toBe(previous);
+    await expect.poll(() => (replay().element() as HTMLAnchorElement).href).not.toBe(previous);
     await expect.element(button(m.render)).toBeEnabled();
     await expect.element(input(m.consent)).not.toBeChecked();
     const exported = await (await fetch((replay().element() as HTMLAnchorElement).href)).json();

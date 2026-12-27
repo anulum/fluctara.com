@@ -53,6 +53,6 @@ export async function openAudioStudio(page: Page, account: string): Promise<void
   await page.getByPlaceholder("Email", { exact: true }).fill(state.accounts[account].email);
   await page.getByPlaceholder("Password (min 8 characters)", { exact: true }).fill(state.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("**/session", { waitUntil: "commit", timeout: 15_000 });
+  await page.waitForURL("**/session", { waitUntil: "commit" });
   await page.goto("/studio");
 }

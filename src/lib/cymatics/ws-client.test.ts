@@ -10,6 +10,7 @@ import * as sessions from "../session-transition";
 import { cymaticsApi } from "./client";
 import { MODEL_VERSION } from "./contracts";
 import { CymaticsStreamClient, cymaticsSocketUrl } from "./ws-client";
+import { HANGING_STEP_MS } from "../../../config/test/limits";
 
 const frame = { kind: "spectrum" as const, signal: [0, 0.2], frequencies: null, sample_rate: 8 };
 
@@ -54,13 +55,13 @@ describe("CymaticsStreamClient", () => {
     const pending = client.peak(frame, new AbortController().signal);
     const socket = FakeSocket.instances[0];
     socket.open();
-    await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(socket.sent).toHaveLength(1), { timeout: HANGING_STEP_MS });
     socket.receive(spectrumBody(0));
     socket.onerror?.();
     await expect(pending).resolves.toBe(0);
     const again = client.peak(frame, new AbortController().signal);
     expect(FakeSocket.instances).toHaveLength(1);
-    await vi.waitFor(() => expect(socket.sent).toHaveLength(2));
+    await vi.waitFor(() => expect(socket.sent).toHaveLength(2), { timeout: HANGING_STEP_MS });
     socket.receive(spectrumBody(null));
     await expect(again).resolves.toBeNull();
     client.close();
@@ -82,7 +83,7 @@ describe("CymaticsStreamClient", () => {
     const bad = errored.peak(frame, new AbortController().signal);
     const socket = FakeSocket.instances.at(-1)!;
     socket.open();
-    await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(socket.sent).toHaveLength(1), { timeout: HANGING_STEP_MS });
     socket.receive({ type: "error", msg: "no" });
     await expect(bad).resolves.toBe(440);
     expect(http).toHaveBeenCalledTimes(3);
@@ -90,14 +91,14 @@ describe("CymaticsStreamClient", () => {
     const lost = dropped.peak(frame, new AbortController().signal);
     const live = FakeSocket.instances.at(-1)!;
     live.open();
-    await vi.waitFor(() => expect(live.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(live.sent).toHaveLength(1), { timeout: HANGING_STEP_MS });
     live.onclose?.();
     await expect(lost).resolves.toBe(440);
     const faulted = new CymaticsStreamClient();
     const fault = faulted.peak(frame, new AbortController().signal);
     const open = FakeSocket.instances.at(-1)!;
     open.open();
-    await vi.waitFor(() => expect(open.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(open.sent).toHaveLength(1), { timeout: HANGING_STEP_MS });
     open.onerror?.();
     await expect(fault).resolves.toBe(440);
     vi.stubGlobal("WebSocket", undefined);
@@ -113,7 +114,7 @@ describe("CymaticsStreamClient", () => {
       const pending = client.peak(frame, new AbortController().signal);
       const socket = FakeSocket.instances.at(-1)!;
       socket.open();
-      await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
+      await vi.waitFor(() => expect(socket.sent).toHaveLength(1), { timeout: HANGING_STEP_MS });
       socket.receiveRaw(raw);
       await expect(pending).resolves.toBe(220);
       client.close();
@@ -165,7 +166,7 @@ describe("CymaticsStreamClient", () => {
     const moving = changed.peak(frame, new AbortController().signal);
     const socket = FakeSocket.instances.at(-1)!;
     socket.open();
-    await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(socket.sent).toHaveLength(1), { timeout: HANGING_STEP_MS });
     epoch = "b";
     socket.receive(spectrumBody(0));
     await expect(moving).rejects.toThrow("Session changed");
@@ -173,7 +174,7 @@ describe("CymaticsStreamClient", () => {
     const stuck = hanging.peak(frame, new AbortController().signal);
     const held = FakeSocket.instances.at(-1)!;
     held.open();
-    await vi.waitFor(() => expect(held.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(held.sent).toHaveLength(1), { timeout: HANGING_STEP_MS });
     hanging.close();
     await expect(stuck).rejects.toThrow(/closed|timeout/);
     const duringOpen = new CymaticsStreamClient();
@@ -184,7 +185,7 @@ describe("CymaticsStreamClient", () => {
     const querying = new CymaticsStreamClient({ wsTimeoutMs: 500 }).peak(frame, queryController.signal);
     const queried = FakeSocket.instances.at(-1)!;
     queried.open();
-    await vi.waitFor(() => expect(queried.sent).toHaveLength(1));
+    await vi.waitFor(() => expect(queried.sent).toHaveLength(1), { timeout: HANGING_STEP_MS });
     queryController.abort();
     await expect(querying).rejects.toThrow(/abort/i);
     FakeSocket.instances[0].close();

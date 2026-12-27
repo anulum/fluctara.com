@@ -59,8 +59,8 @@ function open(account: number, rights = true) {
 }
 
 describe("a server with the payment provider", () => {
-  beforeAll(() => startRuntime("tests/e2e/serve_membership_runtime.py"), 120_000);
-  afterAll(stopRuntime, 120_000);
+  beforeAll(() => startRuntime("tests/e2e/serve_membership_runtime.py"));
+  afterAll(stopRuntime);
 
   it.each(["Change to pro", "Open your page at Polar"])("leads a member to the page at the provider: %s", async (name) => {
     open(MEMBER);
@@ -72,7 +72,7 @@ describe("a server with the payment provider", () => {
     await act(waitForRuntimeRequests);
     expect(window.location.href).toBe(PORTAL);
     expect(button).toBeDisabled();
-  }, 60_000);
+  });
 
   it("stays on the page when the member has left before the address arrives", async () => {
     const { unmount } = open(MEMBER);
@@ -80,14 +80,14 @@ describe("a server with the payment provider", () => {
     unmount();
     await act(waitForRuntimeRequests);
     expect(window.location.href).toBe(here.href);
-  }, 60_000);
+  });
 
   it("refuses a page of the provider that lies on another site", async () => {
     open(STRAY);
     fireEvent.click(await screen.findByRole("button", { name: "Open your page at Polar" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The payment provider returned an unexpected address");
     expect(window.location.href).toBe(here.href);
-  }, 60_000);
+  });
 
   it("says that the provider cannot be asked and lets the member try again", async () => {
     open(OUTAGE);
@@ -96,7 +96,7 @@ describe("a server with the payment provider", () => {
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(button).toBeEnabled();
     expect(window.location.href).toBe(here.href);
-  }, 60_000);
+  });
 
   it("opens a checkout for an account that never paid", async () => {
     open(NEWCOMER);
@@ -106,14 +106,14 @@ describe("a server with the payment provider", () => {
     fireEvent.click(button);
     await act(waitForRuntimeRequests);
     expect(window.location.href).toBe("https://polar.sh/checkout/polar_c_1");
-  }, 60_000);
+  });
 
   it("leads a member to the page at the provider while the rights of the account are unknown", async () => {
     open(MEMBER, false);
     fireEvent.click(await screen.findByRole("button", { name: "Open your page at Polar" }));
     await act(waitForRuntimeRequests);
     expect(window.location.href).toBe(PORTAL);
-  }, 60_000);
+  });
 
   it("shows the membership that the account bought elsewhere meanwhile", async () => {
     open(BUYER);
@@ -125,7 +125,7 @@ describe("a server with the payment provider", () => {
     expect(await screen.findByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Change to pro" })).toBeEnabled();
     expect(window.location.href).toBe(here.href);
-  }, 60_000);
+  });
 
   it("can be used again when the member comes back from the provider", async () => {
     open(NEWCOMER);
@@ -138,7 +138,7 @@ describe("a server with the payment provider", () => {
     expect(button).toHaveTextContent("Starting…");
     act(() => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
     await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeEnabled());
-  }, 60_000);
+  });
 
   it("names the end of the period by the day where the member is", async () => {
     const zone = process.env.TZ;
@@ -155,7 +155,7 @@ describe("a server with the payment provider", () => {
       if (zone === undefined) delete process.env.TZ;
       else process.env.TZ = zone;
     }
-  }, 60_000);
+  });
 
   // The last test, because it changes the membership that the first ones use.
   it("shows how long a cancelled membership lasts", async () => {
@@ -167,12 +167,12 @@ describe("a server with the payment provider", () => {
     expect(screen.queryByRole("button", { name: "Cancel subscription" })).not.toBeInTheDocument();
     expect(screen.getByText("premium", { selector: "p.uppercase" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
-  }, 60_000);
+  });
 });
 
 describe("a server in demo mode", () => {
-  beforeAll(() => startRuntime(), 120_000);
-  afterAll(stopRuntime, 120_000);
+  beforeAll(() => startRuntime());
+  afterAll(stopRuntime);
 
   it("keeps the plan of a cancelled membership until its period ends", async () => {
     open(FREE);
@@ -185,5 +185,5 @@ describe("a server in demo mode", () => {
     expect(window.location.href).toBe(here.href);
     const form = screen.getByRole("link", { name: "Withdraw from contract here" });
     expect(await (await fetch((form as HTMLAnchorElement).href)).text()).toContain("Confirm withdrawal");
-  }, 60_000);
+  });
 });

@@ -9,6 +9,7 @@ import { defineConfig } from "vitest/config";
 import config from "./vitest.config";
 import { signalRoutingProject } from "../../tests/signal-routing-browser-project";
 import { signalBrowserProject } from "../../tests/signal-visual-browser-project";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "./limits";
 
 const routing = signalRoutingProject(config);
 routing.test.include.push("tests/studio-timeline.browser.test.ts");
@@ -21,7 +22,7 @@ export default defineConfig({
     projects: [routing, signalBrowserProject(config), {
       extends: false, resolve: config.resolve, oxc: config.oxc,
       test: { name: "routing-owner-faults", environment: "jsdom", globals: true,
-        setupFiles: ["./vitest.setup.ts"], testTimeout: 15000,
+        setupFiles: ["./vitest.setup.ts"], testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } },
         include: ["src/lib/session-player*.test.ts", "src/lib/{tonal-stream,noise-stream,studio-automation,studio-timeline,studio-projects}.test.ts", "src/components/studio/*.test.tsx"],
       },
     }],

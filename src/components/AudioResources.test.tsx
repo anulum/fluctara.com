@@ -228,7 +228,7 @@ describe("AudioResources", () => {
     await waitFor(() => expect([clicked, panel().queryByRole("alert")?.textContent]).toEqual([[`audio-render-${id}.${extension}`], undefined]));
     expect(document.querySelector("a[download]")).toBeNull();
     await waitFor(() => expect(server.count("/usage")).toBe(usageReads + 1));
-    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:retained"), { timeout: 3_000 });
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:retained"));
     expect(server.count("/audio/binaural")).toBe(0);
   });
 

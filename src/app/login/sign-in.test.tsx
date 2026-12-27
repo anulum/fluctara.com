@@ -32,8 +32,8 @@ beforeAll(async () => {
     else process.env.FLUCTARA_AUTH_RATE_LIMIT_REQUESTS = prior;
   }
   keepIssuedCookies();
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(async () => {
   await act(waitForRuntimeRequests);
   cleanup();
@@ -87,7 +87,7 @@ it("asks for the password and then for a code, and lets the person go back in be
   // The page reads the account once more after the sign-in; that answer belongs to the page, not to the next call.
   await act(waitForRuntimeRequests);
   expect((await api.me()).email).toBe(email);
-}, 120_000);
+});
 
 it.each([
   ["#structure/male/kidneys", "/devices#structure/male/kidneys"],
@@ -106,7 +106,7 @@ it.each([
   await waitFor(() => expect(visited).toEqual([target]));
   await act(waitForRuntimeRequests);
   expect((await api.me()).email).toBe(email);
-}, 120_000);
+});
 
 it("keeps the security return after a refusal and consumes it on successful sign-in", async () => {
   selectAccount(1);
@@ -131,7 +131,7 @@ it("keeps the security return after a refusal and consumes it on successful sign
   expect(sessionStorage.getItem(key)).toBeNull();
   await act(waitForRuntimeRequests);
   expect((await api.me()).email).toBe(email);
-}, 120_000);
+});
 
 // The session lock serialises writes. Submit again while the first response
 // is in transit, then let the second request through and hold its answer too.
@@ -189,7 +189,7 @@ it.each([true, false])("ignores a delayed password result (accepted %s) after re
   await supersede("/api/v1/auth/login", accepted, () => {
     fill(screen.getByPlaceholderText(/^Password/), accepted ? "wrong-password" : password);
   });
-}, 120_000);
+});
 
 it("ignores a late registration notice after returning to password sign-in", async () => {
   selectAccount(3);
@@ -207,7 +207,7 @@ it("ignores a late registration notice after returning to password sign-in", asy
     fill(screen.getByPlaceholderText("Email"), email);
     fill(screen.getByPlaceholderText(/^Password/), "wrong-password");
   });
-}, 120_000);
+});
 
 it("ignores a late verification after going back and submitting a password", async () => {
   selectAccount(4);
@@ -228,4 +228,4 @@ it("ignores a late verification after going back and submitting a password", asy
     fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
     fill(screen.getByPlaceholderText(/^Password/), "wrong-password");
   });
-}, 120_000);
+});

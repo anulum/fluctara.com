@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { TestProject } from "vitest/node";
 import setup from "./cymatics-browser-runtime";
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 // The backend's real-browser harness owns the Studio export checks: its preflight and
 // the production storage durability rule. This runtime asks it instead of keeping copies.
@@ -40,7 +41,7 @@ export function runDefaultBackendProbe(
   args: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
 ): BackendProbeResult {
-  const result = spawnSync(pythonBin, args, { encoding: "utf8", timeout: 30_000, env });
+  const result = spawnSync(pythonBin, args, { encoding: "utf8", timeout: HANGING_STEP_MS, env });
   return {
     status: result.status,
     stdout: result.stdout ?? "",

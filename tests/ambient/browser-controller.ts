@@ -32,7 +32,7 @@ export async function captureAmbientController() {
     const anchor = Math.ceil(context.currentTime * 44100) + 22050;
     controller.start(fixtures[0].source, 2, 3, { contextFrame: anchor, contentFrame: 0 });
     const waitUntil = async (predicate: () => boolean) => {
-      const deadline = performance.now() + 9000;
+      const deadline = performance.now() + 120_000;
       while (!predicate()) {
         if (performance.now() >= deadline) throw new Error("Browser controller acceptance timed out");
         if (states.at(-1)?.state === "error") throw new Error(states.at(-1)?.message);
@@ -49,7 +49,7 @@ export async function captureAmbientController() {
     await waitUntil(() => context.currentTime >= recovered + 0.6);
     await context.suspend();
     const result = new Promise<{ start: number; pcm: Float32Array }>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error("Capture sink did not respond")), 2000);
+      timer = setTimeout(() => reject(new Error("Capture sink did not respond")), 120_000);
       capture!.port.onmessage = ({ data }) => { clearTimeout(timer); resolve(data); };
     });
     capture.port.postMessage("capture");

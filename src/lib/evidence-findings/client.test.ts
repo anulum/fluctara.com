@@ -17,8 +17,8 @@ let account = "";
 beforeAll(async () => {
   await startRuntime("tests/e2e/serve_evidence_findings_runtime.py");
   account = (await actualJson("/api/v1/auth/me") as { id: string }).id;
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(() => { globalThis.fetch = runtimeFetch; selectAccount(0); localStorage.removeItem(SESSION_EPOCH_KEY); });
 const client = (owner = account, signal = new AbortController().signal) => new FindingsClient(owner, findingSessionGeneration(), signal);
 const change = (row: Finding): LifecycleChange => ({ expected_revision: row.revision, expected_sha256: row.finding_sha256, reason_code: "explicit_operator_review" });
@@ -151,7 +151,7 @@ it("bounds an actual oversized owned graph response without accepting or truncat
   const objects = Array.from({ length: 256 }, (_v, index) => ({ object_id: "source." + index, kind: "measure", version: "v1", state: "present", digest: "sha256:" + "a".repeat(64), recorded_at: "2026-10-02T00:00:00Z", metadata }));
   for (let index = 0; index < 20; index += 1) await actualJson("/api/v1/evidence-graphs", JSON.stringify({ subject_id: "synthetic-large-subject", idempotency_key: crypto.randomUUID(), purpose_id: "synthetic_large_read_boundary", objects, relations: [] }));
   await expect(client(owner).graphs()).rejects.toThrow("exceeds the read limit");
-}, 30_000);
+});
 
 type ResponseBody = Record<string, unknown>[] & {
   [key: string]: unknown;
@@ -261,7 +261,7 @@ it("applies the real fifteen-second deadline to an interrupted actual response b
   };
   await expect(client().list("", "", 100)).rejects.toThrow();
   expect(released).toBe(true);
-}, 25_000);
+});
 
 it("prevents new unaddressable IDs while honestly refusing a real legacy slash ID", async () => {
   const c = client(), original = await c.get("finding.alice.0");

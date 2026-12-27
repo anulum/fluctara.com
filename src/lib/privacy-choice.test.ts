@@ -15,6 +15,7 @@ import {
   rethrowBiometricRefusal,
   socketRefusedForChoice,
 } from "./privacy-choice";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 const BIOMETRIC = JSON.stringify({ code: "privacy_choice_required", purpose: "PUR-BIOMETRIC", reason: "missing_grant", registry_version: "1" });
 
@@ -75,12 +76,12 @@ describe("withdrawal announcements", () => {
     const stopBiometric = onWithdrawal("PUR-BIOMETRIC", biometric);
     const stopDevice = onWithdrawal("PUR-DEVICE", device);
     announceWithdrawal("PUR-BIOMETRIC");
-    await vi.waitFor(() => expect(biometric).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(biometric).toHaveBeenCalledTimes(1), { timeout: HANGING_STEP_MS });
     expect(device).not.toHaveBeenCalled();
     stopBiometric();
     announceWithdrawal("PUR-BIOMETRIC");
     announceWithdrawal("PUR-DEVICE");
-    await vi.waitFor(() => expect(device).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(device).toHaveBeenCalledTimes(1), { timeout: HANGING_STEP_MS });
     expect(biometric).toHaveBeenCalledTimes(1);
     stopDevice();
   });

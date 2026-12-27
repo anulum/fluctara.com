@@ -210,14 +210,14 @@ test("the drift check writes, accepts, and refuses a missing, stale or unreadabl
 test("the CLI entry point verifies the committed runtime SBOM and stays silent on import", () => {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const script = join(root, "scripts/frontend-sbom.mjs");
-  const run = spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8", timeout: 60_000 });
+  const run = spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8", timeout: 600_000 });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /runtime SBOM current:/);
 
   const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
     cwd: root,
     encoding: "utf8",
-    timeout: 60_000,
+    timeout: 600_000,
   });
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stdout, "");

@@ -399,14 +399,14 @@ test("the inventory loader reads the committed inventory", () => {
 
 test("the CLI entry point audits the repository workflows and stays silent on import", () => {
   const script = join(projectRoot, "scripts/audit-ci-workflow-modularity.mjs");
-  const run = spawnSync(process.execPath, [script], { cwd: projectRoot, encoding: "utf8", timeout: 60_000 });
+  const run = spawnSync(process.execPath, [script], { cwd: projectRoot, encoding: "utf8", timeout: 600_000 });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /CI workflow modularity passed:/);
 
   const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(script)});`], {
     cwd: projectRoot,
     encoding: "utf8",
-    timeout: 60_000,
+    timeout: 600_000,
   });
   assert.equal(imported.status, 0, imported.stderr);
   assert.equal(imported.stdout, "");

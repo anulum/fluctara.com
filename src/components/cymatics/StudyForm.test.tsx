@@ -17,8 +17,8 @@ import { StudyForm } from "./StudyForm";
 
 const m = cymaticsMessages("sk");
 let choices: Catalogue;
-beforeAll(async () => { await startRuntime(); choices = await cymaticsApi.catalogue(new AbortController().signal); }, 120_000);
-afterAll(stopRuntime, 120_000); afterEach(cleanup);
+beforeAll(async () => { await startRuntime(); choices = await cymaticsApi.catalogue(new AbortController().signal); });
+afterAll(stopRuntime); afterEach(cleanup);
 function Editor() {
   const [value, setValue] = useState<ImageControls>({ ...defaultControls(), width: 32, height: 16 });
   const [result, setResult] = useState("");
@@ -54,7 +54,7 @@ it("edits every actual generator field, preserves units, selects real palettes a
   change(m.source, "tones"); fireEvent.click(screen.getByRole("button", { name: m.render }));
   await screen.findByRole("alert");
   change(m.rate, "1000"); expect((await inspect()).study).toMatchObject({ signal: null, frequencies: [440] });
-}, 20_000);
+});
 
 it("applies all retained frequency choices only to declared-frequency controls and preserves static SCPN phase", async () => {
   render(<Editor />);

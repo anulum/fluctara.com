@@ -15,13 +15,13 @@ import SessionsHistoryPage from "./page";
 
 beforeAll(async () => {
   await startRuntime();
-}, 120_000);
+});
 
 afterAll(async () => {
   cleanup();
   await waitForRuntimeRequests();
   await stopRuntime();
-}, 120_000);
+});
 
 it("drops heart rate on withdrawal and keeps the session without inventing a score", async () => {
   const purpose = "PUR-BIOMETRIC";
@@ -55,4 +55,4 @@ it("drops heart rate on withdrawal and keeps the session without inventing a sco
   expect(await screen.findByText("No telemetry was recorded for this session.")).toBeVisible();
   expect(screen.queryByText(/Mean heart rate/)).not.toBeInTheDocument();
   expect((await api.sessionRecording(id)).samples).toEqual([]);
-}, 60_000);
+});

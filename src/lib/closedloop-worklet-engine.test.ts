@@ -25,6 +25,7 @@ import {
 import { buildSignalFrame } from "./sensor-bus";
 import { parsePassport } from "./calibration-passport-contracts";
 import { audioLoopbackFixture, fullPassport } from "@/components/calibration/calibration-fixtures";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 /** Start one millisecond before expiry without changing worklet scheduling. */
 function sessionLoopback() {
@@ -158,7 +159,7 @@ describe("closedloop-worklet-engine", () => {
     sinkChanged();
     expect(session.routeAssessment().tier1Admissible).toBe(true);
     devices.dispatchEvent(new Event("devicechange"));
-    await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(false));
+    await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(false), { timeout: HANGING_STEP_MS });
     devices.dispatchEvent(new Event("devicechange"));
     expect(enumerateDevices).toHaveBeenCalledTimes(1);
 
@@ -808,10 +809,10 @@ describe("loopbackCalibration wiring in startClosedLoopWorkletSession", () => {
       expect(session.updateRouteProfile({ calibratedLoopbackMs: 16 }).tier1Admissible).toBe(false);
       await vi.waitFor(() => expect(harness.sentMessages.filter(
         (message) => (message as { type: string }).type === "route",
-      )).toHaveLength(6));
+      )).toHaveLength(6), { timeout: HANGING_STEP_MS });
       expect(session.updateRouteProfile({ calibratedLoopbackMs: 16 }).tier1Admissible).toBe(true);
       devices.dispatchEvent(new Event("devicechange"));
-      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(false));
+      await vi.waitFor(() => expect(session.routeAssessment().tier1Admissible).toBe(false), { timeout: HANGING_STEP_MS });
     } finally {
       await session.dispose();
     }

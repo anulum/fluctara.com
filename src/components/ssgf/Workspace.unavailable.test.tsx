@@ -16,12 +16,12 @@ const m = ssgfMessages("en");
 beforeAll(() => {
   vi.stubEnv("FLUCTARA_TEST_RUNTIME_PYTHON", process.env.FLUCTARA_SSGF_PYTHON_ONLY ?? ".venv-ci-py3.14/bin/python");
   return startRuntime();
-}, 120_000);
-afterAll(async () => { await stopRuntime(); vi.unstubAllEnvs(); }, 120_000);
+});
+afterAll(async () => { await stopRuntime(); vi.unstubAllEnvs(); });
 afterEach(cleanup);
 it("saves exact controls while reporting genuinely absent compiled execution", async () => {
   render(<Workspace messages={m} />);
-  await waitFor(() => expect(screen.getByRole("button", { name: m.save })).toBeEnabled(), { timeout: 5000 });
+  await waitFor(() => expect(screen.getByRole("button", { name: m.save })).toBeEnabled());
   fireEvent.change(screen.getByLabelText(m.seed), { target: { value: "18446744073709551615" } });
   fireEvent.click(screen.getByRole("button", { name: m.save }));
   await screen.findByText(m.notices.saved, { exact: true });

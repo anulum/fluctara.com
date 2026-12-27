@@ -381,7 +381,6 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
   test("executes real runGuidedAcousticLoopback in Chromium with DelayNode (41 ms refused, 14.5 ms admitted) across capture start phases", async ({
     page,
   }) => {
-    test.setTimeout(60_000);
     await installUser(page);
     await page.addInitScript(() => {
       const violations: string[] = [];
@@ -648,7 +647,7 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
 
       const beforeCount = recordedLoopbacks.length;
       await startBtn.click();
-      await expect.poll(() => recordedLoopbacks.length, { timeout: 15_000 }).toBe(beforeCount + 1);
+      await expect.poll(() => recordedLoopbacks.length).toBe(beforeCount + 1);
 
       const saved = recordedLoopbacks[beforeCount];
       expect(saved.output_sink_id).toBe("usb-dac-chromium-1");
@@ -690,7 +689,7 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
         h.shiftSinkOnStart = { nextSinkId: s.nextSinkId, emitEvent: s.emitEvent };
       }, shift);
       await startBtn.click();
-      await expect(page.getByRole("alert").filter({ hasText: shift.errPattern })).toBeVisible({ timeout: 10_000 });
+      await expect(page.getByRole("alert").filter({ hasText: shift.errPattern })).toBeVisible();
       expect(recordedLoopbacks).toHaveLength(4);
     }
 
@@ -768,7 +767,7 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
       h.deferEnumerate = false;
       h.pendingEnumerateResolvers.length = 0;
     });
-    await expect(startBtn).toBeEnabled({ timeout: 5_000 });
+    await expect(startBtn).toBeEnabled();
     await startBtn.click();
     // Wait past the 3.0 s capture window while enumerateDevices() remains unresolved
     await page.waitForTimeout(3_700);
@@ -806,9 +805,7 @@ test.describe("closed-loop WebAssembly AudioWorklet in real Chromium", () => {
         h.pendingEnumerateResolvers.shift()?.(otherList);
       }
     });
-    await expect(page.getByText(/disconnected during loopback capture/i)).toBeVisible({
-      timeout: 5_000,
-    });
+    await expect(page.getByText(/disconnected during loopback capture/i)).toBeVisible();
     expect(recordedLoopbacks).toHaveLength(4);
     const cspViolations = await page.evaluate(
       () => (window as unknown as { __cspViolations: string[] }).__cspViolations,

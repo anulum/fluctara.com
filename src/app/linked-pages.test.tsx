@@ -36,8 +36,8 @@ function open(page: ReactElement, address: string): void {
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 // A page may still read its account data when its test ends; that answer belongs to the page.
 afterEach(async () => { await act(waitForRuntimeRequests); cleanup(); });
 
@@ -45,7 +45,7 @@ describe("address verification link", () => {
   it("sends the address and token of the link to the server and offers a new link when it is refused", async () => {
     open(<VerifyEmailPage />, `/verify-email?email=${ADDRESS}&token=not-the-token`);
     expect(screen.getByRole("status")).toHaveTextContent("Checking the verification link…");
-    expect(await screen.findByText("This verification link could not be used.", {}, { timeout: 10_000 })).toBeVisible();
+    expect(await screen.findByText("This verification link could not be used.")).toBeVisible();
     expect(screen.getByLabelText("Email")).toHaveValue(ADDRESS);
   });
 
@@ -76,24 +76,24 @@ describe("recovery link", () => {
 describe("address change link", () => {
   it("shows the new address of the link and the server's refusal of a wrong token", async () => {
     open(<EmailChangePage />, `/account/email-change?email=${ADDRESS}&token=not-the-token`);
-    const confirm = await screen.findByRole("button", { name: "Confirm email change" }, { timeout: 10_000 });
+    const confirm = await screen.findByRole("button", { name: "Confirm email change" });
     expect(screen.getByText(`New address: ${ADDRESS}`)).toBeVisible();
     fireEvent.click(confirm);
-    await waitFor(() => expect(screen.getByRole("status")).not.toBeEmptyDOMElement(), { timeout: 10_000 });
+    await waitFor(() => expect(screen.getByRole("status")).not.toBeEmptyDOMElement());
     expect(screen.queryByRole("link", { name: "Sign in with your new email" })).toBeNull();
     expect(screen.getByRole("button", { name: "Confirm email change" })).toBeEnabled();
   });
 
   it("offers the request form without link parameters", async () => {
     open(<EmailChangePage />, "/account/email-change");
-    expect(await screen.findByLabelText("New email", {}, { timeout: 10_000 })).toHaveValue("");
+    expect(await screen.findByLabelText("New email")).toHaveValue("");
   });
 });
 
 describe("other routes", () => {
   it("keeps the experience file workspace open to an account and after its session ends", async () => {
     open(<ExperiencePage />, "/studio/experience");
-    expect(await screen.findByRole("link", { name: "Your membership" }, { timeout: 10_000 })).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Your membership" })).toBeVisible();
     expect(screen.getByLabelText("Experience ZIP file")).toBeEnabled();
     act(() => {
       selectAccount(null);
@@ -101,7 +101,7 @@ describe("other routes", () => {
       localStorage.setItem(SESSION_EPOCH_KEY, epoch);
       window.dispatchEvent(new StorageEvent("storage", { key: SESSION_EPOCH_KEY, newValue: epoch }));
     });
-    await waitFor(() => expect(screen.queryByRole("link", { name: "Your membership" })).toBeNull(), { timeout: 10_000 });
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Your membership" })).toBeNull());
     expect(screen.getByLabelText("Experience ZIP file")).toBeEnabled();
   });
 

@@ -11,6 +11,7 @@ import { KINDS } from "../../src/lib/cymatics/contracts";
 import { cymaticsMessages } from "../../src/lib/cymatics/messages";
 import { SESSION_EPOCH_KEY } from "../../src/lib/session-transition";
 import { attachWithNativeTabs } from "../native-tabs";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 interface LocalSession { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
 
@@ -39,7 +40,7 @@ function watchSpectrumSends(page: Page, frames: { signal: number[]; sample_rate:
 /** The next successful spectrum result, from the socket or the HTTP fallback. */
 function nextSpectrum(page: Page): Promise<SpectrumObservation> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("The spectrum observation did not arrive")), 15_000);
+    const timer = setTimeout(() => reject(new Error("The spectrum observation did not arrive")), HANGING_STEP_MS);
     const finish = (body: SpectrumObservation) => { clearTimeout(timer); resolve(body); };
     page.on("response", async (response) => {
       if (new URL(response.url()).pathname !== "/api/v1/cymatics/spectrum" || response.status() !== 200) return;

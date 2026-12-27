@@ -19,8 +19,8 @@ beforeAll(async () => {
   await startRuntime("tests/e2e/serve_progress_runtime.py");
   for (const index of [0, 1, 2]) { selectAccount(index); accounts.push((await actualJson("/api/v1/auth/me") as { id: string }).id); }
   selectAccount(0);
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 
 it("renders actual earned criteria and reported goals, then clears results while refreshing", async () => {

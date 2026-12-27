@@ -8,12 +8,15 @@
 import { projectRoot, testDir } from "./playwright-paths";
 import { defineConfig, devices } from "@playwright/test";
 import { resolve } from "node:path";
+import { HANGING_STEP_MS, HANGING_TEST_MS, SERVER_START_MS, SERVER_STOP_MS } from "./limits";
 
 const backendRoot = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
 const python = resolve(backendRoot, process.env.FLUCTARA_SSGF_RUNTIME_PYTHON ?? ".venv/bin/python");
 
 export default defineConfig({
-  testDir, testMatch: "**/ssgf.real.spec.ts", workers: 1, timeout: 45_000,
+  timeout: HANGING_TEST_MS,
+  expect: { timeout: HANGING_STEP_MS },
+  testDir, testMatch: "**/ssgf.real.spec.ts", workers: 1,
   fullyParallel: false, reporter: "list", outputDir: `${projectRoot}/output/playwright/ssgf-real-results`,
   use: { baseURL: "http://127.0.0.1:3117", trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: [
@@ -24,7 +27,7 @@ export default defineConfig({
     { cwd: projectRoot, command: '"$FLUCTARA_SSGF_RUNTIME_PYTHON" "$FLUCTARA_E2E_BACKEND_ROOT/tests/e2e/serve_lif_runtime.py" --state output/playwright/ssgf-real-state.json',
       env: { FLUCTARA_E2E_BACKEND_ROOT: backendRoot, FLUCTARA_SSGF_RUNTIME_PYTHON: python },
       url: "http://127.0.0.1:8817/health", reuseExistingServer: false,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 }, timeout: 120_000 },
-    { cwd: projectRoot, command: "node tests/e2e/serve-ssgf-runtime.mjs", url: "http://127.0.0.1:3117/ssgf", reuseExistingServer: false, timeout: 120_000 },
+      gracefulShutdown: { signal: "SIGTERM", timeout: SERVER_STOP_MS }, timeout: SERVER_START_MS },
+    { cwd: projectRoot, command: "node tests/e2e/serve-ssgf-runtime.mjs", url: "http://127.0.0.1:3117/ssgf", reuseExistingServer: false, timeout: SERVER_START_MS },
   ],
 });

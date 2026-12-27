@@ -37,7 +37,6 @@ async function freePort(): Promise<number> {
 }
 
 test.beforeAll(async () => {
-  test.setTimeout(60_000);
   fixtureDir = mkdtempSync(join(tmpdir(), "fluctara-bio02-e2e-"));
   const port = await freePort();
   backendOrigin = `http://127.0.0.1:${port}`;

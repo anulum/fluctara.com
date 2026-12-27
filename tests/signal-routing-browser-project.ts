@@ -9,6 +9,7 @@ import type { ViteUserConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import { cymaticsBrowserCommands } from "./cymatics-browser-runtime";
 import { routingBrowserCommands } from "./signal-routing-browser-commands";
+import { HANGING_STEP_MS, HANGING_TEST_MS } from "../config/test/limits";
 
 /** Exercise identical native sources under the aggregate and dedicated coverage gates. */
 export function signalRoutingProject(config: Pick<ViteUserConfig, "resolve" | "oxc">) {
@@ -20,9 +21,9 @@ export function signalRoutingProject(config: Pick<ViteUserConfig, "resolve" | "o
     test: { name: "signal-routing-native", sequence: { groupOrder: 1 },
       include: ["tests/signal-routing*.browser.test.{ts,tsx}"],
       setupFiles: ["./vitest.setup.ts"], globalSetup: ["./tests/signal-routing-browser-runtime.ts"],
-      testTimeout: 15000, fileParallelism: false,
+      testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } }, fileParallelism: false,
       browser: { enabled: true, headless: false,
-        provider: playwright({ launchOptions: { channel: "chrome", chromiumSandbox: true, args: ["--mute-audio"] }, actionTimeout: 5000 }),
+        provider: playwright({ launchOptions: { channel: "chrome", chromiumSandbox: true, args: ["--mute-audio"] }, actionTimeout: HANGING_STEP_MS }),
         instances: [{ browser: "chromium" as const }], commands: { ...cymaticsBrowserCommands, ...routingBrowserCommands } },
     },
   };

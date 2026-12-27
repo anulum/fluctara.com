@@ -17,8 +17,8 @@ import { Observation } from "./Observation";
 
 const m = arsisMessages("en"), signal = () => new AbortController().signal;
 let api: ArsisClient;
-beforeAll(async () => { await startRuntime(); api = new ArsisClient(String(object(await actualJson("/api/v1/auth/me")).id)); }, 120000);
-afterAll(stopRuntime, 120000); afterEach(cleanup);
+beforeAll(async () => { await startRuntime(); api = new ArsisClient(String(object(await actualJson("/api/v1/auth/me")).id)); });
+afterAll(stopRuntime); afterEach(cleanup);
 const edit = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name, { exact: true }), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 

@@ -39,8 +39,8 @@ beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
   keepIssuedCookies();
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(async () => { await act(waitForRuntimeRequests); cleanup(); });
 
 it("turns two-factor on, replaces the recovery codes and turns it off with the codes of an authenticator", async () => {
@@ -82,10 +82,10 @@ it("turns two-factor on, replaces the recovery codes and turns it off with the c
   await press("Disable two-factor");
   expect(await screen.findByRole("button", { name: "Enable two-factor" })).toBeEnabled();
   expect(screen.getByText("Off")).toBeVisible();
-}, 120_000);
+});
 
 it("ends every session of the account and returns to the sign-in page", async () => {
   openPage();
   await press("Sign out all devices");
   await waitFor(() => expect(visited).toContain("/login"));
-}, 60_000);
+});

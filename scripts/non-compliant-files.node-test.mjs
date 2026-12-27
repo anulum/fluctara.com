@@ -283,7 +283,7 @@ test("the program reports its result and its failures", async (t) => {
   const coverage = summary(t, { total: counts([1, 1], [0, 0], [0, 0]) });
   const output = join(dirname(rows), "list.md");
   const args = [script, "--coverage-json", coverage, "--rows", rows, "--output", output, "--root", root];
-  const ok = spawnSync(process.execPath, args, { cwd: projectRoot, encoding: "utf8", timeout: 120_000 });
+  const ok = spawnSync(process.execPath, args, { cwd: projectRoot, encoding: "utf8", timeout: 600_000 });
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(ok.stdout.trim(), `wrote ${output}`);
   assert.ok(readFileSync(output, "utf8").includes("## Undocumented public items (3 in 2 files)"));

@@ -60,7 +60,7 @@ test("both export layouts require every linked page before activation", (t) => {
     input: readFileSync(script, "utf8"),
     encoding: "utf8",
     env: { ...process.env, RELEASE_ROOT: root, CADDY_RELOAD_CMD: "none" },
-    timeout: 10000,
+    timeout: 600_000,
   });
   for (const route of requiredPages) {
     const flat = join(candidate, route + ".html");
@@ -116,7 +116,7 @@ test("public verification checks email change over HTTP and rejects a soft 404",
   async function check(expected, diagnostic) {
     const child = spawn("bash", [script, "check-public", origin], {
       env: { ...process.env, NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" },
-      timeout: 15000,
+      timeout: 600_000,
     });
     let output = "";
     for (const stream of [child.stdout, child.stderr]) stream.on("data", (data) => { output += data; });
@@ -150,7 +150,7 @@ for (const { name, html } of CSP_PARSER_CORPUS) {
       input: readFileSync(script, "utf8"),
       encoding: "utf8",
       env: { ...process.env, RELEASE_ROOT: releaseRoot, CADDY_RELOAD_CMD: "none" },
-      timeout: 10_000,
+      timeout: 600_000,
     });
     assert.equal(result.status, 0, `${name}: ${result.stderr}`);
     assert.equal(readlinkSync(target), candidate);

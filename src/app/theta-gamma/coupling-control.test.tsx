@@ -22,8 +22,8 @@ const rawStrength = () => screen.getByText("Raw MVL (Canolty)").previousElementS
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(async () => { await act(waitForRuntimeRequests); cleanup(); });
 
 /** What the server measures for the first mode at each coupling, as the page writes it; all differ. */
@@ -55,7 +55,7 @@ it("measures the value a keyboard or assistive technology has set, without a poi
   fireEvent.change(control, { target: { value: "0.5" } });
   fireEvent.change(control, { target: { value: "0.2" } });
   await waitFor(() => expect(rawStrength()).toBe(moved));
-}, 60_000);
+});
 
 it("keeps the present setting when the answer to an earlier one comes late", async () => {
   selectAccount(0);
@@ -85,7 +85,7 @@ it("keeps the present setting when the answer to an earlier one comes late", asy
   } finally {
     globalThis.fetch = direct;
   }
-}, 60_000);
+});
 
 it("says why a measurement failed and clears it with the next answer", async () => {
   selectAccount(0);
@@ -105,7 +105,7 @@ it("says why a measurement failed and clears it with the next answer", async () 
   fireEvent.change(control, { target: { value: "0.2" } });
   await waitFor(() => expect(rawStrength()).toBe(moved));
   expect(screen.queryByText("Measurement failed")).toBeNull();
-}, 60_000);
+});
 
 it.each(["success", "failure"])("ignores a late catalogue %s after an account refresh", async (delivery) => {
   selectAccount(0);
@@ -146,7 +146,7 @@ it.each(["success", "failure"])("ignores a late catalogue %s after an account re
     release.resolve();
     globalThis.fetch = direct;
   }
-}, 60_000);
+});
 
 it("shows the catalogue fallback if the current reply is interrupted without an Error", async () => {
   selectAccount(0);
@@ -164,7 +164,7 @@ it("shows the catalogue fallback if the current reply is interrupted without an 
   } finally {
     globalThis.fetch = direct;
   }
-}, 60_000);
+});
 
 it("offers every CouplingMode from the live catalogue and measures the frequencies on its button", async () => {
   selectAccount(0);
@@ -206,4 +206,4 @@ it("offers every CouplingMode from the live catalogue and measures the frequenci
   } finally {
     globalThis.fetch = direct;
   }
-}, 60_000);
+});

@@ -10,8 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startRuntime, stopRuntime } from "../../tests/neuron-model-runtime";
 import { entriesPath, learnApi, parseEntryId } from "./learn-api";
 
-beforeAll(() => startRuntime(), 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(() => startRuntime());
+afterAll(stopRuntime);
 
 describe("entriesPath", () => {
   it("sends a topic and a trimmed query of at least two characters", () => {

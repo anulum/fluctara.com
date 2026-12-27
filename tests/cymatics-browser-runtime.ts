@@ -12,6 +12,7 @@ import { dirname, resolve } from "node:path";
 import type { BrowserCommandContext, TestProject } from "vitest/node";
 import type {} from "@vitest/browser-playwright";
 import type { Route, WebSocketRoute } from "@playwright/test";
+import { HANGING_STEP_MS, SERVER_LIFETIME_MS, SERVER_START_MS, SERVER_STOP_MS } from "../config/test/limits";
 
 interface LocalSession { token: string; csrf: string; user: { id: string; email: string; display_name: string } }
 
@@ -127,12 +128,12 @@ async function holdCymaticsResponse({ page, context }: BrowserCommandContext, st
     route: stage === "experience-auth" ? "**/api/v1/auth/me" : stage === "experience-capabilities" ? "**/api/v1/studio/experience-bundles/capabilities" : stage === "experience-import" ? "**/api/v1/studio/experience-bundles/import" : stage === "experience-export" ? "**/api/v1/studio/experience-bundles/export" : stage === "experience-references" ? "**/api/v1/studio/experience-bundles/references*" : stage === "activation" ? "**/api/v1/stream/activate" : stage === "stream" ? "**/api/v1/stream/audio?*" : `**/api/v1/cymatics/${stage}`, started: false, released: false, status: null, delivered: false, release, accept: (status) => ready(status), flush: null, complete: () => completed(),
     ready: new Promise<number>((done, failed) => { ready = done; refused = failed; }),
     completed: new Promise<void>((done) => { completed = done; }),
-    deadline: setTimeout(() => { release(); hold.flush?.(); }, 10_000),
+    deadline: setTimeout(() => { release(); hold.flush?.(); }, HANGING_STEP_MS),
     handle: async (route) => {
       if (hold.started || hold.released) { await route.fallback(); return; }
       hold.started = true;
       try {
-        const response = await route.fetch({ timeout: 5000 });
+        const response = await route.fetch({ timeout: HANGING_STEP_MS });
         hold.status = response.status(); hold.accept(hold.status);
         await released;
         await route.fulfill({ response });
@@ -165,7 +166,7 @@ async function waitCymaticsResponse({ page }: BrowserCommandContext, id = "defau
   let deadline: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([hold.ready, new Promise<never>((_, refuse) => {
-      deadline = setTimeout(() => refuse(new Error("The actual cymatics response did not arrive")), 5000);
+      deadline = setTimeout(() => refuse(new Error("The actual cymatics response did not arrive")), HANGING_STEP_MS);
     })]);
   } finally { clearTimeout(deadline); }
 }
@@ -217,20 +218,20 @@ export default async function setup(project: TestProject, port = 8817): Promise<
       process.kill(-child.pid, "SIGTERM");
       const deadline = setTimeout(() => {
         if (child.pid && child.exitCode === null && child.signalCode === null) process.kill(-child.pid, "SIGKILL");
-      }, 5000);
+      }, SERVER_STOP_MS);
       await closed; clearTimeout(deadline);
     } else await closed;
   };
-  const lifetime = setTimeout(() => void stop(), 10 * 60_000);
+  const lifetime = setTimeout(() => void stop(), SERVER_LIFETIME_MS);
   try {
-    const deadline = Date.now() + 90_000;
+    const deadline = Date.now() + SERVER_START_MS;
     while (Date.now() < deadline && !launchError && child.exitCode === null && child.signalCode === null) {
       try {
-        const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(1000) });
+        const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(HANGING_STEP_MS) });
         if (response.ok) {
           const [account] = JSON.parse(readFileSync(state, "utf8")) as LocalSession[];
           const identity = await fetch(`http://127.0.0.1:${port}/api/v1/auth/me`, {
-            headers: { Cookie: `fl_access=${account.token}; fl_csrf=${account.csrf}` }, signal: AbortSignal.timeout(1000),
+            headers: { Cookie: `fl_access=${account.token}; fl_csrf=${account.csrf}` }, signal: AbortSignal.timeout(HANGING_STEP_MS),
           });
           if (identity.ok && (await identity.json()).id === account.user.id) return async () => { clearTimeout(lifetime); await stop(); };
         }

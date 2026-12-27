@@ -28,6 +28,7 @@ import {
   registerSensorPlugin,
   resetCustomSensorPlugins,
 } from "./sensor-bus-plugins";
+import { HANGING_STEP_MS } from "../../config/test/limits";
 
 afterEach(() => {
   resetCustomSensorPlugins();
@@ -823,7 +824,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
       onFrame: (f) => rx.push(f.stream_id),
       onError: (e) => errs.push(e.message),
     });
-    await vi.waitFor(() => expect(rx).toEqual(["serial.biosignal"]));
+    await vi.waitFor(() => expect(rx).toEqual(["serial.biosignal"]), { timeout: HANGING_STEP_MS });
     await s1.disconnect();
     expect(errs).toHaveLength(2);
     expect(errs[0]).toMatch(/cardiac\.hr/);
@@ -860,7 +861,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
       },
       onError: (e) => readErrMsgs.push(e.message),
     });
-    await vi.waitFor(() => expect(readErrMsgs).toEqual(["Serial sensor read failed"]));
+    await vi.waitFor(() => expect(readErrMsgs).toEqual(["Serial sensor read failed"]), { timeout: HANGING_STEP_MS });
     await s2.disconnect();
 
     // Cover non-Error throw inside line processing + real Error read throw
@@ -893,7 +894,7 @@ describe("Sensor plugin registry & Web Serial NDJSON sensor", () => {
       onError: (e) => msgs3.push(e.message),
     });
     await vi.waitFor(() =>
-      expect(msgs3).toEqual(["Invalid serial sensor line", "cable pulled"]),
+      expect(msgs3).toEqual(["Invalid serial sensor line", "cable pulled"]), { timeout: HANGING_STEP_MS },
     );
     await s3.disconnect();
   });

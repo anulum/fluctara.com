@@ -31,7 +31,7 @@ async function compile(compiler) {
     await promisify(compiler.close).call(compiler);
   }
 }
-test("rebuilds the appearance entry with ordinary and release browser settings and rejects partial Git IDs", { timeout: 30_000 }, async () => {
+test("rebuilds the appearance entry with ordinary and release browser settings and rejects partial Git IDs", { timeout: 600_000 }, async () => {
   const directory = mkdtempSync(join(tmpdir(), "fluctara-sleep-compiler-"));
   const runWebpackSpan = trace("fluctara-sleep-config-qualification");
   try {

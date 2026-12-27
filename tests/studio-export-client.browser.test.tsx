@@ -95,15 +95,13 @@ it("cancels an actual long-running saved export and deliberately creates a fresh
   await expect.element(page.getByRole("button", { name: "Cancel export", exact: true })).toBeVisible();
   await expect.element(submit).toBeDisabled();
   await page.getByRole("button", { name: "Cancel export", exact: true }).click();
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export cancelled");
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export cancelled");
   await expect.element(submit).toBeEnabled();
   await submit.click();
   await expect.element(page.getByRole("button", { name: "Cancel export", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Cancel export", exact: true }).click();
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export cancelled");
-}, 40000);
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export cancelled");
+});
 
 it("refuses real foreign identity, missing job and conflicting original intent", async () => {
   const api = new StudioAudioExports(owner), saved = await revision();
@@ -123,7 +121,7 @@ it("mounts real saved export controls, retains history and downloads without rep
   await page.getByLabelText("Master precision", { exact: true }).selectOptions("16");
   await page.getByRole("button", { name: "Create audio export", exact: true }).click();
   await expect.poll(() => Array.from(document.querySelectorAll('[role="status"]'))
-    .some(element => element.textContent === "Export completed"), { timeout: 15000 }).toBe(true);
+    .some(element => element.textContent === "Export completed")).toBe(true);
   await page.getByRole("button", { name: "Download verified audio", exact: true }).click();
   await expect.element(page.getByRole("status").filter({ hasText: "Working on your export request" })).not.toBeInTheDocument();
   view.unmount();
@@ -211,14 +209,12 @@ it("recovers an uncertain real submission with its original key and gives confir
   await submit.click();
   await expect.element(page.getByRole("alert").filter({ hasText: "Retry without changing" })).toBeVisible();
   await submit.click();
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export completed");
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export completed");
   expect(keys).toHaveLength(2); expect(keys[1]).toBe(keys[0]);
   await submit.click();
   await expect.poll(() => keys.length).toBe(3);
   expect(keys[2]).not.toBe(keys[0]);
-  await expect.poll(() => document.querySelector('[role="status"]')?.textContent,
-    { timeout: 15000 }).toBe("Export completed");
+  await expect.poll(() => document.querySelector('[role="status"]')?.textContent).toBe("Export completed");
   view.rerender(<StudioExportPanel owner="foreign" revision={saved} disabled={false}/>);
   await expect.element(page.getByRole("button", { name: "Download verified audio" })).not.toBeInTheDocument();
   await expect.element(page.getByRole("alert", { name: "Export history error" })).toBeVisible();
@@ -264,7 +260,7 @@ it("pages actual retained jobs, opens original records and recovers page failure
   initialFailure.mockRestore();
   await page.getByRole("button", { name: "Refresh export history" }).click();
   await expect.element(page.getByRole("alert", { name: "Export history error" })).not.toBeInTheDocument();
-}, 60000);
+});
 
 it.each([401, 403, 404, 409, 429, 503, 500])("uses authored caller-safe wording for status %i", status => {
   const error = new StudioAudioExportError(status);

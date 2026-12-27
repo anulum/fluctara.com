@@ -31,8 +31,8 @@ beforeAll(async () => {
   await startRuntime();
   first = await revisedGraph("map-first");
   second = await revisedGraph("map-second");
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(async () => {
   cleanup();
   globalThis.fetch = runtimeFetch;
@@ -105,7 +105,7 @@ it("ignores a late refusal for a graph that the account cannot inspect", async (
   } finally {
     release.resolve();
   }
-}, 30_000);
+});
 
 it.each([
   ["comparison", "delivered"], ["comparison", "interrupted"],
@@ -138,7 +138,7 @@ it.each([
   } finally {
     release.resolve();
   }
-}, 30_000);
+});
 
 it.each([
   ["comparison", "Evidence comparison is unavailable"],
@@ -154,4 +154,4 @@ it.each([
   fireEvent.click(button);
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
   expect(button).toBeEnabled();
-}, 30_000);
+});

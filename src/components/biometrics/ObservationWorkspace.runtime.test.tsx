@@ -13,8 +13,8 @@ import type { ObservationReplay } from "@/lib/inspection/observation";
 import { runtimeFetch, selectAccount, startRuntime, stopRuntime, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
 import { ObservationWorkspace } from "./ObservationWorkspace";
 
-beforeAll(() => startRuntime(), 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(() => startRuntime());
+afterAll(stopRuntime);
 afterEach(async () => {
   cleanup();
   await waitForRuntimeRequests();

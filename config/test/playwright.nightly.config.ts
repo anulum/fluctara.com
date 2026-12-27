@@ -7,10 +7,13 @@
 // Fluctara — HTTPS smoke for the two nightly browser engines
 import { projectRoot, testDir } from "./playwright-paths";
 import { defineConfig, devices } from "@playwright/test";
+import { HANGING_STEP_MS, HANGING_TEST_MS, SERVER_START_MS } from "./limits";
 
 const baseURL = "https://127.0.0.1:3102";
 
 export default defineConfig({
+  timeout: HANGING_TEST_MS,
+  expect: { timeout: HANGING_STEP_MS },
   testDir,
   testMatch: "**/*.nightly.spec.ts",
   forbidOnly: true,
@@ -29,5 +32,6 @@ export default defineConfig({
     url: baseURL + "/login",
     ignoreHTTPSErrors: true,
     reuseExistingServer: false,
+    timeout: SERVER_START_MS,
   },
 });

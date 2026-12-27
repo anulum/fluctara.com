@@ -26,14 +26,14 @@ beforeAll(async () => {
     const receive = deliver;
     return receive(path, await runtimeFetch(input, init));
   };
-}, 120_000);
+});
 afterEach(async () => {
   cleanup();
   await waitForRuntimeRequests();
   paths.length = 0;
   deliver = async (_, response) => response;
 });
-afterAll(stopRuntime, 120_000);
+afterAll(stopRuntime);
 
 /** Keep the chosen entry the way the cosmos page does, so that a click opens it. */
 function Library({ start = null }: { start?: string | null }) {

@@ -12,6 +12,7 @@ import { compileStudioTimeline, parseStudioTimeline } from "../src/lib/studio-ti
 import { studioProjects } from "../src/lib/studio-projects";
 import { StudioAudioExports } from "../src/lib/studio-export-client";
 import type { CrossfadeCurve } from "../src/lib/crossfade";
+import { HANGING_STEP_MS } from "../config/test/limits";
 
 /** One actual browser quantum in the context's sample clock. */
 interface Quantum { frame: number; left: Float32Array; right: Float32Array }
@@ -80,7 +81,7 @@ it.each([
   const saved = await studioProjects.save(content, crypto.randomUUID(), null, signal);
   const api = new StudioAudioExports(owner);
   let job = await api.submit(saved, { format: "wav", bit_depth: 32, cycles: 2 }, crypto.randomUUID(), signal);
-  const deadline = performance.now() + 15000;
+  const deadline = performance.now() + HANGING_STEP_MS;
   while ((job.state === "queued" || job.state === "running") && performance.now() < deadline) {
     await new Promise(resolve => setTimeout(resolve, 50));
     job = await api.read(job.operation_id, signal);
@@ -103,7 +104,7 @@ it.each([
   try {
     await page.getByRole("button", { name: "Start original player graph", exact: true }).click();
     await started;
-    await expect.poll(() => sink.quanta.at(-1)?.frame ?? 0, { timeout: 5000 })
+    await expect.poll(() => sink.quanta.at(-1)?.frame ?? 0)
       .toBeGreaterThan(anchor + job.manifest.frame_count);
     let compared = 0, maximum = 0, sumSquared = 0, contiguous = true;
     let worst: { frame: number; left: number; right: number; expectedLeft: number; expectedRight: number } | null = null;

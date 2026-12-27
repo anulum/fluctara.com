@@ -13,11 +13,11 @@ import { Workspace } from "./Workspace";
 
 const m = sleepMessages("en");
 let account = "";
-beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; }, 120_000);
-afterAll(stopRuntime, 120_000);
+beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; });
+afterAll(stopRuntime);
 afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 /** Wait for the actual four-route read or confirmed-write refresh to settle. */
-async function ready() { await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled(), { timeout: 10_000 }); }
+async function ready() { await waitFor(() => expect(screen.getByRole("button", { name: m.refresh })).toBeEnabled()); }
 /** Find a deliberately scoped journal control. */
 const button = (region: HTMLElement, name: string) => within(region).getByRole("button", { name });
 
@@ -46,4 +46,4 @@ it("records all four real intents, visible non-delivery and complete Unicode nar
   fireEvent.change(within(region).getByLabelText(m.chooseDream), { target: { value: first } });
   expect(within(region).getByText("A private lake. 🌙\nlucid_induction", { normalizer: (value) => value })).toBeVisible();
   expect(within(region).queryByRole("status")).toBeNull();
-}, 40_000);
+});

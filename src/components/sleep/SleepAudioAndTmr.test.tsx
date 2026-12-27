@@ -47,8 +47,8 @@ beforeAll(async () => {
   account = (await actualJson("/api/v1/auth/me") as { id: string }).id;
   const match = document.cookie.match(/(?:^|;\s*)fl_csrf=([^;]+)/);
   csrfToken = match ? match[1] : "";
-}, 120_000);
-afterAll(stopRuntime, 120_000);
+});
+afterAll(stopRuntime);
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -83,7 +83,7 @@ it("streams continuous bounded-buffer slices across >= 3 slices, revokes URLs, c
 
   const view = render(<SleepAudioAndTmr account={account} m={m} sliceSeconds={2} />);
   fireEvent.click(screen.getByRole("button", { name: m.tmrLoadPlans }));
-  await screen.findByText(m.tmrEmpty, {}, { timeout: 10_000 });
+  await screen.findByText(m.tmrEmpty);
   expect(screen.getByText(m.evidenceContested)).toBeVisible();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("checkbox")).toBeNull();
@@ -93,10 +93,10 @@ it("streams continuous bounded-buffer slices across >= 3 slices, revokes URLs, c
   fireEvent.change(screen.getByLabelText(m.audioDuration), { target: { value: "10" } });
   fireEvent.click(screen.getByRole("button", { name: m.audioRender }));
 
-  await screen.findByText(/Metered via active listening admission lease/, {}, { timeout: 15_000 });
-  await screen.findByText(/#1 · 0–2 s \/ 600 s/, {}, { timeout: 10_000 });
+  await screen.findByText(/Metered via active listening admission lease/);
+  await screen.findByText(/#1 · 0–2 s \/ 600 s/);
   // Wait for bounded single-slice prefetch (#2 at offset 2), and verify AT MOST 2 renders fired!
-  await screen.findByText(/Next slice buffered/, {}, { timeout: 10_000 });
+  await screen.findByText(/Next slice buffered/);
   expect(renderBodies.length).toBe(2);
   expect(renderBodies[0]).toMatchObject({ session_type: "core_sleep", duration_seconds: 600, offset_seconds: 0, chunk_seconds: 2 });
   expect(renderBodies[1]).toMatchObject({ session_type: "core_sleep", duration_seconds: 600, offset_seconds: 2, chunk_seconds: 2 });
@@ -107,14 +107,14 @@ it("streams continuous bounded-buffer slices across >= 3 slices, revokes URLs, c
 
   // Advance to slice #2 -> revokes slice #1 URL and prefetches slice #3 (offset 4).
   fireEvent.ended(view.container.querySelector("audio")!);
-  await screen.findByText(/#2 · 2–4 s \/ 600 s/, {}, { timeout: 10_000 });
+  await screen.findByText(/#2 · 2–4 s \/ 600 s/);
   expect(revokeUrl).toHaveBeenCalledWith("blob:sleep-slice-1");
-  await waitFor(() => expect(renderBodies.length).toBe(3), { timeout: 10_000 });
+  await waitFor(() => expect(renderBodies.length).toBe(3));
   expect(renderBodies[2]).toMatchObject({ offset_seconds: 4, chunk_seconds: 2 });
 
   // Advance to slice #3 -> revokes slice #2 URL and prefetches slice #4 (offset 6).
   fireEvent.ended(view.container.querySelector("audio")!);
-  await screen.findByText(/#3 · 4–6 s \/ 600 s/, {}, { timeout: 10_000 });
+  await screen.findByText(/#3 · 4–6 s \/ 600 s/);
   expect(revokeUrl).toHaveBeenCalledWith("blob:sleep-slice-2");
   expect(createUrl).toHaveBeenCalledTimes(3);
   await waitFor(() => expect(playedSrcs).toEqual(["blob:sleep-slice-1", "blob:sleep-slice-2", "blob:sleep-slice-3"]));
@@ -137,8 +137,8 @@ it("streams continuous bounded-buffer slices across >= 3 slices, revokes URLs, c
     return runtimeFetch(input, init);
   };
   fireEvent.click(screen.getByRole("button", { name: m.audioRender }));
-  await screen.findByRole("alert", {}, { timeout: 10_000 });
-  await waitFor(() => expect(leaseActions.some((entry) => entry.includes("/cancel"))).toBe(true), { timeout: 5_000 });
+  await screen.findByRole("alert");
+  await waitFor(() => expect(leaseActions.some((entry) => entry.includes("/cancel"))).toBe(true));
   expect(leaseActions.some((entry) => entry.includes("/started"))).toBe(false);
 
   // Direct fallback when listening admission endpoint is unavailable (503).
@@ -149,11 +149,11 @@ it("streams continuous bounded-buffer slices across >= 3 slices, revokes URLs, c
     return runtimeFetch(input, init);
   };
   fireEvent.click(screen.getByRole("button", { name: m.audioRender }));
-  await screen.findByText(/Rendered directly/, {}, { timeout: 15_000 });
+  await screen.findByText(/Rendered directly/);
 
   view.unmount();
   expect(revokeUrl).toHaveBeenCalledWith("blob:sleep-slice-4");
-}, 45_000);
+});
 
 it("wires stateful N2/N3 gate overnight delivery & arousal veto halt while keeping daytime audition gate-free", async () => {
   let urlCounter = 0;
@@ -181,17 +181,17 @@ it("wires stateful N2/N3 gate overnight delivery & arousal veto halt while keepi
 
   const view = render(<SleepAudioAndTmr account={account} m={m} />);
   fireEvent.click(screen.getByRole("button", { name: m.tmrLoadPlans }));
-  await screen.findByText(m.tmrEmpty, {}, { timeout: 10_000 });
+  await screen.findByText(m.tmrEmpty);
 
   // Create default gated_eeg TMR plan.
   fireEvent.click(screen.getByRole("button", { name: m.tmrNewPlan }));
   fireEvent.change(screen.getByLabelText(m.tmrTopic), { target: { value: "Chopin Nocturne Op. 9" } });
   fireEvent.click(screen.getByRole("button", { name: m.tmrCreatePlan }));
-  await screen.findByText("Chopin Nocturne Op. 9", {}, { timeout: 10_000 });
+  await screen.findByText("Chopin Nocturne Op. 9");
 
   // 1. Daytime audition renders cue with ZERO evaluate-gate calls!
   fireEvent.click(screen.getByRole("button", { name: m.tmrAuditionCue }));
-  await waitFor(() => expect(view.container.querySelector("audio")).not.toBeNull(), { timeout: 10_000 });
+  await waitFor(() => expect(view.container.querySelector("audio")).not.toBeNull());
   expect(gateCalls.length).toBe(0);
   expect(renderCalls.at(-1)).toMatchObject({ session_type: "tmr_cue", cue_context: "daytime_audition" });
 
@@ -251,10 +251,10 @@ it("wires stateful N2/N3 gate overnight delivery & arousal veto halt while keepi
   fireEvent.click(screen.getByLabelText(m.tmrOpenLoopAck));
   expect(saveBtn).toBeEnabled();
   fireEvent.click(saveBtn);
-  await screen.findByText("Open-loop vocabulary", {}, { timeout: 10_000 });
+  await screen.findByText("Open-loop vocabulary");
 
   fireEvent.click(screen.getByRole("button", { name: m.tmrOvernightOpenLoopDeliver }));
-  await waitFor(() => expect(view.container.querySelector("audio")).not.toBeNull(), { timeout: 10_000 });
+  await waitFor(() => expect(view.container.querySelector("audio")).not.toBeNull());
   expect(renderCalls.at(-1)).toMatchObject({
     session_type: "tmr_cue",
     cue_context: "open_loop_sleep",
@@ -265,11 +265,11 @@ it("wires stateful N2/N3 gate overnight delivery & arousal veto halt while keepi
   // Log morning recall & delete both plans so disposable account ends clean.
   fireEvent.change(screen.getByLabelText(m.tmrRecallNotes), { target: { value: "Recalled 18/20 pairs cleanly." } });
   fireEvent.click(screen.getByRole("button", { name: m.tmrLogRecall }));
-  await screen.findByText(/Recalled 18\/20 pairs cleanly\./, {}, { timeout: 10_000 });
+  await screen.findByText(/Recalled 18\/20 pairs cleanly\./);
   const deleteBtn = screen.getByRole("button", { name: m.tmrDeletePlan });
-  await waitFor(() => expect(deleteBtn).toBeEnabled(), { timeout: 5_000 });
+  await waitFor(() => expect(deleteBtn).toBeEnabled());
   fireEvent.click(deleteBtn);
-  await waitFor(() => expect(screen.queryByText("Open-loop vocabulary")).toBeNull(), { timeout: 10_000 });
+  await waitFor(() => expect(screen.queryByText("Open-loop vocabulary")).toBeNull());
 
   // Clean up remaining gated plan too.
   const selectEl = screen.getByLabelText(m.tmrChoosePlan) as HTMLSelectElement;
@@ -277,9 +277,9 @@ it("wires stateful N2/N3 gate overnight delivery & arousal veto halt while keepi
   if (remainingOpt) {
     fireEvent.change(selectEl, { target: { value: remainingOpt.value } });
     fireEvent.click(screen.getByRole("button", { name: m.tmrDeletePlan }));
-    await screen.findByText(m.tmrEmpty, {}, { timeout: 10_000 });
+    await screen.findByText(m.tmrEmpty);
   }
-}, 45_000);
+});
 
 it("strictly refuses missing/non-WAV media, missing safety headers, and post-body account epoch changes without fabricating defaults", async () => {
   const client = new SleepClient(account);

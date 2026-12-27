@@ -14,8 +14,8 @@ import { selectAccount, startRuntime, stopRuntime } from "../../../tests/neuron-
 import { api } from "../api";
 import { deliveryEvent } from "../session-delivery-events";
 
-beforeEach(() => startRuntime("tests/e2e/serve_listening_session_runtime.py"), 120_000);
-afterEach(async () => { cleanup(); await stopRuntime(); }, 120_000);
+beforeEach(() => startRuntime("tests/e2e/serve_listening_session_runtime.py"));
+afterEach(async () => { cleanup(); await stopRuntime(); });
 
 /** Compile the listening account's registered candidate with its current profiles. */
 async function compileSession() {
@@ -99,7 +99,7 @@ it("requires every compiler checkpoint and stores one private original across re
     status: 404, message: `constraint candidate not found: ${candidate.candidate_id}`,
   });
   expect((await api.sessionHistory()).items).toEqual([]);
-}, 30_000);
+});
 
 it("loads the next page and refreshes after another tab deletes a listed session", async () => {
   const owner = await api.me();
@@ -130,4 +130,4 @@ it("loads the next page and refreshes after another tab deletes a listed session
   retained.delete(stale.id);
   expect(screen.getAllByRole("article").map((row) => row.id).sort()).toEqual([...retained].sort());
   expect(screen.queryByRole("button", { name: "Load older records" })).toBeNull();
-}, 60_000);
+});

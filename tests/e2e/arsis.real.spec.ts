@@ -247,7 +247,6 @@ test("expiring access cookie shares one locked preference refresh across two rea
         new URL(res.url()).pathname === "/api/v1/auth/me" &&
         res.request().method() === "GET" &&
         res.status() === 200,
-      { timeout: 15_000 },
     );
     await secondTab.goto("/language", { waitUntil: "domcontentloaded" });
     await expect.poll(() => pendingSessionLocks(locker)).toBeGreaterThanOrEqual(1);
@@ -341,7 +340,6 @@ test("queued stale time-zone save is discarded with zero PATCH calls when anothe
     const loginDone = loginTab.waitForResponse(
       (res) =>
         new URL(res.url()).pathname === "/api/v1/auth/login" && res.request().method() === "POST",
-      { timeout: 15_000 },
     );
     await loginTab.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect.poll(() => pendingSessionLocks(locker)).toBeGreaterThan(beforeLogin);

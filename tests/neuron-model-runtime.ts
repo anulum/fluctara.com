@@ -12,12 +12,12 @@ import { createWriteStream, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { dirname, resolve } from "node:path";
 import { configure, getConfig } from "@testing-library/react";
+import { HANGING_STEP_MS, SERVER_START_MS } from "../config/test/limits";
 
 interface Session { token: string; csrf: string; password?: string; user: { id: string; email: string; display_name: string } }
 const originalFetch = globalThis.fetch.bind(globalThis);
 const defaultWait = getConfig().asyncUtilTimeout;
 /** How long a page may wait for an answer: a real server on a busy host needs more than the default second. */
-const SERVER_WAIT = 15_000;
 const pendingResponses = new Set<Promise<void>>();
 let origin = "";
 let processHandle: ChildProcess | null = null;
@@ -130,18 +130,18 @@ export async function startRuntime(runtimeScript = "tests/e2e/serve_lif_runtime.
   log.write(`Owned runtime pid=${child.pid ?? "unavailable"} origin=${origin} backend=${backend}\n`);
   child.stdout!.pipe(log, { end: false }); child.stderr!.pipe(log, { end: false });
   child.once("close", () => log.end());
-  const deadline = Date.now() + 90_000;
+  const deadline = Date.now() + SERVER_START_MS;
   while (Date.now() < deadline && !launchFailed && child.exitCode === null && child.signalCode === null) {
     try {
-      const health = await originalFetch(`${origin}/health`, { signal: AbortSignal.timeout(1000) });
+      const health = await originalFetch(`${origin}/health`, { signal: AbortSignal.timeout(HANGING_STEP_MS) });
       if (health.ok) {
         const accounts = JSON.parse(readFileSync(state, "utf8")) as Session[] | { listener: Session; bystander: Session };
         sessions = Array.isArray(accounts) ? accounts : [accounts.listener, accounts.bystander];
         selectAccount(0);
-        const identity = await runtimeFetch("/api/v1/auth/me", { signal: AbortSignal.timeout(1000) });
+        const identity = await runtimeFetch("/api/v1/auth/me", { signal: AbortSignal.timeout(HANGING_STEP_MS) });
         const user = await identity.json() as { id?: string };
         if (identity.ok && user.id === selected!.user.id) {
-          globalThis.fetch = runtimeFetch; configure({ asyncUtilTimeout: SERVER_WAIT });
+          globalThis.fetch = runtimeFetch; configure({ asyncUtilTimeout: HANGING_STEP_MS });
           return;
         }
       }

@@ -781,7 +781,7 @@ test("real authenticated 4-page discrete multichannel routing and deferred secon
   await page.goto("/plans", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Start session" }).click();
   const plansDiscreteBtn = page.getByRole("button", { name: /Discrete multichannel \(6 ch\)/i });
-  await plansDiscreteBtn.waitFor({ state: "visible", timeout: 10000 });
+  await plansDiscreteBtn.waitFor({ state: "visible" });
   await plansDiscreteBtn.click();
 
   const plansStartTactile = page.getByRole("button", { name: "Start tactile stem" });
@@ -793,7 +793,7 @@ test("real authenticated 4-page discrete multichannel routing and deferred secon
   }
   await expect(plansStartTactile).toBeEnabled();
   await plansStartTactile.click();
-  await page.getByRole("button", { name: "Stop tactile stem" }).waitFor({ state: "visible", timeout: 5000 });
+  await page.getByRole("button", { name: "Stop tactile stem" }).waitFor({ state: "visible" });
 
   const plansDiscreteState = await page.evaluate(() =>
     (window as unknown as { __multichannelProbe: { discreteContextSummary: () => Array<Record<string, unknown>> } })
@@ -917,7 +917,7 @@ test("real authenticated 4-page discrete multichannel routing and deferred secon
   }
   await page.getByRole("button", { name: "Start session" }).click();
   const clDiscreteBtn = page.getByRole("button", { name: /Discrete multichannel \(6 ch\)/i });
-  await clDiscreteBtn.waitFor({ state: "visible", timeout: 10000 });
+  await clDiscreteBtn.waitFor({ state: "visible" });
   await clDiscreteBtn.click();
   const clChecks = page.locator("section[aria-labelledby='tactile-stem-heading'] input[type='checkbox']");
   for (let i = 0; i < 4; i++) {
@@ -925,7 +925,7 @@ test("real authenticated 4-page discrete multichannel routing and deferred secon
   }
   await page.getByRole("button", { name: "Start tactile stem" }).evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.getByRole("button", { name: "Start tactile stem" }).click();
-  await page.getByRole("button", { name: "Stop tactile stem" }).waitFor({ state: "visible", timeout: 5000 });
+  await page.getByRole("button", { name: "Stop tactile stem" }).waitFor({ state: "visible" });
   const clDiscreteState = await page.evaluate(() =>
     (window as unknown as { __multichannelProbe: { discreteContextSummary: () => Array<Record<string, unknown>> } })
       .__multichannelProbe.discreteContextSummary(),
@@ -944,12 +944,12 @@ test("real authenticated 4-page discrete multichannel routing and deferred secon
   );
   await page.getByRole("button", { name: /Alpha Focus/i }).first().click();
   const sessionTransportBtn = page.getByRole("button", { name: /^(Play|Pause)$/i }).first();
-  await sessionTransportBtn.waitFor({ state: "visible", timeout: 10000 });
+  await sessionTransportBtn.waitFor({ state: "visible" });
   if (/^Play$/i.test((await sessionTransportBtn.getAttribute("aria-label")) ?? (await sessionTransportBtn.innerText()))) {
     await sessionTransportBtn.click();
   }
   const sessDiscreteBtn = page.getByRole("button", { name: /Discrete multichannel \(6 ch\)/i });
-  await sessDiscreteBtn.waitFor({ state: "visible", timeout: 10000 });
+  await sessDiscreteBtn.waitFor({ state: "visible" });
   await sessDiscreteBtn.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await sessDiscreteBtn.click();
   const sessChecks = page.locator("section[aria-labelledby='tactile-stem-heading'] input[type='checkbox']");
@@ -958,7 +958,7 @@ test("real authenticated 4-page discrete multichannel routing and deferred secon
   }
   await page.getByRole("button", { name: "Start tactile stem" }).evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.getByRole("button", { name: "Start tactile stem" }).click();
-  await page.getByRole("button", { name: "Stop tactile stem" }).waitFor({ state: "visible", timeout: 5000 });
+  await page.getByRole("button", { name: "Stop tactile stem" }).waitFor({ state: "visible" });
   const sessDiscreteState = await page.evaluate(() =>
     (window as unknown as { __multichannelProbe: { discreteContextSummary: () => Array<Record<string, unknown>> } })
       .__multichannelProbe.discreteContextSummary(),
@@ -977,18 +977,18 @@ test("real authenticated 4-page discrete multichannel routing and deferred secon
     (window as unknown as { __multichannelProbe: { resetContexts: () => void } }).__multichannelProbe.resetContexts(),
   );
   const durationInput = page.getByLabel(/Duration/i).first();
-  await durationInput.waitFor({ state: "visible", timeout: 10000 });
+  await durationInput.waitFor({ state: "visible" });
   await durationInput.fill("12");
   const renderBtn = page.getByRole("button", { name: /^Generate$/i }).first();
-  await expect(renderBtn).toBeEnabled({ timeout: 10000 });
+  await expect(renderBtn).toBeEnabled();
   await renderBtn.click();
   const studioTransportBtn = page.getByRole("button", { name: /^(Play|Pause)$/i }).first();
-  await studioTransportBtn.waitFor({ state: "visible", timeout: 10000 });
+  await studioTransportBtn.waitFor({ state: "visible" });
   if (/^Play$/i.test((await studioTransportBtn.getAttribute("aria-label")) ?? (await studioTransportBtn.innerText()))) {
     await studioTransportBtn.click();
   }
   const studioDiscreteBtn = page.getByRole("button", { name: /Discrete multichannel \(6 ch\)/i });
-  await studioDiscreteBtn.waitFor({ state: "visible", timeout: 10000 });
+  await studioDiscreteBtn.waitFor({ state: "visible" });
   await studioDiscreteBtn.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await studioDiscreteBtn.click();
   const studioChecks = page.locator("section[aria-labelledby='tactile-stem-heading'] input[type='checkbox']");
@@ -997,7 +997,7 @@ test("real authenticated 4-page discrete multichannel routing and deferred secon
   }
   await page.getByRole("button", { name: "Start tactile stem" }).evaluate((el) => el.scrollIntoView({ block: "center" }));
   await page.getByRole("button", { name: "Start tactile stem" }).click();
-  await page.getByRole("button", { name: "Stop tactile stem" }).waitFor({ state: "visible", timeout: 5000 });
+  await page.getByRole("button", { name: "Stop tactile stem" }).waitFor({ state: "visible" });
   const studioDiscreteState = await page.evaluate(() =>
     (window as unknown as { __multichannelProbe: { discreteContextSummary: () => Array<Record<string, unknown>> } })
       .__multichannelProbe.discreteContextSummary(),
