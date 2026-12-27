@@ -298,7 +298,7 @@ test("reusable workflows expose only their call surface and own their jobs", () 
 test("substituting a reusable call cannot hide the owned executable steps", () => {
   const root = candidate();
   try {
-    edit(root, STATIC, "    runs-on: ubuntu-26.04\n    steps:\n", "    uses: ./.github/workflows/ci-security.yml\n    with:\n      inherited: true\n    steps-disabled:\n");
+    edit(root, STATIC, "    runs-on: ubuntu-26.04\n    timeout-minutes: 60\n    steps:\n", "    uses: ./.github/workflows/ci-security.yml\n    with:\n      inherited: true\n    steps-disabled:\n");
     const errors = auditWorkflows(root);
     assert.ok(errors.some((error) => error.includes("static-analysis/static-analysis: step ownership")));
   } finally {

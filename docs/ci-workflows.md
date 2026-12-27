@@ -21,11 +21,14 @@ and succeeds only when all five categories report success.
 | Security | `ci-security.yml` | `osv-scan` | `pnpm osv-scan`: every lockfile and SBOM against the OSV database, with the dated exceptions of `osv-scanner.toml` |
 | Security | `ci-security.yml` | `semgrep` | `pnpm semgrep-scan`: the public Semgrep rule packs over `src`, `scripts` and `benchmarks`; a finding outside `config/semgrep-reviewed.json` fails it |
 | Security | `ci-security.yml` | `secret-scan` | `pnpm secret-scan`: gitleaks v8.30.1 (installed from a pinned revision) over the whole history with `.gitleaks.toml`; `pnpm secret-scan:control`: planted tokens inside and outside the test paths and a planted key under `src/` must fail it |
+| Security | `ci-security.yml` | `codeql` | CodeQL over the scripts and sources, the Python tooling and the workflows; it runs while the repository is public |
+| Security | `ci-security.yml` | `dependency-review` | dependency changes of a push or pull request against the advisory database; it runs while the repository is public |
 | Security | `ci-security.yml` | `supply-chain` | OSV exception policy, Bandit on tracked Python tooling and the runtime SBOM comparison and negative controls |
 | Documentation | `ci-documentation.yml` | `licence-and-metadata` | licence delivery, repository metadata, REUSE, screenshot exclusions and robots policy |
 | Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint and its calibration with the type check (a known violation of each must be refused), workflow modularity audit, command parity audit and API consumption snapshot, each with its calibration; ambient fixture and suite runner calibrations, live header verifier calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
 | Unit quality | `ci-unit-quality.yml` | `unit-coverage` | fixture check and two parallel coverage jobs, each with the original suite thresholds |
+| Unit quality | `ci-unit-quality.yml` | `development-container` | the shipped development container is built from its pinned images, installs the locked environment and passes the check that CONTRIBUTING.md names |
 | Product validation | `ci-product-validation.yml` | `web-export` | compiler configuration, production build, web baseline and its negative control |
 | Product validation | `ci-product-validation.yml` | `browser-regression` | cross-origin isolation in Chromium, Firefox and WebKit and Playwright regression with the existing fork and Dependabot fallback |
 | Product validation | `ci-product-validation.yml` | `browser-native` | four parallel browser jobs on push and non-Dependabot same-repository pull requests |

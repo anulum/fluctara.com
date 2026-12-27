@@ -49,6 +49,7 @@ jobs:
       - unit-quality
       - product-validation
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     if: always()
     steps:
       - name: Audit runner egress

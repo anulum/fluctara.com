@@ -20,6 +20,7 @@ jobs:
   web-export:
     # Ubuntu 24.04 pins FFmpeg 6.1 for Studio PCM and BT.709 parity.
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     outputs:
       archive: ${{ steps.upload.outputs.artifact-id }}
       digest: ${{ steps.pack.outputs.digest }}
@@ -32,7 +33,7 @@ jobs:
       - &checkout
         name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {fetch-depth: 0}
+        with: {fetch-depth: 0, persist-credentials: false}
       - &node
         name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -69,6 +70,7 @@ jobs:
   browser-regression:
     needs: web-export
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - *audit
       - *checkout
@@ -84,8 +86,7 @@ jobs:
           path: ${{ runner.temp }}/site
       - &verify
         name: Verify and extract the static site
-        env:
-          DIGEST: ${{ needs.web-export.outputs.digest }}
+        env: {DIGEST: "${{ needs.web-export.outputs.digest }}"}
         run: |
           echo "$DIGEST  $RUNNER_TEMP/site/site.tar" | sha256sum --check --strict
           tar -xf "$RUNNER_TEMP/site/site.tar"
@@ -126,8 +127,7 @@ jobs:
       - name: Browser and visual regression with real backend
         if: github.event_name == 'push' ||
           (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
-        env:
-          FLUCTARA_E2E_BACKEND_ROOT: ${{ github.workspace }}/backend
+        env: {FLUCTARA_E2E_BACKEND_ROOT: "${{ github.workspace }}/backend"}
         run: pnpm test:e2e
 
   browser-native:
@@ -141,6 +141,7 @@ jobs:
       matrix:
         shard: [sessions, signals, studio, playback]
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - *audit
       - *checkout

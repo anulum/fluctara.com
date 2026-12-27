@@ -17,6 +17,7 @@ jobs:
   dependency-audit:
     name: dependency-audit
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -25,8 +26,7 @@ jobs:
           egress-policy: audit
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
+        with: {fetch-depth: 0, persist-credentials: false}
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -56,6 +56,7 @@ jobs:
   osv-scan:
     name: osv-scan
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -64,6 +65,8 @@ jobs:
           egress-policy: audit
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -98,6 +101,8 @@ jobs:
           egress-policy: audit
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -136,6 +141,7 @@ jobs:
   secret-scan:
     name: secret-scan
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -145,6 +151,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # The scan reads every commit, not only the checked-out tree.
           fetch-depth: 0
 
@@ -175,6 +182,7 @@ jobs:
     # Treat an absent repository visibility in the event as private.
     if: toJSON(github.event.repository.private) == 'false'
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     permissions:
       contents: read
       security-events: write
@@ -212,6 +220,7 @@ jobs:
     # Treat an absent repository visibility in the event as private.
     if: toJSON(github.event.repository.private) == 'false'
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -239,6 +248,7 @@ jobs:
   supply-chain:
     name: supply-chain
     runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - name: Audit runner egress
         if: toJSON(github.event.repository.private) == 'false'
@@ -247,8 +257,7 @@ jobs:
           egress-policy: audit
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
+        with: {fetch-depth: 0, persist-credentials: false}
 
       - name: Setup Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
