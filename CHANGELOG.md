@@ -14,6 +14,402 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-27
+
+A release about memberships and measuring devices. The pages say which plan a tool needs, and
+members change a running plan on their own page at Polar. The interface links to the withdrawal form
+and to the terms of sale. The device map shows the sites of more headsets, with controls for more
+EEG boards, and the 3D body turns more smoothly. Three new pages explore geometry, body traditions
+and coherence. None of the newly added devices has been verified on hardware yet.
+
+### Before you upgrade
+
+- Install version 0.5.0 of the backend first. The membership page asks it for the present plan and for the
+  page at Polar, and the footer links to its withdrawal form.
+- Tools of a plan show the plan they need instead of an error. Stored entries stay readable, and can be
+  exported and deleted, on every plan.
+
+### Fixed (2026-12-27 — consent, stillness and lost connections)
+
+- The coherence page no longer sends a typed value before you have allowed
+  the processing of readings.
+- The geometry stands still when you reduce motion in the application, and
+  keeps saying why an image is missing.
+- Coherence, geometry, SSGF and the image that follows a sound say when their
+  live connection ends, or which plan it needs.
+
+### Changed (2026-12-27 — safety texts)
+
+- The notes about what a page can and cannot show stay in English on the
+  Slovak pages of ARSIS, sleep, SSGF, progress, findings and the neuron
+  model, until a translation is reviewed. They are marked as English for
+  screen readers.
+
+### Fixed (2026-12-27 — keyboard and screen readers)
+
+- The coherence page keeps the keyboard focus on its button after a session
+  starts or stops, and a screen reader says whether a session runs.
+- Screen readers name the answer buttons of the cognitive tasks, the colour
+  swatches of the geometry and the options of the video export.
+
+### Fixed (2026-12-27 — live readings)
+
+- A running closed loop redraws the page at most four times a second for its
+  readings. On a busy computer the redraws, one for each reading and up to 25
+  a second, could keep a click on another page waiting for minutes. A decision
+  of the safety supervisor about the light or its state is shown at once.
+
+### Fixed (2026-12-27 — membership page)
+
+- The end of a paid period and the day of an invoice follow the time zone of
+  the browser.
+- Going back from the payment at Polar shows the new plan and leaves the
+  buttons usable.
+
+### Fixed (2026-12-26 — CT surface review)
+
+- The atlas viewer rejects noncanonical Base64 surfaces and missing or
+  impossible component counts before showing the map. Each count must be
+  a positive integer within the number of boundary voxels on that surface.
+
+### Changed (2026-12-26 — Interface language)
+
+- The language setting explains when the English text takes precedence
+  and which information requires a reviewed translation.
+- The consent controls, protocol contraindications and haptic safety
+  checklist identify their English text and request no automatic translation.
+
+### Changed (2026-12-26 — Changing a paid plan)
+
+- Members change a running plan on their own page at Polar. The new plan
+  replaces the present one, so nobody pays for two plans at once.
+- A cancelled plan shows the day until which access lasts, and the cancel
+  button disappears once the cancellation is recorded.
+
+### Changed (2026-12-26 — What a plan includes)
+
+- The membership page names what each plan adds. An expert mode, which never
+  existed, is no longer listed, and Enterprise shows the address where its terms
+  are agreed.
+- A page whose tools need another plan says so and links to the plans. Own
+  entries stay readable, exportable and removable.
+- The session history says how many older records are kept beyond the history
+  that the plan shows.
+
+### Fixed (2026-12-26 — Safety and consent in the Slovak interface)
+
+- Listening guidance, audio sharing choices, biometric consent notices
+  and overnight cue warnings use the English source pending review.
+  The surrounding controls remain available in Slovak.
+
+### Added (2026-12-26 — Synchroni and OB map sites)
+
+- Find six BrainFlow recording models on the scalp map. Sync-Trio,
+  Sync-Octo and OB3000 also appear at the chest for their ECG input.
+  These recordings cannot activate live telemetry.
+
+### Added (2026-12-26 — Geometry, symbolic atlas and simulation)
+
+- Explore six geometry patterns and their audio presets, look up symbolic
+  correspondences on the account clock, or step through a coherence
+  simulation with optional manual input.
+
+### Added (2026-12-26 — Withdrawal link)
+
+- The membership page links to the terms of sale, the statutory rights and the
+  form for a withdrawal from the contract.
+
+### Changed (2026-12-25 — Shading of the body volume)
+
+- In the 3D view of the body the skin on its own is drawn more opaque.
+  With inner layers shown it is more transparent, and the outline of
+  the body stays visible in both cases. The light on the skin has more
+  contrast.
+
+### Fixed (2026-12-25 — depth inspection on small screens)
+
+- Inspect depth keeps the crosshair on the screen when the list of layers wraps to several lines.
+- The expanded anatomy keeps its controls on one line on a phone held sideways, beside the state of the selected signal.
+
+### Fixed (2026-12-25 — Device disconnect and account changes)
+
+- A confirmed disconnect removes the device from the list and body map
+  even if the next status request fails. Other signals keep their deadlines.
+- A delayed status response from a previous account no longer triggers
+  a request for the current account's latest frame.
+
+### Fixed (2026-12-25 — Concurrent device readings)
+
+- The body map and device list show concurrent streams independently.
+  Each signal expires even if the next status request fails. Older servers
+  still use the latest data endpoint.
+- A slow pulse frame no longer delays other readings. The 3D view
+  switches to an illustrative pulse when the interval expires and
+  labels replayed intervals as simulated.
+
+### Added (2026-12-25 — OpenBCI Ganglion over native Bluetooth)
+
+- Select the firmware 3 board by its exact BLE address. Assign the four
+  inputs to EEG, ECG, EMG or EOG. The serial dongle and browser have
+  separate controls. Physical verification is pending.
+
+### Fixed (2026-12-25 — Heart-rate source names)
+
+- Generic Bluetooth straps and Movesense HR2 and Flash can light the
+  heart-rate site from measured readings. Only beat intervals drive
+  the pulse. The map uses the catalogue identifiers for Dexcom and Garmin.
+
+### Added (2026-12-25 — Mentalab Explore electrode controls)
+
+- Select a paired Mentalab Explore or Explore+ by its classic Bluetooth
+  address on a local installation. The form checks the physical input
+  number against the selected recorder before sending a connection request.
+- Choose EEG, EMG or ECG per input. The body map follows the recorded
+  electrodes. Moving the recorder alone leaves the head marker idle.
+
+### Added (2026-12-25 — NeuroPawn Knight USB controls)
+
+- Select the USB serial port and check the packet length before enabling
+  eight EEG inputs on Knight or Knight IMU. The map shows scalp activity
+  only when that recorder supplies EEG. Board movement has no fixed head site.
+
+### Fixed (2026-12-25 — Sensor sessions and 3D markers)
+
+- A browser sensor waits for a measurement before its marker lights up.
+  Each stream returns to idle after 4.5 seconds without a reading.
+  Reconnecting a device discards replies from its previous session.
+- The 3D view distinguishes live and simulated signals by shape, colour
+  and text. The selected reference has room for its name on small screens.
+
+### Fixed (2026-12-25 — EEG source labels)
+
+- The device list and body map now identify simulated EEG and BrainFlow
+  playback. When several devices are connected, a sample contributes
+  channels and its simulation label only to its own connection.
+- The device list counts EEG rows containing at least one finite reading.
+  A zero reading counts, and an empty row does not.
+
+### Changed (2026-12-24 — 3D anatomy)
+
+- Wide views of the 3D anatomy use smaller graphics buffers. The viewer
+  skips empty columns on both sides and keeps the original sampling
+  density for the body and the full width for sensor labels.
+
+### Fixed (2026-12-24 — Atlas cross sections)
+
+- Shade only closed outlines of the selected structure in the Human
+  Holonomic Atlas. Open contours remain visible without an artificial
+  fill across their endpoints, including in saved sections.
+
+### Fixed (2026-12-24 — Bluetooth heart rate measurements)
+
+- Reject a heart rate notification with missing or incomplete RR intervals
+  when its flags declare intervals. Report the error in the sensor panel
+  and continue with the next notification.
+
+### Added (2026-12-24 — Sensory device routes)
+
+- Added surface EMG to the body map and calibration profiles. The device guide covers Muse 2016, Callibri Yellow, FreeEEG32, FreeEEG128, IronBCI32 and Enophone. Physical verification is pending.
+
+### Added (2026-12-24 — BrainBit EEG)
+
+- Show BrainBit connections on the scalp map. Use the fixed channel layout
+  and request a serial port only for the legacy BLED112 dongle.
+
+### Changed (2026-12-24 — Wearable imports)
+
+- Devices shows saved imports from Oura, WHOOP and Withings when the server offers them.
+  These imports and Fitbit records from Google Health stay out of the live connection list
+  and never light up the body map as active streams.
+
+### Security (2026-12-24 — development tools)
+
+- The tools that check the code and build the guide site use markdown-it
+  14.4.0, linkify-it 5.0.4 and minimatch 11.0.27. These releases repair
+  published vulnerabilities. The delivered application does not contain them.
+
+### Fixed (2026-12-24 — EmotiBit on the wrist map)
+
+- The device manager explains why live EmotiBit connections are disabled.
+  The wrist map excludes EmotiBit playback from live readings. The backend
+  can still replay audited channels from existing files after a version check.
+
+### Fixed (2026-12-24 — Fitbit device plans)
+
+- The sensory map now lists Google Health as the planned path for Fitbit.
+  [Google closed the Fitbit Web API and Fitbit OAuth on 2026-11-02](https://developers.google.com/health/about).
+
+### Fixed (2026-12-24 — Fitbit sync through Google Health)
+
+- The device catalogue and wrist map distinguish saved Fitbit readings from live streams.
+  Google Health imports require fresh Google OAuth consent. Fitbit cannot drive live feedback.
+
+### Added (2026-12-24 — Planned gForce mapping)
+
+- The surface EMG site lists gForcePro and gForceDual as planned. Neither board supports live acquisition or playback here.
+
+### Fixed (2026-12-24 — Hardware evidence)
+
+- Sensory now states that no physical device has been verified yet.
+
+### Fixed (2026-12-24 — Local device inputs)
+
+- Shimmer3 GSR+ connections now require the paired Bluetooth serial port.
+  Switching devices clears the port.
+- You can select an EEG outlet by name when connecting a Lab Streaming
+  Layer stream. The scalp marker lights up for EEG samples from that
+  connection and stays idle while the inlet has no EEG data.
+
+### Added (2026-12-24 — Muse BLED112 connections)
+
+- Muse S and Muse 2 users with a BLED112 dongle can enter its serial port.
+  Both models still require bench qualification before live use.
+- The head map now checks Muse EEG, movement and optical data separately.
+  A local connection alone cannot light up a site, and local EEG does not imply
+  a live optical signal.
+
+### Security (2026-12-24 — Next.js 16.5.3)
+
+- The application builds with Next.js 16.5.3. Release 16.5.2 closed eight
+  vulnerabilities. Seven need a running Next.js server, an unusual build
+  folder or fonts fetched through Turbopack, and this static application uses
+  none of them. The eighth needs a link built from untrusted input. Every link
+  here leads to a page of the application, and the content security policy
+  admits no script from another origin.
+
+### Fixed (2026-12-24 — Individual atlas tools saved from the application)
+
+- Save the six comparison and review tools as standalone files. They
+  open with their bundled examples, without asking for the application's
+  startup script. Menu links open the other tools online.
+
+### Fixed (2026-12-24 — OpenBCI inputs)
+
+- Cyton, Cyton+Daisy and Ganglion use the local dongle serial port.
+  Ganglion also accepts an optional Bluetooth address.
+- Assign shared inputs to ECG, EMG or EOG. The sensory map follows
+  channels present in the latest frame from that board. EOG shows
+  electrical measurements around the eyes. Optical gaze tracking
+  and pupil measurements remain planned.
+
+### Added (2026-12-24 — Planned PiEEG scalp mapping)
+
+- PiEEG appears on the scalp as a planned EEG board. Live acquisition is unavailable.
+
+### Changed (2026-12-24 — Whole-body projection between two sections)
+
+- Draw the shaded whole-body projection of the Human Holonomic Atlas
+  with even edges between two neighbouring sections instead of steps. The
+  page says that these intermediate shapes are not measured. Parts that
+  split or lie apart keep the shape of their own section.
+
+### Changed (2026-12-24 — Rotation of the whole-body projection)
+
+- Reuse the drawing buffers when rotating the shaded body in the
+  Human Holonomic Atlas. Each section now finds its visible intervals
+  once per view, including when two neighbouring sections share them.
+
+### Security (2026-12-24 — Python 3.14.11)
+
+- The checks and the development container use CPython 3.14.11. Its release of
+  8 December 2026 closes vulnerabilities, among them in `socket.getaddrinfo()`,
+  the TLS support of `asyncio` and `http.cookies`.
+
+### Fixed (2026-12-24 — Saved body sections)
+
+- Offer the offline file in the application once both references load.
+  When the saved page opens on its own, links to other atlas tools and
+  the 3D body now lead back to the application. The full offline archive
+  keeps its local navigation.
+
+### Fixed (2026-12-24 — Sensory volume animation)
+
+- Stop redrawing the 3D overlay when the section hides every moving
+  source. Keep active feedback paths running and resume the animation
+  when a source comes into view.
+
+### Changed (2026-12-24 — 3D density generation)
+
+- Reduce temporary storage for smoothing the 3D skin from three volume
+  allocations to one 72 KiB plane. Keep all four texture channels intact.
+
+### Fixed (2026-12-24 — 3D rotation)
+
+- Rotate the Sensory model through the final pointer position, including
+  quick drags where only the release carries the movement.
+
+### Fixed (2026-12-24 — Sensory feedback motion)
+
+- Move each 3D feedback signal at a steadier speed along its curve.
+  Keep the same path, direction and travel time when the view changes.
+
+### Fixed (2026-12-24 — Mobile feedback captions)
+
+- Label visible 3D feedback connections on narrow screens where space
+  permits. Wrap device names and keep sensor markers available for selection.
+
+### Fixed (2026-12-24 — Sensory anatomy contours)
+
+- Smooth the edges of still 3D anatomy on supported graphics devices.
+  Keep the lighter rendering path while the camera moves.
+
+### Fixed (2026-12-24 — 3D motion under load)
+
+- Keep the first frame of a rotation or depth change lightweight even if
+  rendering was delayed. Restore full detail once the motion stops.
+
+### Fixed (2026-12-24 — 3D keyboard recovery)
+
+- Return keyboard focus to the 3D volume button when graphics context loss
+  closes the focused viewer. Leave focus alone if the reader has moved on.
+
+### Fixed (2026-12-24 — 3D skin visibility)
+
+- Keep hidden sensor markers and their labels marked behind the skin while
+  rotating the 3D reference or adjusting a section.
+
+### Fixed (2026-12-24 — Device status)
+
+- Sensory distinguishes available adapters from hardware that has passed verification.
+
+### Fixed (2026-12-24 — Shimmer3 GSR+)
+
+- The wrist marker now lights up when the connected Shimmer3 GSR+
+  supplies skin conductance samples. A connection alone, a frame
+  from another device or an EmotiBit recording leaves it idle.
+- The body map reports the sample count from the server and labels
+  simulated device frames separately from live measurements.
+
+### Changed (2026-12-23 — whole-body sections drawn as outlines)
+
+- The sections come from the two original HuBMAP models, every 10 mm instead
+  of every 15 mm, as outlines in whole millimetres instead of 4.5 mm cells.
+  A link to a section height made before this change opens the nearest new
+  section.
+- The page loads the sections as a file of its own, `body-sections.js`, and
+  is a third of its former size. "Save sections offline" writes one page
+  that carries the sections and opens without the application.
+
+### Changed (2026-12-23 — size budgets of the web application)
+
+- `config/web-baseline.json` raises `javascriptBytes` by 256 KiB, from
+  2,523,136 B to 2,785,280 B, and `totalBytes` by 192 KiB, from
+  5,242,880 B to 5,439,488 B (owner decision 2026-12-23). The outlines of
+  the whole-body sections are a script file of their own. The limits for
+  CSS, for the largest script and for one page stay.
+
+### Added (2026-12-23 — 21 more structures in the Human Holonomic Atlas)
+
+- The whole-body sections show 39 structures instead of 18. New are the
+  larynx, the mouth, the salivary glands, the tonsils, the thymus, the
+  liver, the gallbladder, the bile and pancreatic ducts, the pancreas, the
+  spleen, the small and the large intestine, the ureters, the urethra
+  (male), the vagina, the breasts and the sternum (female), the vessels of
+  the abdomen and pelvis, the leg bones, a thigh muscle and samples of
+  abdominal fat. The page names the organs that the source does not hold.
+- The card of an organ without a measurement of its own links to the nearest
+  tissue that was measured, and names the species.
+
 ## [0.4.1] — 2026-12-23
 
 An atlas and accessibility release. The Human Holonomic Atlas starts with the two reference bodies, and
