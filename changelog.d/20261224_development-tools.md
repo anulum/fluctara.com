@@ -11,5 +11,5 @@ Fluctara — Development tools with repaired advisories
 # Security (2026-12-24 — development tools)
 
 - The tools that check the code and build the guide site use markdown-it
-  14.4.0, linkify-it 5.0.4 and minimatch 11.0.22. These releases repair
+  14.4.0, linkify-it 5.0.4 and minimatch 11.0.27. These releases repair
   published vulnerabilities. The delivered application does not contain them.
