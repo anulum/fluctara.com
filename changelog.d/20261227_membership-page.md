@@ -10,5 +10,7 @@ Fluctara — Membership page
 
 # Fixed (2026-12-27 — membership page)
 
-- The end of a paid period is named by the day in the time zone of the
-  browser.
+- The end of a paid period and the day of an invoice follow the time zone of
+  the browser.
+- Going back from the payment at Polar shows the new plan and leaves the
+  buttons usable.

@@ -18,7 +18,7 @@ import { recordingRouter } from "../../../tests/recording-router";
 import MembershipPage from "./page";
 
 // The order of the accounts in the server's own fixture.
-const [MEMBER, STRAY, NEWCOMER, OUTAGE, BUYER] = [0, 1, 2, 3, 4];
+const [MEMBER, STRAY, NEWCOMER, OUTAGE, BUYER, RETURNER] = [0, 1, 2, 3, 4, 5];
 // The third account of the common fixture is on the Free plan.
 const FREE = 2;
 const PORTAL = "https://polar.sh/fluctara/portal?customer_session_token=polar_cst_1";
@@ -56,6 +56,20 @@ function open(account: number, rights = true) {
       </PathnameContext>
     </AppRouterContext>,
   );
+}
+
+/** Run a check in a time zone where an instant falls on another day than in UTC. */
+async function onAnotherDay(instant: string, check: (day: string) => Promise<void>) {
+  const zone = process.env.TZ;
+  process.env.TZ = new Date(instant).getUTCHours() < 12 ? "Etc/GMT+12" : "Etc/GMT-12";
+  try {
+    const day = new Date(instant).toLocaleDateString("sv-SE");
+    expect(day).not.toBe(new Date(instant).toISOString().slice(0, 10));
+    await check(day);
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 }
 
 describe("a server with the payment provider", () => {
@@ -119,6 +133,7 @@ describe("a server with the payment provider", () => {
     open(BUYER);
     const button = await screen.findByRole("button", { name: "Upgrade to premium" });
     await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.getByText("free", { selector: "p.uppercase" })).toBeVisible();
     await api.createCheckout("PREMIUM", "monthly");
     fireEvent.click(button);
     expect(await screen.findByRole("alert")).toHaveTextContent("You already have a membership.");
@@ -140,21 +155,29 @@ describe("a server with the payment provider", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeEnabled());
   });
 
+  it("shows the plan and the payment together when the member comes back from the checkout", async () => {
+    open(RETURNER);
+    const button = await screen.findByRole("button", { name: "Upgrade to premium" });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(screen.getByText("free", { selector: "p.uppercase" })).toBeVisible();
+    fireEvent.click(button);
+    await act(waitForRuntimeRequests);
+    act(() => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+    // The page asks at once. The plan would otherwise follow by itself about a minute later.
+    expect(screen.getByText("Checking membership…")).toBeVisible();
+    expect(await screen.findByText(/Paid subscription: PREMIUM · active · renews /)).toBeVisible();
+    expect(await screen.findByText("premium", { selector: "p.uppercase" })).toBeVisible();
+  });
+
   it("names the end of the period by the day where the member is", async () => {
-    const zone = process.env.TZ;
-    // One of the two zones is on another day than UTC at any hour.
-    process.env.TZ = new Date().getUTCHours() < 12 ? "Etc/GMT+12" : "Etc/GMT-12";
-    try {
+    open(MEMBER);
+    await screen.findByText(/Paid subscription: PREMIUM · active · renews /);
+    const { current_period_end } = await api.billingSubscription();
+    cleanup();
+    await onAnotherDay(current_period_end!, async (day) => {
       open(MEMBER);
-      const period = await screen.findByText(/Paid subscription: PREMIUM · active · renews /);
-      const { current_period_end } = await api.billingSubscription();
-      const there = new Date(current_period_end!).toLocaleDateString("sv-SE");
-      expect(there).not.toBe(current_period_end!.slice(0, 10));
-      expect(period).toHaveTextContent(`renews ${there}`);
-    } finally {
-      if (zone === undefined) delete process.env.TZ;
-      else process.env.TZ = zone;
-    }
+      expect(await screen.findByText(/Paid subscription: PREMIUM · active · renews /)).toHaveTextContent(`renews ${day}`);
+    });
   });
 
   // The last test, because it changes the membership that the first ones use.
@@ -185,5 +208,11 @@ describe("a server in demo mode", () => {
     expect(window.location.href).toBe(here.href);
     const form = screen.getByRole("link", { name: "Withdraw from contract here" });
     expect(await (await fetch((form as HTMLAnchorElement).href)).text()).toContain("Confirm withdrawal");
+    const { invoices: [invoice] } = await api.billingInvoices();
+    cleanup();
+    await onAnotherDay(invoice.period_end, async (day) => {
+      open(FREE);
+      expect(await screen.findByText(day)).toBeVisible();
+    });
   });
 });

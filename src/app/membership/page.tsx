@@ -244,6 +244,7 @@ function MembershipContent() {
     };
   }, [load]);
 
+  const renewAccess = access.refresh;
   useEffect(() => {
     // Back from Polar can bring the page as it was left, with its buttons still busy.
     const back = (event: PageTransitionEvent) => {
@@ -251,10 +252,11 @@ function MembershipContent() {
       operationRef.current = false;
       setBusy(null);
       load();
+      renewAccess?.();
     };
     window.addEventListener("pageshow", back);
     return () => window.removeEventListener("pageshow", back);
-  }, [load]);
+  }, [load, renewAccess]);
 
   const currentTier = access.status === "ready" ? access.value?.tier.toLowerCase() : null;
   const canPurchase = status === "ready" && access.status === "ready" && provider !== "stripe";
@@ -290,8 +292,8 @@ function MembershipContent() {
       } catch (e) {
         if (!activeRef.current) return;
         setError(failureText(e, isMember ? "Could not open your page at Polar" : "Could not start checkout"));
-        // The account became a member meanwhile, for example in another tab, so show that membership.
-        if (e instanceof RefusedRequestError && e.status === 409) {
+        // The account became a member or lost its membership meanwhile, so show what it has now.
+        if (e instanceof RefusedRequestError && (e.status === 409 || e.status === 404)) {
           access.refresh?.();
           await refresh().catch(() => undefined);
         }
@@ -429,7 +431,7 @@ function MembershipContent() {
                   className="flex items-center justify-between rounded-lg border border-border bg-surface px-4 py-2 text-sm"
                 >
                   <span className="font-mono text-xs text-muted">
-                    {inv.period_end.slice(0, 10)}
+                    {localDay(inv.period_end)}
                   </span>
                   <span>
                     {inv.currency.toUpperCase()} {(inv.amount_cents / 100).toFixed(2)}
