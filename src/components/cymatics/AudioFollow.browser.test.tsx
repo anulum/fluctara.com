@@ -12,6 +12,8 @@ import { cymaticsApi } from "@/lib/cymatics/client";
 import { defaultControls, defaultStudy, type ImageOutput } from "@/lib/cymatics/contracts";
 import { cymaticsMessages } from "@/lib/cymatics/messages";
 import { localTone } from "../../../tests/cymatics-browser";
+import { bindSharedAudioSlot, clearSharedAudioSlot } from "@/lib/shared-audio-player";
+import { AudioPlayer } from "../AudioPlayer";
 import { AudioFollow } from "./AudioFollow";
 import { StrictMode } from "react";
 
@@ -186,6 +188,28 @@ it("names the plan when the server refuses the live image to an account without 
   await expect.element(page.getByRole("alert")).toHaveTextContent(m.planRequired);
   await expect.element(consent()).not.toBeChecked();
   expect(received).toHaveLength(0);
+});
+
+it("names the plan also when the refused image follows the audio of a session", async () => {
+  await commands.selectCymaticsAccount(2);
+  const src = URL.createObjectURL(localTone(440)), slot = "session-compiled";
+  bindSharedAudioSlot(slot, { accountId: "listener", src, mediaTitle: "Evening session" });
+  try {
+    render(<><AudioPlayer sessionSlot={slot} src={src} labels={m} /><AudioFollow base={base} m={m} receive={receive} disabled={false} /></>);
+    await page.getByRole("button", { name: m.play, exact: true }).click();
+    const follow = page.getByRole("checkbox", { name: /Follow active session audio/ });
+    await follow.click();
+    await consent().click();
+    await expect.element(page.getByRole("alert")).toHaveTextContent(m.planRequired);
+    await expect.element(follow).not.toBeChecked();
+    expect(received).toHaveLength(0);
+    await follow.click();
+    await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+  } finally {
+    cleanup();
+    clearSharedAudioSlot(slot);
+    URL.revokeObjectURL(src);
+  }
 });
 
 it("revokes follow after an actual transport failure and clears the error on successful explicit retry", async () => {

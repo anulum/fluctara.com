@@ -20,12 +20,14 @@ import { audioClockReading, clampCorticalPhaseOffsetDeg, type AudioClockReader }
 /** Maximum consecutive mid-stream network hiccups absorbed before revoking snapshot sync. */
 const MAX_TRANSIENT_HICCUPS = 2;
 
-function Observation({ analyser, playing, consent, base, receive, revoke, current, m }: {
-  analyser: AnalyserNode | null; playing: boolean; consent: boolean; base: ImageControls;
+/** Why the live image ended without the user. */
+type FollowFailure = "failed" | "planRequired";
+
+function Observation({ analyser, playing, consent, base, receive, revoke, report, current, m }: {
+  analyser: AnalyserNode | null; playing: boolean; consent: boolean; base: ImageControls; report: (failure: FollowFailure | null) => void;
   receive: (output: ImageOutput, base: ImageControls) => void; revoke: () => void; current: () => boolean; m: Messages;
 }) {
   const [peak, setPeak] = useState<number | null>(null);
-  const [error, setError] = useState<"failed" | "planRequired" | null>(null);
   const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     if (!analyser || !playing || !consent) return;
@@ -56,7 +58,7 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
         confirmedOnce = true;
         transientFailures = 0;
         setRetrying(false);
-        setError(null);
+        report(null);
         timer = setTimeout(() => void observe(), 1000);
       } catch (failure) {
         if (!controller.signal.aborted) {
@@ -67,7 +69,7 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
             timer = setTimeout(() => void observe(), 250);
           } else {
             setRetrying(false);
-            setError(refused ? "planRequired" : "failed");
+            report(refused ? "planRequired" : "failed");
             revoke();
           }
         }
@@ -80,12 +82,11 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
       setRetrying(false);
       if (timer !== null) clearTimeout(timer);
     };
-  }, [analyser, playing, consent, base, receive, revoke, current]);
+  }, [analyser, playing, consent, base, receive, revoke, report, current]);
   return <div className="space-y-2 text-sm text-muted">
     {playing && !analyser && <p role="status">{m.noAnalyser}</p>}
     <p role="status">{consent && playing ? peak === null ? m.silence : `${m.peak}: ${peak.toFixed(2)} · ${m.following}` : m.stopped}</p>
     {retrying && consent && playing && <p lang="en" translate="no" role="status">{m.retrying}</p>}
-    {error && <p role="alert">{m[error]}</p>}
   </div>;
 }
 
@@ -102,6 +103,8 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
   const activeSharedId = activeSharedAudio?.playing ? activeSharedAudio.sourceId : null;
   const [consent, setConsent] = useState<ScopedConsent | null>(null);
   const [localField, setLocalField] = useState<ScopedConsent | null>(null);
+  // Kept here, because a revoked shared source takes its observation off the page.
+  const [failure, setFailure] = useState<FollowFailure | null>(null);
   const [phaseOffsetDeg, setPhaseOffsetDeg] = useState(0);
   const [allowed, setAllowed] = useState(false);
   const audioClockRef = useRef<AudioClockReader | null>(null);
@@ -165,6 +168,7 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
     <label className="grid gap-2 text-sm"><span>{m.audioFile}</span><input className="min-h-11 max-w-full" type="file" accept="audio/*" disabled={disabled} onChange={(event) => {
       const file = event.target.files?.[0];
       revoke();
+      setFailure(null);
       const next = file ? { url: URL.createObjectURL(file), name: file.name } : null;
       sourceRef.current = next?.url ?? null; setSource(next);
     }} /></label>
@@ -181,6 +185,7 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
             consentRef.current = null;
             setConsent(null);
             setLocalField(null);
+            setFailure(null);
             setFollowSharedSourceId(on ? activeSharedId : null);
           }}
         />
@@ -196,18 +201,19 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
       <span className="w-12 text-right font-mono">{phaseOffsetDeg}°</span>
     </label>
     {!allowed && <p role="status" className="text-sm text-muted">{m.blocked}</p>}
+    {failure && <p role="alert" className="text-sm text-muted">{m[failure]}</p>}
     {usingShared && activeSharedAudio && (
       <div className="space-y-3">
         <p className="text-sm text-muted">Following active session: {activeSharedAudio.title}</p>
         <QuadratureFieldCanvas active={(localFieldActive || consentActive) && activeSharedAudio.playing && allowed && !disabled} analyser={activeSharedAudio.analyser} audioClock={activeSharedAudio.readClock} controls={base} phaseOffsetDeg={phaseOffsetDeg} m={m} />
-        <Observation analyser={activeSharedAudio.analyser} playing={activeSharedAudio.playing} consent={consentActive && allowed && !disabled} base={base} receive={receive} revoke={revoke} current={current} m={m} />
+        <Observation analyser={activeSharedAudio.analyser} playing={activeSharedAudio.playing} consent={consentActive && allowed && !disabled} base={base} receive={receive} revoke={revoke} report={setFailure} current={current} m={m} />
       </div>
     )}
     {!usingShared && source && <><p className="break-all text-sm text-muted">{source.name}</p><AudioPlayer src={source.url} playbackAllowed={allowed && !disabled} showWaveform={false} labels={m}
       onAudioClock={handleAudioClock} onStop={revoke} onPause={revoke} onEnded={revoke}
       renderAnalysis={(analyser, playing) => <div className="space-y-3">
         <QuadratureFieldCanvas active={(localFieldActive || consentActive) && playing && allowed && !disabled} analyser={analyser} audioClock={readAudioClock} controls={base} phaseOffsetDeg={phaseOffsetDeg} m={m} />
-        <Observation analyser={analyser} playing={playing} consent={consentActive && allowed && !disabled} base={base} receive={receive} revoke={revoke} current={current} m={m} />
+        <Observation analyser={analyser} playing={playing} consent={consentActive && allowed && !disabled} base={base} receive={receive} revoke={revoke} report={setFailure} current={current} m={m} />
       </div>} /></>}
   </section>;
 }
