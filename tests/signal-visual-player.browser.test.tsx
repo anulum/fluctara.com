@@ -77,7 +77,7 @@ it("observes actual media pause, seek, completion, replacement and Stop through 
 it("observes a real committed timeline while retaining one listening start across pause and seek", async () => {
   const account = await commands.selectCymaticsAccount(2), listening = new ListeningClient(account.id);
   const before = (await listening.refresh()).usage.used;
-  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 441000 }] });
+  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 5_292_000 }] });
   const revision = await studioProjects.save(content, crypto.randomUUID(), null, new AbortController().signal);
   const view = render(<TimelinePreview owner={account.id} revision={revision} selectedFrame={44100} />);
   try {

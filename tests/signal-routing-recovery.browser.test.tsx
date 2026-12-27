@@ -41,7 +41,7 @@ it("ignores route commands when a disabled DOM control is externally reenabled w
 
 it("stops the affected real player when a native routing command fails unexpectedly", async () => {
   const account = await commands.selectCymaticsAccount(1);
-  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 441000,
+  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 5_292_000,
     body: { type: "noise", color: "pink", amplitude: 0.25 } }] });
   const revision = await studioProjects.save(content, crypto.randomUUID(), null, new AbortController().signal);
   const view = render(<TimelinePreview owner={account.id} revision={revision} selectedFrame={0}/>);
@@ -68,7 +68,7 @@ it("stops the affected real player when a native routing command fails unexpecte
 
 it("uses the ordinary saved editor and keyboard close when browser latency metadata is unavailable", async () => {
   const account = await commands.selectCymaticsAccount(1);
-  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 441000 }] });
+  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 5_292_000 }] });
   const revision = await studioProjects.save(content, crypto.randomUUID(), null, new AbortController().signal);
   const descriptors = ["baseLatency", "outputLatency"].map(key => ({ key, descriptor: Object.getOwnPropertyDescriptor(AudioContext.prototype, key) }));
   const createGain = AudioContext.prototype.createGain;
@@ -132,7 +132,7 @@ it("cancels a queued first observation when its inspector is synchronously unmou
 
 it("keeps a missing generated reference unavailable even when real admission and playback exist", async () => {
   const account = await commands.selectCymaticsAccount(3);
-  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 441000 }] });
+  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 5_292_000 }] });
   const revision = await studioProjects.save(content, crypto.randomUUID(), null, new AbortController().signal);
   const listening = new ListeningClient(account.id);
   const lease = await listening.local(crypto.randomUUID(), `${revision.project_id}.r1.${revision.sha256}`, 10);

@@ -19,7 +19,7 @@ afterEach(cleanup);
 it("inspects a real saved revision, preserves admission across view changes and refuses unsafe mono without stopping", async () => {
   const account = await commands.selectCymaticsAccount(2), listening = new ListeningClient(account.id);
   const before = (await listening.refresh()).usage.used;
-  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 441000 }] });
+  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 5_292_000 }] });
   const revision = await studioProjects.save(content, crypto.randomUUID(), null, new AbortController().signal);
   const view = render(<TimelinePreview owner={account.id} revision={revision} draft={content} selectedFrame={44100}/>);
   try {
@@ -62,7 +62,7 @@ it("inspects a real saved revision, preserves admission across view changes and 
 
 it("applies both mono and stereo through the real noise player's normal route command", async () => {
   const account = await commands.selectCymaticsAccount(2);
-  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 441000,
+  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 5_292_000,
     body: { type: "noise", color: "pink", amplitude: 0.25 } }] });
   const revision = await studioProjects.save(content, crypto.randomUUID(), null, new AbortController().signal);
   const view = render(<TimelinePreview owner={account.id} revision={revision} selectedFrame={0}/>);
@@ -96,7 +96,7 @@ it.each([
   { type: "solfeggio" as const, frequency_hz: 528, amplitude: 0.25 },
 ])("reads the real saved $type source factory and its actual automation parent", async body => {
   const account = await commands.selectCymaticsAccount(0);
-  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 441000, body }] });
+  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 5_292_000, body }] });
   const revision = await studioProjects.save(content, crypto.randomUUID(), null, new AbortController().signal);
   const view = render(<TimelinePreview owner={account.id} revision={revision} selectedFrame={0}/>);
   try {
@@ -113,7 +113,7 @@ it.each([
 
 it("distinguishes real project scopes and frozen revisions, then clears the former account player", async () => {
   const account = await commands.selectCymaticsAccount(3);
-  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 441000 }] });
+  const content = parseStudioTimeline({ ...fixture, markers: [], scenes: [{ ...fixture.scenes[0], duration_frames: 5_292_000 }] });
   const first = await studioProjects.save(content, crypto.randomUUID(), null, new AbortController().signal);
   const foreign = await studioProjects.save(content, crypto.randomUUID(), null, new AbortController().signal);
   const latest = await studioProjects.save({ ...content, title: "Later saved title" }, crypto.randomUUID(), first, new AbortController().signal);

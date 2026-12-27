@@ -98,7 +98,7 @@ function nativeTransport(extra: Partial<SessionPlayerDeps> = {}, loop = false) {
   silent.gain.value = 0; silent.connect(context.destination);
   const content = parseStudioTimeline({ ...fixture, loop, markers: [], scenes: loop
     ? Array.from({ length: 2 }, (_, index) => ({ ...fixture.scenes[0], id: `loop-${index}`, duration_frames: 4410, transition_frames: 882, volume: [{ frame: 0, value: 1, rule: "step" }] }))
-    : [{ ...fixture.scenes[0], duration_frames: 441000 }] });
+    : [{ ...fixture.scenes[0], duration_frames: 5_292_000 }] });
   const compiled = compileStudioTimeline(content);
   const player = createSessionPlayer(compiled.plan, { contextFactory: () => context, outputNode: silent, sceneVolume: compiled.sceneVolume, ...extra });
   return { context, player, async dispose() { player.dispose(); silent.disconnect(); if (context.state !== "closed") await context.close(); } };
