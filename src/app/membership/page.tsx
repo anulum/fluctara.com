@@ -10,7 +10,7 @@
 "use client";
 
 import { failureText } from "@/lib/failure-text";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
@@ -151,7 +151,6 @@ function CurrentPlan({ tier, subscription, periodEnded, busy, onCancel }: {
   );
 }
 
-/** Where a member changes the plan. The highest plan has no card to choose, so the button is always here. */
 /** What a consumer needs about the contract; none of these pages asks for an account. */
 function ContractLinks() {
   const pages = [
@@ -168,6 +167,7 @@ function ContractLinks() {
   );
 }
 
+/** Where a member changes the plan. The highest plan has no card to choose, so the button is always here. */
 function PlanChange({ busy, onOpen }: { busy: string | null; onOpen: () => void }) {
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
@@ -204,7 +204,9 @@ export default function MembershipPage() {
 }
 
 function MembershipContent() {
-  const access = useMembershipAccess();
+  const plan = useMembershipAccess();
+  const { refresh: rereadPlan, rereads } = plan;
+  const seenRereadsRef = useRef(rereads);
   const [tiers, setTiers] = useState<MembershipTier[]>([]);
   const [subscription, setSubscription] = useState<Subscription | null>(null);
   const [periodEnded, setPeriodEnded] = useState(false);
@@ -216,26 +218,35 @@ function MembershipContent() {
   const activeRef = useRef(false);
   const loadEpochRef = useRef(0);
   const refreshEpochRef = useRef(0);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  // The reading of the plan that the payment on the page belongs to. An earlier payment stays while it is read again.
+  const [paidFor, setPaidFor] = useState(-1);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Why the membership could not be read, beside the failure of a button.
+  const [unread, setUnread] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
-    const epoch = ++refreshEpochRef.current;
-    setStatus("loading");
-    try {
-      const [s, inv] = await Promise.all([api.billingSubscription(), api.billingInvoices()]);
-      if (refreshEpochRef.current !== epoch) return;
-      setSubscription(s);
-      setPeriodEnded(Boolean(s.current_period_end && Date.parse(s.current_period_end) <= Date.now()));
-      setInvoices(inv.invoices);
-      setStatus("ready");
-    } catch (failure) {
-      if (refreshEpochRef.current !== epoch) return;
-      setStatus("error");
-      throw failure;
-    }
+  const forget = useCallback((failure: unknown) => {
+    setPaidFor(-1);
+    setSubscription(null);
+    setUnread(failureText(failure, "Could not load membership"));
   }, []);
+
+  const refresh = useCallback(() => {
+    const epoch = ++refreshEpochRef.current;
+    const reading = seenRereadsRef.current;
+    return Promise.all([api.billingSubscription(), api.billingInvoices()])
+      .then(([s, inv]) => {
+        if (refreshEpochRef.current !== epoch) return;
+        setSubscription(s);
+        setPeriodEnded(Boolean(s.current_period_end && Date.parse(s.current_period_end) <= Date.now()));
+        setInvoices(inv.invoices);
+        setUnread(null);
+        setPaidFor(reading);
+      })
+      .catch((failure) => {
+        if (refreshEpochRef.current === epoch) forget(failure);
+      });
+  }, [forget]);
 
   const load = useCallback(() => {
     const epoch = ++loadEpochRef.current;
@@ -247,12 +258,10 @@ function MembershipContent() {
         setProvider(m.provider ?? m.mode);
         return refresh();
       })
-      .catch((e) => {
-        if (loadEpochRef.current !== epoch) return;
-        setStatus("error");
-        setError(failureText(e, "Could not load membership"));
+      .catch((failure) => {
+        if (loadEpochRef.current === epoch) forget(failure);
       });
-  }, [refresh]);
+  }, [refresh, forget]);
 
   useEffect(() => {
     activeRef.current = true;
@@ -264,7 +273,23 @@ function MembershipContent() {
     };
   }, [load]);
 
-  const renewAccess = access.refresh;
+  // An action of the page reads the payment itself, so the reading of the plan that it asks for counts as seen.
+  const access = useMemo(() => ({
+    refresh: () => {
+      if (!rereadPlan) return;
+      seenRereadsRef.current += 1;
+      rereadPlan();
+    },
+  }), [rereadPlan]);
+
+  useEffect(() => {
+    // Focus, a connection that returns and the end of a minute read the plan again, and the payment with it.
+    if (rereads <= seenRereadsRef.current) return;
+    seenRereadsRef.current = rereads;
+    if (tiers.length) void refresh();
+    else load();
+  }, [rereads, tiers, refresh, load]);
+
   useEffect(() => {
     // Back from Polar can bring the page as it was left, with its buttons still busy.
     const back = (event: PageTransitionEvent) => {
@@ -272,16 +297,16 @@ function MembershipContent() {
       operationRef.current = false;
       setBusy(null);
       load();
-      renewAccess?.();
+      access.refresh();
     };
     window.addEventListener("pageshow", back);
     return () => window.removeEventListener("pageshow", back);
-  }, [load, renewAccess]);
+  }, [load, access]);
 
-  const currentTier = access.status === "ready" ? access.value?.tier.toLowerCase() : null;
-  const canPurchase = status === "ready" && access.status === "ready" && provider !== "stripe";
+  const currentTier = plan.status === "ready" ? plan.value?.tier.toLowerCase() : null;
+  const canPurchase = paidFor >= rereads && plan.status === "ready" && provider !== "stripe";
   const currentLevel = tiers.find((tier) => tier.tier.toLowerCase() === currentTier)?.level;
-  const isMember = provider === "polar" && status === "ready" && isPaidMembership(subscription);
+  const isMember = provider === "polar" && isPaidMembership(subscription);
   const upgradeVerb = isMember ? "Change" : "Upgrade";
 
   const upgrade = useCallback(
@@ -322,13 +347,13 @@ function MembershipContent() {
   );
 
   const cancel = useCallback(async () => {
-    if (operationRef.current || status !== "ready") return;
+    if (operationRef.current) return;
     operationRef.current = true;
     setError(null);
     setBusy("cancel");
     try {
       await api.cancelSubscription();
-      if (activeRef.current) { access.refresh?.(); await refresh(); }
+      if (activeRef.current) { access.refresh(); await refresh(); }
     } catch (e) {
       if (!activeRef.current) return;
       setError(failureText(e, "Could not cancel"));
@@ -338,7 +363,7 @@ function MembershipContent() {
         setBusy(null);
       }
     }
-  }, [refresh, status, access]);
+  }, [refresh, access]);
 
   return (
     <div className="flex-1">
@@ -358,8 +383,8 @@ function MembershipContent() {
         )}
 
         <CurrentPlan
-          tier={currentTier ?? (access.status === "loading" ? "Checking membership…" : "Membership unavailable")}
-          subscription={status === "ready" ? subscription : null}
+          tier={currentTier ?? (plan.status === "loading" ? "Checking membership…" : "Membership unavailable")}
+          subscription={subscription}
           periodEnded={periodEnded}
           busy={busy}
           onCancel={() => void cancel()}
@@ -367,15 +392,15 @@ function MembershipContent() {
 
         {isMember && <PlanChange busy={busy} onOpen={() => void upgrade(PORTAL_BUTTON)} />}
 
-        {error && (
+        {(error ?? unread) && (
           <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
-            {error}
+            {error ?? unread}
           </p>
         )}
 
-        {(status === "error" || access.status === "error") && (
+        {(unread !== null || plan.status === "error") && (
           <button
-            onClick={() => { access.refresh?.(); setError(null); setStatus("loading"); load(); }}
+            onClick={() => { access.refresh(); setError(null); setUnread(null); load(); }}
             disabled={busy !== null}
             className="mt-3 rounded-full border border-border px-4 py-2 text-sm"
           >

@@ -305,6 +305,12 @@ second purchase and the page shows the running membership. The terms of sale,
 the statutory rights and the server's withdrawal form are linked at the end of
 the page.
 
+The page reads the plan and the payment together: when its window receives the
+focus, when the connection returns, and when the plan has to be confirmed again,
+at least once a minute. The payment and its buttons stay in place meanwhile, and
+a new purchase waits for both answers. When the payment cannot be read, the page
+hides it, says why and offers a retry.
+
 The client encodes checkout and saved preset identifiers as single URL path
 segments. To verify this with the disposable backend, run
 `pnpm test:e2e:chains-real --project=c5-demo-membership` after building the

@@ -49,6 +49,11 @@ function open(account: number, rights = true) {
   selectAccount(account);
   const epoch = { id: crypto.randomUUID(), session: crypto.randomUUID(), kind: "session" };
   localStorage.setItem(SESSION_EPOCH_KEY, JSON.stringify(epoch));
+  return show(rights);
+}
+
+/** Show the page to the account that the application knows already. */
+function show(rights = true) {
   const { router } = recordingRouter();
   return render(
     <AppRouterContext value={router}>
@@ -136,9 +141,15 @@ describe("a server with the payment provider", () => {
 
   it("leads a member to the page at the provider while the rights of the account are unknown", async () => {
     open(MEMBER, false);
-    fireEvent.click(await screen.findByRole("button", { name: "Open your page at Polar" }));
+    const button = await screen.findByRole("button", { name: "Open your page at Polar" });
+    fireEvent.click(button);
     await act(waitForRuntimeRequests);
     expect(window.location.href).toBe(PORTAL);
+    // On the way back there is no plan to ask for, only the payment.
+    act(() => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+    expect(button).toBeEnabled();
+    await act(waitForRuntimeRequests);
+    expect(screen.getByText(/Paid subscription: PREMIUM/)).toBeVisible();
   });
 
   it("shows the membership that the account bought elsewhere meanwhile", async () => {
@@ -214,13 +225,92 @@ describe("a server with the payment provider", () => {
   // The last test, because it changes the membership that the first ones use.
   it("shows how long a cancelled membership lasts", async () => {
     open(MEMBER);
-    fireEvent.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+    const cancel = await screen.findByRole("button", { name: "Cancel subscription" });
+    // The second press of a double click comes before the button is disabled.
+    act(() => { cancel.click(); cancel.click(); });
     const period = await screen.findByText(/active · cancelled, access until /);
     const { current_period_end } = await api.billingSubscription();
     expect(period).toHaveTextContent(`access until ${new Date(current_period_end!).toLocaleDateString("sv-SE")}`);
     expect(screen.queryByRole("button", { name: "Cancel subscription" })).not.toBeInTheDocument();
     expect(screen.getByText("premium", { selector: "p.uppercase" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
+  });
+});
+
+describe("a page that stays open while something changes elsewhere", () => {
+  beforeAll(() => startRuntime("tests/e2e/serve_membership_runtime.py"));
+  afterAll(stopRuntime);
+
+  it.each([["focus", BUYER], ["online", RETURNER]])(
+    "shows the payment with the new plan that was bought in another tab, on %s",
+    async (event, account) => {
+      open(account);
+      const button = await screen.findByRole("button", { name: "Upgrade to premium" });
+      await waitFor(() => expect(button).toBeEnabled());
+      await api.createCheckout("PREMIUM", "monthly");
+      act(() => { window.dispatchEvent(new Event(event)); });
+      expect(await screen.findByText("premium", { selector: "p.uppercase" })).toBeVisible();
+      expect(await screen.findByText(/Paid subscription: PREMIUM · active · renews /)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
+    },
+  );
+
+  it("leaves the payment and its buttons in place while both are read again", async () => {
+    open(MEMBER);
+    const portal = await screen.findByRole("button", { name: "Open your page at Polar" });
+    const cancel = screen.getByRole("button", { name: "Cancel subscription" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change to pro" })).toBeEnabled());
+    portal.focus();
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    expect(screen.getByText("Checking membership…")).toBeVisible();
+    // A click that brings the window back has to reach the button it was made on.
+    for (const button of [portal, cancel]) expect(button).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change to pro" })).toBeEnabled());
+    for (const button of [portal, cancel]) expect(button).toBeInTheDocument();
+    expect(portal).toHaveFocus();
+  });
+
+  it("takes the payment away when the provider knows no membership of the account", async () => {
+    open(MEMBER);
+    const button = await screen.findByRole("button", { name: "Open your page at Polar" });
+    // Another tab signed in with an account that never paid, and this page has not heard of it yet.
+    selectAccount(NEWCOMER);
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent("There is no paid membership to change");
+    await waitFor(() => expect(screen.queryByText(/Paid subscription/)).not.toBeInTheDocument());
+    expect(button).not.toBeInTheDocument();
+    expect(window.location.href).toBe(here.href);
+  });
+
+  it("cancels the membership of a member who leaves the page at once", async () => {
+    const { unmount } = open(STRAY);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel subscription" }));
+    unmount();
+    await act(waitForRuntimeRequests);
+    show();
+    expect(await screen.findByText(/active · cancelled, access until /)).toBeVisible();
+  });
+
+  // The last test, because it ends the server of the others.
+  it("says that the membership cannot be read and shows it again once the server answers", async () => {
+    open(MEMBER);
+    await screen.findByText(/Paid subscription: PREMIUM · active · renews /);
+    await act(waitForRuntimeRequests);
+    await act(stopRuntime);
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+    expect(screen.queryByText(/Paid subscription/)).not.toBeInTheDocument();
+    // The page is opened once more by a link of the application, without its plans this time.
+    cleanup();
+    show();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.queryByText("premium")).not.toBeInTheDocument();
+    await act(() => startRuntime("tests/e2e/serve_membership_runtime.py"));
+    act(() => { window.dispatchEvent(new Event("focus")); });
+    expect(await screen.findByText(/Paid subscription: PREMIUM · active · renews /)).toBeVisible();
+    expect(screen.getByText("premium")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 

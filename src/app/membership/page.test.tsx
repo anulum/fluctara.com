@@ -20,6 +20,7 @@ const authState = vi.hoisted(() => ({
 const membership = vi.hoisted(() => ({
   value: { tier: "FREE" },
   status: "ready",
+  rereads: 0,
   refresh: vi.fn(),
 }));
 vi.mock("@/components/MembershipAccessProvider", () => ({ useMembershipAccess: () => membership }));

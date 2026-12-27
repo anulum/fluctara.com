@@ -20,8 +20,13 @@ interface AccessState {
   status: "loading" | "ready" | "error" | "guest";
   /** Explicit recovery after network or provider failure. */
   refresh?: () => void;
+  /**
+   * Grows by one with every `refresh`, whoever asks for it. A page that shows more about the
+   * same membership reads its part again when it grows.
+   */
+  rereads: number;
 }
-const AccessContext = createContext<AccessState>({ value: null, status: "loading" });
+const AccessContext = createContext<AccessState>({ value: null, status: "loading", rereads: 0 });
 
 /** Share one caller-bound request across menu, discovery and direct routes. */
 export function MembershipAccessProvider({ children }: { children: React.ReactNode }) {
@@ -29,6 +34,7 @@ export function MembershipAccessProvider({ children }: { children: React.ReactNo
   const pathname = usePathname();
   const userId = hydrated ? user?.id ?? null : null;
   const generation = useRef(0);
+  const [rereads, setRereads] = useState(0);
   const [state, setState] = useState<{ userId: string | null; pathname: string; value: MembershipAccess | null; status: AccessState["status"] }>({
     userId: null, pathname: "", value: null, status: "loading",
   });
@@ -44,6 +50,7 @@ export function MembershipAccessProvider({ children }: { children: React.ReactNo
   }, [userId, pathname]);
   const refresh = useCallback(() => {
     if (!userId) return;
+    setRereads((count) => count + 1);
     setState({ userId, pathname, value: null, status: "loading" });
     load();
   }, [userId, pathname, load]);
@@ -74,10 +81,11 @@ export function MembershipAccessProvider({ children }: { children: React.ReactNo
     return () => window.clearTimeout(timer);
   }, [state.value, state.userId, userId, refresh]);
 
-  const current: AccessState = !hydrated ? { value: null, status: "loading", refresh }
-    : !userId ? { value: null, status: "guest", refresh }
-    : state.userId !== userId || state.pathname !== pathname ? { value: null, status: "loading", refresh }
-    : { value: state.value, status: state.status, refresh };
+  const always = { refresh, rereads };
+  const current: AccessState = !hydrated ? { value: null, status: "loading", ...always }
+    : !userId ? { value: null, status: "guest", ...always }
+    : state.userId !== userId || state.pathname !== pathname ? { value: null, status: "loading", ...always }
+    : { value: state.value, status: state.status, ...always };
   return <AccessContext value={current}>{children}</AccessContext>;
 }
 
