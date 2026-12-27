@@ -19,11 +19,20 @@ const cspTool = join(dirname(source), 'scripts', 'generate-csp-hashes.mjs');
 const baseline = join(dirname(source), 'config', 'web-baseline.json');
 const readme = join(dirname(source), 'README.md');
 const caddySite = join(dirname(source), 'operations', 'caddy', 'fluctara.caddy');
+/** The SSH destination of the disposable host. */
+const HOST = 'deploy@web.invalid';
 /** The real rsync, which the disposable host's rsync stub runs with every `host:` prefix removed. */
 const realRsync = spawnSync('sh', ['-c', 'command -v rsync'], { encoding: 'utf8' }).stdout.trim();
 
 function command(cwd, executable, args, env = process.env) {
   return spawnSync(executable, args, { cwd, env, encoding: 'utf8' });
+}
+
+/** The host and an empty key file in `root`, which the script asks for before it builds. */
+function webServer(root) {
+  const key = join(root, 'web-key');
+  writeFileSync(key, '', { mode: 0o600 });
+  return { FLUCTARA_FRONTEND_HOST: HOST, FLUCTARA_SSH_KEY: key };
 }
 
 function fixture(t) {
@@ -45,6 +54,7 @@ function fixture(t) {
     PATH: `${bin}:${process.env.PATH}`,
     FLUCTARA_RELEASE_SHA: selected,
     TMPDIR: root,
+    ...webServer(root),
     ...env,
   });
   return { dir, sha, run };
@@ -103,6 +113,29 @@ test('invalid and root-backed scratch refuse before build', (t) => {
   assert.doesNotMatch(transient.stderr, /BUILD_REACHED/);
 });
 
+test('a missing web server or key file refuses before build', (t) => {
+  const { dir, sha, run } = fixture(t);
+  const refused = [
+    [{ FLUCTARA_FRONTEND_HOST: undefined }, /ABORT: FLUCTARA_FRONTEND_HOST must name the SSH destination of the web server/],
+    [{ FLUCTARA_FRONTEND_HOST: '' }, /ABORT: FLUCTARA_FRONTEND_HOST must name the SSH destination of the web server/],
+    [{ FLUCTARA_SSH_KEY: undefined }, /ABORT: FLUCTARA_SSH_KEY must name the readable private key file/],
+    [{ FLUCTARA_SSH_KEY: join(dirname(dir), 'missing') }, /ABORT: FLUCTARA_SSH_KEY must name the readable private key file/],
+    [{ FLUCTARA_SSH_KEY: dir }, /ABORT: FLUCTARA_SSH_KEY must name the readable private key file/],
+  ];
+  for (const [env, sentence] of refused) {
+    const result = run(sha, env);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, sentence);
+    assert.doesNotMatch(result.stderr, /BUILD_REACHED/);
+  }
+});
+
+test('the script and the README name no address of a server and no key file', () => {
+  for (const file of [source, readme]) {
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /\broot@|\b\d{1,3}(?:\.\d{1,3}){3}\b(?<!127\.0\.0\.1)|\.ssh\//);
+  }
+});
+
 test('matching clean SHA reaches local build boundary', (t) => {
   const { sha, run } = fixture(t);
   const result = run(sha);
@@ -113,9 +146,8 @@ test('matching clean SHA reaches local build boundary', (t) => {
 /** Build a passing candidate, answer the host prerequisite check, then record the next remote call and stop there. */
 function remoteBoundary(t, env = {}) {
   const { dir, sha } = fixture(t);
-  const root = dirname(dir), bin = join(root, 'bin'), home = join(root, 'home'), calls = join(root, 'ssh-calls');
-  const checks = join(root, 'ssh-checks');
-  mkdirSync(home);
+  const root = dirname(dir), bin = join(root, 'bin'), calls = join(root, 'ssh-calls');
+  const checks = join(root, 'ssh-checks'), server = webServer(root);
   writeFileSync(join(bin, 'pnpm'), [
     '#!/bin/sh',
     'if [ "$2" = build ]; then',
@@ -135,38 +167,31 @@ function remoteBoundary(t, env = {}) {
     '',
   ].join('\n'), { mode: 0o755 });
   const result = command(dir, 'bash', ['deploy.sh'], {
-    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, TMPDIR: root, ...env,
+    ...process.env, PATH: `${bin}:${process.env.PATH}`, FLUCTARA_RELEASE_SHA: sha, TMPDIR: root, ...server, ...env,
   });
   const check = existsSync(checks) ? readFileSync(checks, 'utf8').trim().split('\n') : [];
-  return { result, call: readFileSync(calls, 'utf8').trim().split('\n'), check, home };
+  return { result, call: readFileSync(calls, 'utf8').trim().split('\n'), check, key: server.FLUCTARA_SSH_KEY };
 }
 
-test('production defaults address the netcup host and its release root', (t) => {
-  const { result, call, check, home } = remoteBoundary(t);
+test('the web server gets its releases under the default paths', (t) => {
+  const { result, call, check, key } = remoteBoundary(t);
   assert.equal(result.status, 7);
-  assert.equal(check[6], 'root@62.83.128.131');
+  assert.equal(check[6], HOST);
   assert.match(check[7], /\[ -e \/srv\/fluctara-app\/\.active-release\.caddy \]/);
   assert.match(check[7], /import\\ \/srv\/fluctara-app\/\.active-release\.caddy \/etc\/caddy\/sites\/fluctara\.caddy/);
-  assert.deepEqual(call.slice(0, 2), ['-i', join(home, '.ssh', 'anulum_netcup_vps1000_ed25519')]);
-  assert.equal(call[6], 'root@62.83.128.131');
+  assert.deepEqual(call.slice(0, 2), ['-i', key]);
+  assert.equal(call[6], HOST);
   assert.match(call[7], /^mkdir -p \/srv\/fluctara-app\/releases\/\d{8}T\d{6}Z$/);
-  assert.doesNotMatch(readFileSync(source, 'utf8'), /46\.62\.242\.10|hetzner|fluctara-next/i);
 });
 
-test('host, key and release root follow their overrides', (t) => {
+test('release root, target and site follow their overrides', (t) => {
   const { result, call, check } = remoteBoundary(t, {
-    FLUCTARA_FRONTEND_HOST: 'deploy@staging.invalid',
-    FLUCTARA_SSH_KEY: '/keys/staging',
     FLUCTARA_FRONTEND_RELEASE_ROOT: '/srv/staging/releases',
     FLUCTARA_FRONTEND_DIR: '/srv/staging/current',
     FLUCTARA_CADDY_SITE: '/etc/caddy/sites/staging.caddy',
   });
   assert.equal(result.status, 7);
-  assert.deepEqual(check.slice(0, 2), ['-i', '/keys/staging']);
-  assert.equal(check[6], 'deploy@staging.invalid');
   assert.match(check[7], /import\\ \/srv\/staging\/\.active-release\.caddy \/etc\/caddy\/sites\/staging\.caddy/);
-  assert.deepEqual(call.slice(0, 2), ['-i', '/keys/staging']);
-  assert.equal(call[6], 'deploy@staging.invalid');
   assert.match(call[7], /^mkdir -p \/srv\/staging\/releases\/\d{8}T\d{6}Z$/);
 });
 
@@ -269,7 +294,7 @@ function liveDeploy(t, env = {}, retained = 'legacy', host = {}) {
     'exit 22',
   ]);
   const result = command(dir, 'bash', ['deploy.sh'], {
-    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, TMPDIR: root,
+    ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: home, FLUCTARA_RELEASE_SHA: sha, TMPDIR: root, ...webServer(root),
     FLUCTARA_APP_URL: 'http://deploy.invalid', FLUCTARA_FRONTEND_DIR: target, FLUCTARA_FRONTEND_RELEASE_ROOT: releases,
     ...(host.siteImports === undefined ? {} : { FLUCTARA_CADDY_SITE: site }), ...env,
   });

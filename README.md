@@ -154,7 +154,7 @@ syntax optimisation are disabled. `pnpm web:gate:self-test` includes exact PCM
 and message parity checks between original and packaged processors. The web
 budget includes these worklets; packaging does not exclude them from the gate.
 
-`app.fluctara.com` is a static export served by Caddy on the netcup host
+`app.fluctara.com` is a static export served by Caddy on the web server
 (`/srv/fluctara-app/current`, a symlink to an immutable release in
 `/srv/fluctara-app/releases/<UTC>`; each release carries its `DEPLOYED_SHA`).
 **Always deploy with the script** — it builds with the production API base and refuses to ship a
@@ -167,8 +167,13 @@ release if a check fails (`pnpm test:deploy-source` runs the whole flow against 
 behind the backend (which on 2026-06-29 broke real email verification):
 
 ```bash
-TMPDIR="$release_scratch" FLUCTARA_RELEASE_SHA="$release_sha" ./deploy.sh
+TMPDIR="$release_scratch" FLUCTARA_RELEASE_SHA="$release_sha" \
+  FLUCTARA_FRONTEND_HOST="$web_server" FLUCTARA_SSH_KEY="$web_server_key" ./deploy.sh
 ```
+
+Set `web_server` to the SSH destination of the web server and `web_server_key` to
+the private key file for it. Neither has a default, because this repository names
+neither. The script stops before the build when one of them is missing.
 
 **Host prerequisites.** The host needs `node` on root's `PATH`, because
 `scripts/activate-static-release.sh` checks each release's HTML against its CSP
@@ -197,11 +202,10 @@ volume. The script resolves the path and refuses root-backed or nonpersistent
 filesystems before it builds.
 
 Overridable via env: `NEXT_PUBLIC_API_BASE`, `FLUCTARA_APP_URL`,
-`FLUCTARA_FRONTEND_HOST`, `FLUCTARA_FRONTEND_DIR`, `FLUCTARA_FRONTEND_RELEASE_ROOT`,
-`FLUCTARA_SSH_KEY`, `FLUCTARA_CADDY_SITE`.
+`FLUCTARA_FRONTEND_DIR`, `FLUCTARA_FRONTEND_RELEASE_ROOT`, `FLUCTARA_CADDY_SITE`.
 
 After adding or renaming any page the backend emails link to, update
-`REQUIRED_ROUTES` in `deploy.sh` and redeploy.
+`REQUIRED_ROUTES` in `scripts/activate-static-release.sh` and redeploy.
 
 The production build disables Webpack caching after repeated warmed builds failed while hashing cached contexts. `pnpm build:config:test` runs the installed production compiler twice against the real appearance entry and verifies complete options are preserved. This affects build caching; the existing static asset and browser performance limits still apply.
 

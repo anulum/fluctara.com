@@ -6,8 +6,9 @@
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Verified atomic frontend release deployment to app.fluctara.com.
-# Requires FLUCTARA_RELEASE_SHA (full green-CI commit ID) and TMPDIR (existing
-# scratch directory on a separate persistent local volume).
+# Requires FLUCTARA_RELEASE_SHA (full green-CI commit ID), FLUCTARA_FRONTEND_HOST (SSH destination
+# of the web server), FLUCTARA_SSH_KEY (private key file for it) and TMPDIR (existing scratch
+# directory on a separate persistent local volume).
 set -euo pipefail
 
 release_scratch_root() {
@@ -58,16 +59,25 @@ if [[ "$(git rev-parse HEAD)" != "${release_sha}" ]]; then
     exit 1
 fi
 
+# This repository names neither the server nor the key, so both have to be given.
+HOST="${FLUCTARA_FRONTEND_HOST:-}"
+SSH_KEY="${FLUCTARA_SSH_KEY:-}"
+if [[ -z "${HOST}" ]]; then
+    echo "ABORT: FLUCTARA_FRONTEND_HOST must name the SSH destination of the web server, such as deploy@www.example.org." >&2
+    exit 1
+fi
+if [[ ! -f "${SSH_KEY}" || ! -r "${SSH_KEY}" ]]; then
+    echo "ABORT: FLUCTARA_SSH_KEY must name the readable private key file for the web server." >&2
+    exit 1
+fi
+
 scratch_root="$(release_scratch_root)"
 export TMPDIR="${scratch_root}" TMP="${scratch_root}" TEMP="${scratch_root}"
 
 # Empty means the app calls the API on its own origin, which is how production serves it.
 API_BASE="${NEXT_PUBLIC_API_BASE-}"
 APP_URL="${FLUCTARA_APP_URL:-https://app.fluctara.com}"
-# Production host since 2026-11-16: netcup VPS behind Caddy, which serves the
-# symlink TARGET; immutable releases are kept in RELEASE_ROOT beside it.
-HOST="${FLUCTARA_FRONTEND_HOST:-root@62.83.128.131}"
-SSH_KEY="${FLUCTARA_SSH_KEY:-$HOME/.ssh/anulum_netcup_vps1000_ed25519}"
+# Caddy serves the symlink TARGET; immutable releases are kept in RELEASE_ROOT beside it.
 TARGET="${FLUCTARA_FRONTEND_DIR:-/srv/fluctara-app/current}"
 RELEASE_ROOT="${FLUCTARA_FRONTEND_RELEASE_ROOT:-/srv/fluctara-app/releases}"
 ASSET_RETENTION_DAYS="${FLUCTARA_FRONTEND_ASSET_RETENTION_DAYS:-30}"
