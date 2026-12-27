@@ -41,6 +41,8 @@ interface DevicesBusMessage {
   type: string;
   stream_id?: string;
   admitted?: boolean;
+  /** `off` when this and every later frame is refused until the running session is started again. */
+  admission?: string;
   projection?: FrameProjectionSummary | null;
   msg?: string;
   code?: string;
@@ -62,6 +64,21 @@ function needsBiometricChoice(message: DevicesBusMessage): boolean {
 
 // Match devices.orchestrator.SIGNAL_WINDOW_MS for receipt on the local display clock.
 const SIGNAL_WINDOW_MS = 4500;
+
+/** Say why a sensor shows no reading: it waits, or the running session has refused it for good. */
+function StreamNote({ refused, waiting }: { refused: boolean; waiting: boolean }) {
+  if (refused) {
+    return (
+      <p role="alert" className="mt-1 text-sm text-amber-300">
+        The running session no longer takes readings from this sensor, because too many were missing or
+        unusable. Start the session again to use the sensor.
+      </p>
+    );
+  }
+  return waiting && (
+    <p className="mt-1 font-mono text-xs text-muted">Awaiting first admitted SignalFrame…</p>
+  );
+}
 
 /** A device can reuse its stream ID. Each attachment owns only its own queued writes. */
 class StreamRegistrations {
@@ -150,6 +167,8 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
   const [plugins] = useState(() => listSensorPlugins());
   const [sessions, setSessions] = useState<BrowserSensorSession[]>([]);
   const [projections, setProjections] = useState<Record<string, ProjectedChannelSummary[]>>({});
+  // The streams that the running session refuses until it is started again.
+  const [refused, setRefused] = useState<ReadonlySet<string>>(new Set());
   const [busError, setBusError] = useState<string | null>(null);
   const [retiring, setRetiring] = useState<string[]>([]);
   const [connectingPlugin, setConnectingPlugin] = useState<string | null>(null);
@@ -166,6 +185,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
       }
       return copy;
     });
+    setRefused((prev) => new Set([...prev].filter((sid) => !ids.includes(sid))));
   }, []);
   const [streams] = useState(() => new StreamRegistrations(removeReadings));
   const nextObsIdxRef = useRef<number>(0);
@@ -200,6 +220,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     ws.onerror = null;
     streams.clear();
     setProjections({});
+    setRefused(new Set());
   }, [streams]);
 
   const unplugStreamIds = useCallback((streamIds: Iterable<string>) => {
@@ -272,6 +293,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     setConnectingPlugin(null);
     setSessions([]);
     setProjections({});
+    setRefused(new Set());
     setBusError(message ?? "Biometric consent is required before streaming sensor frames");
   }, [retireBus]);
 
@@ -302,6 +324,9 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
         const chans = projectedChannels(parsed);
         streams.received(sid, chans.length > 0);
         setProjections((prev) => ({ ...prev, [sid]: chans }));
+        // Every other answer, also one the page does not know, says that the next frame is judged afresh.
+        const off = parsed.admission === "off";
+        setRefused((prev) => prev.has(sid) === off ? prev : new Set(off ? [...prev, sid] : [...prev].filter((id) => id !== sid)));
       } else if (needsBiometricChoice(parsed)) {
         refuseBiometrics(parsed.msg);
       } else if (parsed.type === "error" && parsed.msg) {
@@ -579,7 +604,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
                   <p className="font-medium">
                     {session.label} ({session.streamId})
                   </p>
-                  {activeProjections.length > 0 ? (
+                  {activeProjections.length > 0 && (
                     <div className="mt-1 space-y-0.5 font-mono text-xs text-muted">
                       {activeProjections.map(({ sid, chan }) => (
                         <p key={sid}>
@@ -589,11 +614,11 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
                         </p>
                       ))}
                     </div>
-                  ) : (
-                    <p className="mt-1 font-mono text-xs text-muted">
-                      Awaiting first admitted SignalFrame…
-                    </p>
                   )}
+                  <StreamNote
+                    refused={candidateIds.some((sid) => refused.has(sid))}
+                    waiting={activeProjections.length === 0}
+                  />
                 </div>
                 <button
                   type="button"

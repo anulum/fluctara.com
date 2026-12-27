@@ -39,6 +39,8 @@ Server devices remain associated with their owner.
 - **Accessibility & strict CSP:** Every marker is keyboard reachable (`Tab`, `Enter`, `Space`), backed by an `aria-live="polite"` inspector panel and a collapsible plain-text reference table. Motion respects both `prefers-reduced-motion: reduce` and an explicit `Pause motion` toggle, removing pulse animations completely when reduced motion is active. No inline `style=` attributes or external network requests are used.
 - **Non-medical boundary:** Fluctara is not a medical device and no biosignal adapter is hardware-qualified yet.
 
+When a sensor pauses for more than two seconds during a running session, or sends several unusable readings in a row, the server refuses it until the session is started again. The panel says so beside the sensor. The message goes away with the first answer that takes the sensor again or lets it wait.
+
 If the server refuses biometric processing or another tab announces withdrawal of biometric consent, the browser stops forwarding measurements, discards queued sends, clears projections and disconnects paired sensors. A system device picker may stay open. If pairing finishes later, the panel releases the device without starting a new stream. After granting consent again, pair the device again to resume.
 
 ## Local BrainFlow connections
