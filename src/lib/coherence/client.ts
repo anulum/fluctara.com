@@ -5,9 +5,13 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Typed Coherence Healing (Lazarus) REST & WebSocket client
-import { authenticatedJson } from "@/lib/api";
+import { api, authenticatedJson } from "@/lib/api";
 import { API_BASE } from "@/lib/config";
-import { rethrowBiometricRefusal, socketRefusedForChoice } from "@/lib/privacy-choice";
+import {
+  BiometricChoiceRequired,
+  rethrowBiometricRefusal,
+  socketRefusedForChoice,
+} from "@/lib/privacy-choice";
 import type { Evidence as EvidenceClass } from "@/lib/learn-api";
 
 /** Explicit provenance distinguishing pure mathematical simulation from manual input. */
@@ -172,7 +176,10 @@ export async function stepCoherenceSession(
   signal?: AbortSignal,
 ): Promise<CoherenceSessionState> {
   const payload: Record<string, number> = { dt };
-  if (biometricCoherence !== null) payload.biometric_coherence = biometricCoherence;
+  if (biometricCoherence !== null) {
+    await requireBiometricChoice();
+    payload.biometric_coherence = biometricCoherence;
+  }
   try {
     const res = await authenticatedJson<Record<string, unknown>>(
       "/api/v1/lazarus/sessions/update",
@@ -215,6 +222,12 @@ export function decodeCoherenceUpdate(
   } catch {
     return invalid;
   }
+}
+
+/** Ask for the stored choice, so that a typed value never leaves the page without it. */
+export async function requireBiometricChoice(): Promise<void> {
+  const decision = await api.checkBiometricCollection();
+  if (decision.allowed !== true) throw new BiometricChoiceRequired();
 }
 
 /** Label the model threshold separately from input provenance. */

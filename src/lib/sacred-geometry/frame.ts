@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Screen the composited field before it can reach the visible canvas
 import { authenticatedJson } from "@/lib/api";
+import { isDocumentReducedMotion } from "@/lib/visual-dose";
 import {
   ISOLUMINANT_TARGET_Y,
   MAX_SAFE_RED_RATIO,
@@ -203,7 +204,6 @@ export function presentGeometry(
   source.width = source.height = size;
   let raf = 0;
   const context = canvas.getContext("2d");
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const clear = () => {
     controller.abort();
     cancelAnimationFrame(raf);
@@ -226,7 +226,7 @@ export function presentGeometry(
         const frame = compose(Math.max(0, ms - start) / 1000, hz);
         signal.throwIfAborted();
         context!.putImageData(frame, 0, 0);
-        if (state.is_active && !reduced.matches) raf = requestAnimationFrame(tick);
+        if (state.is_active && !isDocumentReducedMotion()) raf = requestAnimationFrame(tick);
       } catch {
         refuse();
       }

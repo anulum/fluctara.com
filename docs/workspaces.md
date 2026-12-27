@@ -445,7 +445,8 @@ remain available during rollback; unavailable resolver routes must remain explic
 At `/sacred-geometry`, choose a mode and pattern. In the thirteen-fold
 pattern, toggle a numbered petal to switch between a filled petal and an
 outline. Start the session for motion at the browser refresh rate, subject
-to frame checks and device speed. Reduced motion keeps the image still.
+to frame checks and device speed. Reduced motion, chosen in the system or in
+the application, keeps the image still.
 The field uses WebGPU, WebGL2 or a local canvas fallback. The app checks
 luminance, red fraction and the spatial pattern before displaying each
 frame. If it withholds the image, you can still stop the session.
@@ -458,6 +459,8 @@ resume the clock. The atlas describes symbolic traditions. It does not
 collect body data or give personal advice.
 
 At `/coherence`, start a simulation and advance it over HTTP or WebSocket.
-A manual value requires the biometric privacy choice, even for zero. The
-result always describes a model. Disconnecting closes the socket. Stop the
-session to end the stored run.
+A manual value requires the biometric privacy choice, even for zero. The page
+asks for the stored choice first, so without it the value is not sent. The
+result always describes a model. Disconnecting closes the socket; the page says
+so when the server or the network ends it. Stop the session to end the stored
+run.

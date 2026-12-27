@@ -10,10 +10,12 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { EvidencePill } from "@/components/EvidencePill";
+import { presetLabel } from "@/lib/preset-label";
 import { BiometricChoiceRequired, onWithdrawal } from "@/lib/privacy-choice";
 import {
   coherenceWsUrl,
   loadCoherence,
+  requireBiometricChoice,
   decodeCoherenceUpdate,
   thresholdLabel,
   startCoherenceSession,
@@ -42,7 +44,7 @@ function SessionResult({
           </div>
           <div>
             <dt className="text-muted">Target</dt>
-            <dd className="font-medium">{session.target}</dd>
+            <dd className="font-medium">{presetLabel(String(session.target))}</dd>
           </div>
           <div>
             <dt className="text-muted">Theurgic threshold (&gt;= 0.95)</dt>
@@ -73,7 +75,7 @@ function Status({
     <>
       {" "}
       {targetsPayload && (
-        <p className="rounded-lg border border-border bg-surface p-4 text-sm text-muted">
+        <p lang="en" translate="no" className="rounded-lg border border-border bg-surface p-4 text-sm text-muted">
           {targetsPayload.non_clinical_boundary}
         </p>
       )}
@@ -83,7 +85,7 @@ function Status({
         </p>
       )}
       {biometricRefused && (
-        <p role="alert" className="rounded border border-amber-500/60 bg-amber-500/10 p-3 text-sm">
+        <p lang="en" translate="no" role="alert" className="rounded border border-amber-500/60 bg-amber-500/10 p-3 text-sm">
           Optional manual input needs your consent to biometric and sensor processing. Allow it in{" "}
           <Link href="/privacy" className="underline">
             Privacy &amp; data
@@ -162,6 +164,12 @@ export function CoherenceWorkspace() {
     }
   };
 
+  /** A missing choice gets the note with the link to it, every other failure the given sentence. */
+  const showFailure = (reason: unknown, sentence: string) => {
+    if (reason instanceof BiometricChoiceRequired) setBiometricRefused(true);
+    else setError(sentence);
+  };
+
   const handleStep = async () => {
     closeSocket();
     setBusy(true);
@@ -179,11 +187,7 @@ export function CoherenceWorkspace() {
       setSession((prev) => ({ ...prev, ...updated }));
     } catch (err) {
       if (stepRequest.current?.signal.aborted) return;
-      if (err instanceof BiometricChoiceRequired) {
-        setBiometricRefused(true);
-      } else {
-        setError("Could not step Coherence simulation.");
-      }
+      showFailure(err, "Could not step Coherence simulation.");
     } finally {
       setBusy(false);
     }
@@ -203,10 +207,24 @@ export function CoherenceWorkspace() {
     }
   };
 
-  const toggleLiveSocket = () => {
+  const toggleLiveSocket = async () => {
     if (wsRef.current) {
       closeSocket();
       return;
+    }
+    setError(null);
+    setBiometricRefused(false);
+    if (sendBiometric) {
+      const request = new AbortController();
+      stepRequest.current = request;
+      setBusy(true);
+      const refusal = await requireBiometricChoice().then(() => null, (reason: unknown) => reason);
+      setBusy(false);
+      if (request.signal.aborted) return;
+      if (refusal !== null) {
+        showFailure(refusal, "Could not check your biometric privacy choice.");
+        return;
+      }
     }
     const sid = session.session_id!;
     const socket = new WebSocket(coherenceWsUrl(sid));
@@ -235,7 +253,11 @@ export function CoherenceWorkspace() {
         closeSocket();
       }
     };
-    socket.onclose = closeSocket;
+    // Closing it here removes this handler first, so only the server or the network ends it this way.
+    socket.onclose = () => {
+      closeSocket();
+      setError("The live connection ended. Connect again to continue.");
+    };
   };
 
   const provenanceLabel =
@@ -269,7 +291,7 @@ export function CoherenceWorkspace() {
               >
                 {targetsPayload.targets.map((target) => (
                   <option key={target} value={target}>
-                    {target}
+                    {presetLabel(target)}
                   </option>
                 ))}
               </select>
@@ -297,7 +319,7 @@ export function CoherenceWorkspace() {
                   type="button"
                   className="min-h-11 rounded border border-border px-4"
                   disabled={busy}
-                  onClick={toggleLiveSocket}
+                  onClick={() => void toggleLiveSocket()}
                 >
                   {wsConnected ? "Disconnect WebSocket" : "Step over WebSocket"}
                 </button>

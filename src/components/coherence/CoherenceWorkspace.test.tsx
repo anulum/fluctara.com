@@ -42,6 +42,23 @@ it("requires consent even for a manual zero and never infers a measurement", asy
   expect((await loadCoherence()).session.active).toBe(false);
 });
 
+it("keeps a typed value on the page while the biometric choice is missing", async () => {
+  const send = globalThis.fetch;
+  const bodies: string[] = [];
+  globalThis.fetch = (input, options) => {
+    bodies.push(String(options?.body));
+    return send(input, options);
+  };
+  try {
+    await expect(stepCoherenceSession(0.05, 0.75)).rejects.toBeInstanceOf(BiometricChoiceRequired);
+  } finally {
+    globalThis.fetch = send;
+  }
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]).toContain("PUR-BIOMETRIC");
+  expect(bodies[0]).not.toContain("0.75");
+});
+
 it("rejects foreign wire formats and exposes explicit session errors", () => {
   for (const frame of [null, 2, {}, { type: "state", phi: null }, { type: "error" }])
     expect(parseCoherenceSocketFrame(frame)).toBeNull();

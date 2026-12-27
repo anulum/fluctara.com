@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { EvidencePill } from "@/components/EvidencePill";
 import { ISOLUMINANT_TARGET_Y, MAX_SAFE_RED_RATIO } from "@/lib/cymatics/quadrature-field";
+import { presetLabel } from "@/lib/preset-label";
 import { presentGeometry } from "@/lib/sacred-geometry/frame";
 import { type QuadratureBackendKind } from "@/lib/cymatics/quadrature-renderer";
 import {
@@ -189,6 +190,7 @@ export function SacredGeometryWorkspace() {
       disconnectGeometry();
       return;
     }
+    setError(null);
     const socket = new WebSocket(sacredGeometryWsUrl());
     wsRef.current = socket;
     socket.onopen = () => {
@@ -198,7 +200,11 @@ export function SacredGeometryWorkspace() {
     socket.onmessage = (event) => {
       setVisualHz((previous) => readGeometryRate(String(event.data), previous));
     };
-    socket.onclose = disconnectGeometry;
+    // Disconnecting here removes this handler first, so only the server or the network ends it this way.
+    socket.onclose = () => {
+      disconnectGeometry();
+      setError("The live connection ended. Connect again to continue.");
+    };
   };
 
   return (
@@ -264,7 +270,7 @@ export function SacredGeometryWorkspace() {
               >
                 {SACRED_MODES.map((mode) => (
                   <option key={mode} value={mode}>
-                    {mode}
+                    {presetLabel(mode)}
                   </option>
                 ))}
               </select>
@@ -281,7 +287,7 @@ export function SacredGeometryWorkspace() {
               >
                 {SACRED_PATTERNS.map((pat) => (
                   <option key={pat} value={pat}>
-                    {pat}
+                    {presetLabel(pat)}
                   </option>
                 ))}
               </select>
@@ -383,7 +389,7 @@ export function SacredGeometryWorkspace() {
                 );
               })}
             </div>
-            <p className="text-xs text-muted">{modeColors.non_clinical_boundary}</p>
+            <p lang="en" translate="no" className="text-xs text-muted">{modeColors.non_clinical_boundary}</p>
           </div>
         </>
       )}

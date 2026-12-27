@@ -82,7 +82,8 @@ it("steps on both transports, reports manual input and clears it on withdrawal",
   expect(refusal).toHaveTextContent("Optional manual input needs your consent");
   expect(within(refusal).getByRole("link", { name: "Privacy & data" })).toHaveAttribute("href", "/privacy");
   await button("Step over WebSocket").click();
-  await button("Disconnect WebSocket").click();
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Optional manual input needs your consent"));
+  expect(screen.queryByText("Disconnect WebSocket")).toBeNull();
   await choose(true);
   await button("Step phase evolution").click();
   await waitFor(() => expect(document.querySelector('[data-provenance="manual"]')).toBeTruthy());
@@ -173,6 +174,58 @@ it("restores a run and reports loss of the simulation on both transports", async
   await commands.clearArsisAccount();
   await button("Stop session").click();
   await screen.findByText("Could not stop Coherence session.");
+});
+
+it("says when a live connection ends that nobody closed here", async () => {
+  await startCoherenceSession("longevity");
+  render(
+    <>
+      <CoherenceWorkspace />
+      <SacredGeometryWorkspace />
+    </>,
+  );
+  await screen.findByText("Step phase evolution");
+  await screen.findByText("Connect live socket");
+  await commands.clearArsisAccount();
+  await button("Step over WebSocket").click();
+  await button("Connect live socket").click();
+  await waitFor(() => {
+    expect(screen.getAllByText("The live connection ended. Connect again to continue.")).toHaveLength(2);
+  });
+});
+
+it("asks for the choice before a typed value opens the live connection", async () => {
+  await startCoherenceSession("longevity");
+  const view = render(<CoherenceWorkspace />);
+  await screen.findByText("Step phase evolution");
+  await page.getByRole("checkbox", { name: /manual coherence/ }).click();
+  await commands.clearArsisAccount();
+  await button("Step over WebSocket").click();
+  await screen.findByText("Could not check your biometric privacy choice.");
+  fireEvent.click(screen.getByText("Step over WebSocket"));
+  view.unmount();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("keeps the image still while the application reduces motion", async () => {
+  await configureSacredGeometry("focus", "thirteen_fold");
+  render(<SacredGeometryWorkspace />);
+  const canvas = (await screen.findByTestId("sacred-geometry-canvas")) as HTMLCanvasElement;
+  const pixels = () => canvas.getContext("2d")!.getImageData(0, 0, 128, 128).data;
+  const drawn = () => expect(pixels().some((value) => value !== 0)).toBe(true);
+  document.documentElement.dataset.reduceMotion = "true";
+  try {
+    await button("Start session").click();
+    await screen.findByText("Stop session");
+    await waitFor(drawn);
+    const still = canvas.toDataURL();
+    await new Promise((done) => setTimeout(done, 700));
+    expect(canvas.toDataURL()).toBe(still);
+  } finally {
+    delete document.documentElement.dataset.reduceMotion;
+    await button("Stop session").click();
+    await screen.findByText("Start session");
+  }
 });
 
 it("keeps an expired account from starting a new run", async () => {
