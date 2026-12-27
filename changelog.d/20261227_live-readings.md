@@ -11,6 +11,6 @@ Fluctara — Live readings
 # Fixed (2026-12-27 — live readings)
 
 - A running closed loop redraws the page at most four times a second for its
-  readings. On a busy computer the redraws, up to 25 a second for each
-  reading, could keep a click on another page waiting for minutes. Decisions
-  of the safety supervisor are shown at once.
+  readings. On a busy computer the redraws, one for each reading and up to 25
+  a second, could keep a click on another page waiting for minutes. A decision
+  of the safety supervisor about the light or its state is shown at once.
