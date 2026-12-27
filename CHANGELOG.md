@@ -14,7 +14,7 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
-## [0.5.0] — 2026-12-27
+## [0.5.0] — 2026-12-28
 
 A release about memberships and measuring devices. The pages say which plan a tool needs, and
 members change a running plan on their own page at Polar. The interface links to the withdrawal form
@@ -28,6 +28,12 @@ and coherence. None of the newly added devices has been verified on hardware yet
   page at Polar, and the footer links to its withdrawal form.
 - Tools of a plan show the plan they need instead of an error. Stored entries stay readable, and can be
   exported and deleted, on every plan.
+
+### Security (2026-12-27 — documentation tool)
+
+- The tool that builds the guide site uses markdown-it 14.4.1. This release
+  repairs a slow reading of link labels. The delivered application does not
+  contain it.
 
 ### Fixed (2026-12-27 — consent, stillness and lost connections)
 
@@ -224,8 +230,8 @@ and coherence. None of the newly added devices has been verified on hardware yet
 
 ### Security (2026-12-24 — development tools)
 
-- The tools that check the code and build the guide site use markdown-it
-  14.4.0, linkify-it 5.0.4 and minimatch 11.0.27. These releases repair
+- The tools that check the code and build the guide site use linkify-it
+  5.0.4 and minimatch 11.0.27. These releases repair
   published vulnerabilities. The delivered application does not contain them.
 
 ### Fixed (2026-12-24 — EmotiBit on the wrist map)
