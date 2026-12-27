@@ -15,6 +15,7 @@ it("provides both complete interfaces and the English first-edition fallback", (
   expect(Object.keys(sk)).toEqual(Object.keys(en));
   expect(Object.keys(sk.notices)).toEqual(Object.keys(en.notices));
   expect(ssgfMessages("de")).toBe(en);
-  expect(sk.limits).toContain("iba nastavenia");
+  // A safety note without a reviewed translation stays in English.
+  expect(sk.limits).toBe(en.limits);
   expect(en.limits).toContain("does not produce sound");
 });
