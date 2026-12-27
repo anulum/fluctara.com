@@ -98,23 +98,29 @@ there. Keep the generated modules in the website repository.
 
 ## Whole-body reference
 
-Choose **3D volume** then **Body atlas**. The viewer loads the thorax, head
-and body data on demand (about 2.6 MB combined).
-The 19 layers share one coordinate system. Choose a region, use **Inspect
-sensory site** to centre a device, or open **Anatomical layers** to select
-individual structures. Switching regions restores the section depth and zoom.
+Choose **3D volume** and then **Body atlas**. The default whole-body view
+loads four packs on demand (about 3.27 MB in total for a first download).
+The thorax, head and body contribute 19 layers. The nerves pack adds 20,
+bringing the total to 39 layers in one coordinate system.
+
+Choose a region, use **Inspect sensory site** to centre a device, or open
+**Anatomical layers** to select individual structures. Switching regions
+restores the section depth and zoom.
 A custom or incompatible layer selection returns to all structures on refocus.
 An interrupted download leaves the previous view available.
 
-The 19 interface landmarks approximate positions on the reference skin. Top
+The 20 interface landmarks approximate positions on the reference skin. Top
 labels identify loop endpoints outside the camera view. The lines show how
 FLUCTARA routes signals. They do not trace nerves or blood flow. Neural detail
 covers selected brain regions, optic pathways, cranial branches, ciliary
 ganglia and short ciliary nerves. The peripheral and autonomic systems are
-incomplete. The same BodyParts3D credit and licence above apply to all packs.
+incomplete. The thorax, head and body packs carry the BodyParts3D credit
+and CC BY 4.0 licence above. The [peripheral nerves](#peripheral-nerves)
+section lists the sources and CC BY-SA 4.0 licence for the nerves pack.
 
-For a complete rebuild, add `isa_BP3D_4.0_obj_99.zip` and
-`isa_element_parts.txt` from the same archive alongside the PART-OF files.
+To rebuild the head and body alongside the thorax, add
+`isa_BP3D_4.0_obj_99.zip` and `isa_element_parts.txt` from the same archive
+to the directory with the PART-OF files.
 Run the command above with `--whole-body`. The builder verifies all four source
 digests. Keep the source archives outside the client bundle.
 
@@ -129,7 +135,7 @@ share the BodyParts3D coordinate frame. **Right arm · Z-Anatomy** and **Leg ner
 named objects from [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy).
 The source uses symmetric pairs. The build tessellates the curves and fits
 them to this reference. It omits the deep fibular branch because the two
-reference surfaces do not align there. Both groups are optional. The new
+reference surfaces do not align there. Both groups are optional. The
 `nerves` pack is an adaptation under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 Credits go to Kousaku Okubo, Gauthier Kervyn, Marcin Zielinski, Lluis Vinent
 and The Database Center for Life Science. See `scripts/build_sensory_nerves.py`
@@ -151,13 +157,34 @@ crosshair by touch or arrow keys. **Place on skin** applies the preview to
 the nearest visible skin intersection. The displayed offset is straight-line
 distance from the original marker in reference millimetres. A 50 mm limit
 guards against accidental jumps. **Reset site** restores that marker.
-Positions stay in memory per site and specimen until leaving 3D unless
-exported. **Save calibration** downloads a private JSON file of adjusted
-coordinates and a reference identifier. Keep the file private. **Load
-calibration** replaces that reference’s adjustments after checking every
-site. A scan profile requires the byte-identical OBJ. No mesh is exported. They affect
-the visual markers and feedback paths only. They do not register an individual
-scan, measure nerve positions or change device settings.
+
+For built-in references, the viewer keeps your adjustments separately for
+each model until you leave 3D. For a personal scan, save before closing or
+replacing it. Either action clears unsaved positions on that scan.
+
+**Save calibration** downloads a JSON file with the reference identifier
+and only the sites you adjusted. Keep this file private. The mesh stays on
+your device.
+
+| Whole-body reference | Layers | Sensor sites | Calibration identifier |
+| --- | ---: | ---: | --- |
+| BodyParts3D | 39 | 20 | `bp3d-v1` |
+| HRA female | 16 | 20 | `female-v1` |
+| HRA male | 15 | 20 | `male-v1` |
+
+Choose the matching reference before using **Load calibration**. For a
+personal scan, reopen the byte-identical OBJ. The viewer checks every site
+before replacing the adjustments for that reference. If a check fails,
+the viewer keeps all previous placements.
+
+A profile can restore fewer than 20 sites. For example, a full profile
+saved before surface EMG contains 19 sites. Loading it restores those sites
+and leaves `surface-emg` at its default position. Use **Place on skin** to
+adjust it and **Save calibration** to keep the new position.
+
+Calibration changes the visual markers and feedback paths only. It does
+not register an individual scan, measure nerve positions or change device
+settings.
 
 **Turn 180°** shows the opposite side without resetting the selected site,
 section or zoom. Once rotation stops, a dashed ring indicates that another
@@ -175,15 +202,15 @@ The illustrative volume uses its own unitless levels.
 
 In **3D volume**, use **Reference anatomy** to load a whole-body model directly.
 **Body atlas** defaults to the male BodyParts3D model. **Thorax atlas** always
-uses its smaller BodyParts3D subset. The new Human Reference Atlas (HRA)
+uses its smaller BodyParts3D subset. The Human Reference Atlas (HRA)
 models include lungs, a spinal cord, eyes, kidneys, bladder and pelvic bones.
 The female reference includes uterus, cervix, ovaries and uterine tubes. The
 male reference includes prostate, seminal vesicle and ducts. The list of
 available structures describes the selected source specimen.
 
 Reference choice stays within the current viewer. It conveys no user gender,
-sex, diagnosis or device eligibility. All 19 sensor sites use independently
-placed approximate surface landmarks. Device admission, refusal and loop
+sex, diagnosis or device eligibility. Each reference has its own approximate
+surface landmarks for all 20 sensor sites. Device admission, refusal and loop
 state remain with the host. Future anatomy-specific interfaces need an
 explicit placement per supported reference and independent device checks.
 
@@ -248,9 +275,11 @@ for the two pinned source URLs. Save them as `female.glb` and `male.glb` in
 SOURCE_DIR. Run `uv run --script scripts/build_sensory_hra.py SOURCE_DIR docs/site/js`.
 After a rebuild, save each API response verbatim in
 `tests/fixtures/sensory/{pack}.bin` for browser tests and update the corresponding
-base64 SHA-256 digest in `src/components/devices/sensory-assets.js`. The five
-fixtures preserve the CC BY 4.0 credits in the first line and stay outside
-the app export.
+base64 SHA-256 digest in `src/components/devices/sensory-assets.js`. Keep
+the first line of every response with its credits and licence. The viewer
+uses `thorax`, `head`, `body`, `nerves`, `female` and `male`. The two older
+fixtures `peripheral` and `limbs` remain for compatibility. All eight
+fixtures stay outside the app export.
 
 ## Local surface scans
 
