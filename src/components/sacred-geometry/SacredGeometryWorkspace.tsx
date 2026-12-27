@@ -42,6 +42,7 @@ export function SacredGeometryWorkspace() {
   const [wsConnected, setWsConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [withheld, setWithheld] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const renderRequest = useRef<AbortController | null>(null);
@@ -82,7 +83,8 @@ export function SacredGeometryWorkspace() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !state || !modeColors) return;
-    return presentGeometry(canvas, state, modeColors, visualHz, setBackend, setError);
+    setWithheld(null);
+    return presentGeometry(canvas, state, modeColors, visualHz, setBackend, setWithheld);
   }, [state, modeColors, visualHz]);
 
   const applyConfig = async (nextMode: SacredMode, nextPattern: SacredPattern) => {
@@ -217,7 +219,7 @@ export function SacredGeometryWorkspace() {
         </span>
       </div>
 
-      <GeometryStatus error={error} loaded={!!state} />
+      <GeometryStatus error={error} withheld={withheld} loaded={!!state} />
       {state && modeColors && (
         <>
           <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
@@ -245,7 +247,7 @@ export function SacredGeometryWorkspace() {
               </span>
               <span>Visual modulation: {visualHz.toFixed(2)} Hz</span>
             </div>
-            <div className="flex flex-wrap gap-2" aria-label="Isoluminant swatches">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Isoluminant swatches">
               {Object.entries(modeColors.isoluminant_colors).map(([role, hex]) => (
                 <span
                   key={role}
@@ -357,7 +359,7 @@ export function SacredGeometryWorkspace() {
 
           {audioUrl && (
             <div className="rounded-xl border border-border bg-surface p-4 space-y-2">
-              <audio controls src={audioUrl} className="w-full" />
+              <audio controls aria-label="Rendered audible carrier" src={audioUrl} className="w-full" />
               <button
                 type="button"
                 className="min-h-11 rounded border border-border px-3 text-sm"
@@ -398,9 +400,10 @@ export function SacredGeometryWorkspace() {
 }
 
 /** Announce loading and refused frames separately from the field. */
-function GeometryStatus({ error, loaded }: { error: string | null; loaded: boolean }) {
+function GeometryStatus({ error, withheld, loaded }: { error: string | null; withheld: string | null; loaded: boolean }) {
   return (
     <>
+      {withheld && <p role="alert">{withheld}</p>}
       {error && <p role="alert">{error}</p>}
       {!loaded && !error && <p role="status">Loading Sacred Geometry workspace…</p>}
     </>

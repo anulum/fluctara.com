@@ -36,6 +36,8 @@ beforeEach(async () => {
   });
   localStorage.setItem(SESSION_EPOCH_KEY, next);
   window.dispatchEvent(new StorageEvent("storage", { key: SESSION_EPOCH_KEY, newValue: next }));
+  // The server keeps a run of this account when an earlier test ended without its cookies.
+  await stopCoherenceSession();
 });
 afterEach(cleanup);
 const button = (name: string) => page.getByRole("button", { name, exact: true });
@@ -105,6 +107,7 @@ it("draws geometry and active petals before and during motion, then releases aud
   const canvas = (await screen.findByTestId("sacred-geometry-canvas")) as HTMLCanvasElement;
   const visible = () => canvas.getContext("2d")!.getImageData(0, 0, 1, 1).data[3] === 255;
   await waitFor(() => expect(visible()).toBe(true));
+  expect(screen.getByRole("group", { name: "Isoluminant swatches" })).toBeTruthy();
   const first = canvas.toDataURL();
   await button("P1").click();
   await waitFor(() => {
@@ -176,7 +179,7 @@ it("restores a run and reports loss of the simulation on both transports", async
   await screen.findByText("Could not stop Coherence session.");
 });
 
-it("says when a live connection ends that nobody closed here", async () => {
+it("says when a live connection that nobody closed here ends, as after a refusal", async () => {
   await startCoherenceSession("longevity");
   render(
     <>

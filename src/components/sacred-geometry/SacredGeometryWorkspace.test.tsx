@@ -18,8 +18,10 @@ import {
   admitSelection,
   admitVisualRate,
 } from "@/lib/sacred-geometry/client";
+import { SacredGeometryWorkspace } from "./SacredGeometryWorkspace";
 import { locks } from "node:worker_threads";
-import { beforeAll, afterAll, it, expect } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { beforeAll, afterAll, afterEach, it, expect } from "vitest";
 import { startRuntime, stopRuntime } from "../../../tests/neuron-model-runtime";
 import {
   relativeLuminanceBt709,
@@ -31,6 +33,7 @@ beforeAll(async () => {
   await startRuntime();
 });
 afterAll(stopRuntime);
+afterEach(cleanup);
 it("checks every palette, pattern and actual WAV and rejects inaudible carriers", async () => {
   const { modes, patterns } = await loadSacredGeometry();
   await toggleSacredSession(true);
@@ -127,4 +130,15 @@ it("keeps the last valid visual rate on unrelated and malformed socket frames", 
   for (const text of ["bad", '{"type":"sync"}', '{"type":"state","sync_frequency":4}'])
     expect(readGeometryRate(text, 1)).toBe(1);
   expect(readGeometryRate('{"type":"state","sync_frequency":2}', 1)).toBe(2);
+});
+
+it("keeps saying why the image is missing while a live connection comes and goes", async () => {
+  // This document has no graphics, so the workspace shows no image.
+  render(<SacredGeometryWorkspace />);
+  const withheld = /^The image was withheld\./;
+  expect(await screen.findByText(withheld)).toHaveAttribute("role", "alert");
+  fireEvent.click(await screen.findByRole("button", { name: "Connect live socket" }));
+  expect(screen.getByText(withheld)).toBeVisible();
+  expect(await screen.findByText(/^The live connection ended\./)).toHaveAttribute("role", "alert");
+  expect(screen.getByText(withheld)).toBeVisible();
 });
