@@ -152,6 +152,18 @@ async function holdCymaticsResponse({ page, context }: BrowserCommandContext, st
   await page.route(hold.route, hold.handle);
 }
 
+const socketAddresses = new WeakMap<BrowserCommandContext["page"], string[]>();
+
+/** Return the address of every WebSocket that this page has opened since the first call. */
+async function openedSockets({ page }: BrowserCommandContext): Promise<string[]> {
+  const known = socketAddresses.get(page);
+  if (known) return known;
+  const addresses: string[] = [];
+  socketAddresses.set(page, addresses);
+  page.on("websocket", (socket) => addresses.push(socket.url()));
+  return addresses;
+}
+
 /** Fail only unstarted cancellation transport, preserving the browser runner's real connection. */
 async function failCymaticsCancellation({ page }: BrowserCommandContext, fail: boolean): Promise<void> {
   const route = "**/api/v1/membership/listening/admissions/*/cancel";
@@ -196,7 +208,7 @@ async function recordCymaticsTimings({ project }: BrowserCommandContext, value: 
 }
 
 /** Node-only commands keep the disposable authentication token out of browser test code. */
-export const cymaticsBrowserCommands = { selectCymaticsAccount, failCymaticsSpectrum, failCymaticsWorkspaceRead, holdCymaticsResponse, waitCymaticsResponse, releaseCymaticsResponse, failCymaticsCancellation, recordCymaticsTimings };
+export const cymaticsBrowserCommands = { selectCymaticsAccount, failCymaticsSpectrum, failCymaticsWorkspaceRead, holdCymaticsResponse, waitCymaticsResponse, releaseCymaticsResponse, failCymaticsCancellation, recordCymaticsTimings, openedSockets };
 
 /** Start and reap one actual backend for the native browser project, with a bounded lifetime. */
 export default async function setup(project: TestProject, port = 8817): Promise<() => Promise<void>> {
@@ -254,6 +266,7 @@ declare module "vitest/browser" {
     releaseCymaticsResponse(id?: string): Promise<{ status: number | null; delivered: boolean } | null>;
     failCymaticsCancellation(fail: boolean): Promise<void>;
     recordCymaticsTimings(value: CymaticsTimingRecord): Promise<void>;
+    openedSockets(): Promise<string[]>;
   }
 }
 

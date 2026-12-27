@@ -59,6 +59,11 @@ async function withdrawElsewhere() {
   await authenticatedJson("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC", { method: "POST" });
 }
 
+/** Count the live coherence connections that this page has opened, as the browser reports them. */
+async function liveConnections(): Promise<number> {
+  return (await commands.openedSockets()).filter((address) => address.includes("/ws/lazarus/")).length;
+}
+
 /** Remove cookies and announce a new session lineage to every mounted page. */
 async function signOut() {
   await commands.clearArsisAccount();
@@ -209,15 +214,43 @@ it("says when a live connection that nobody closed here ends, as after a refusal
 
 it("asks for the choice before a typed value opens the live connection", async () => {
   await startCoherenceSession("longevity");
-  const view = render(<CoherenceWorkspace />);
+  render(<CoherenceWorkspace />);
   await screen.findByText("Step phase evolution");
   await page.getByRole("checkbox", { name: /manual coherence/ }).click();
   await commands.clearArsisAccount();
+  const before = await liveConnections();
   await button("Step over WebSocket").click();
   await screen.findByText("Could not check your biometric privacy choice.");
-  fireEvent.click(screen.getByText("Step over WebSocket"));
-  view.unmount();
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(await liveConnections()).toBe(before);
+});
+
+it("opens no live connection when the page is left while the choice is checked", async () => {
+  await choose(true);
+  try {
+    await startCoherenceSession("longevity");
+    const view = render(<CoherenceWorkspace />);
+    await screen.findByText("Step phase evolution");
+    await page.getByRole("checkbox", { name: /manual coherence/ }).click();
+    const before = await liveConnections();
+    // With this choice the button does open one, and the count sees it.
+    await button("Step over WebSocket").click();
+    await button("Disconnect WebSocket").click();
+    expect(await liveConnections()).toBe(before + 1);
+
+    await commands.holdCymaticsResponse("privacy-check");
+    try {
+      await button("Step over WebSocket").click();
+      expect(await commands.waitCymaticsResponse()).toBe(200);
+      view.unmount();
+    } finally {
+      await commands.releaseCymaticsResponse();
+    }
+    // A window of observation: the answer that has arrived now would open the connection at once.
+    await new Promise((done) => setTimeout(done, 1_000));
+    expect(await liveConnections()).toBe(before + 1);
+  } finally {
+    await choose(false);
+  }
 });
 
 it("shows a refusal that the live connection brings and disconnects on request", async () => {

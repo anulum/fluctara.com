@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Cognitive task material and task components tests
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NBackTask } from "./NBackTask";
 import { StroopTask } from "./StroopTask";
@@ -100,6 +100,9 @@ describe("TrailMakingTask", () => {
   it("times the trail from the first tap and counts out-of-order taps", () => {
     const onDone = vi.fn();
     render(<TrailMakingTask random={seededRandom(17)} onDone={onDone} count={4} now={steppingClock(250)} />);
+    // A screen reader names the task before its numbers.
+    const task = within(screen.getByRole("group", { name: "Trail-making task" }));
+    expect(task.getAllByRole("button").map((number) => number.textContent).toSorted()).toEqual(["1", "2", "3", "4"]);
     fireEvent.click(screen.getByRole("button", { name: "3" }));
     fireEvent.click(screen.getByRole("button", { name: "1" }));
     expect(screen.getByRole("button", { name: "1" })).toBeDisabled();
