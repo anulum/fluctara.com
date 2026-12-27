@@ -164,8 +164,8 @@ describe("commerce delivery API", () => {
 
   it.each([
     [new Response(JSON.stringify({ detail: "ticket expired" }), { status: 410 }), "ticket expired"],
-    [new Response("not-json", { status: 503 }), "Delivery failed (503)"],
-    [new Response(JSON.stringify({ detail: 7 }), { status: 409 }), "Delivery failed (409)"],
+    [new Response("not-json", { status: 503 }), "The download was interrupted. The server cannot answer at the moment."],
+    [new Response(JSON.stringify({ detail: 7 }), { status: 409 }), "The download was interrupted. The server did not accept this."],
   ])("preserves bounded delivery errors", async (response, expected) => {
     fetchMock.mockResolvedValueOnce(response);
     await expect(

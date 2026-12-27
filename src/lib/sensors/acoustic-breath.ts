@@ -11,6 +11,7 @@ import {
   verifyRuntimeModule,
   type IntegrityFetcher,
 } from "@/lib/module-integrity";
+import { failureText } from "@/lib/failure-text";
 import {
   ACOUSTIC_BREATH_MIN_SNR_DB,
   buildAcousticBreathSignalFrame,
@@ -321,8 +322,7 @@ export async function startAcousticBreathSession(
     if (signal?.aborted) {
       return { status: "aborted", message: "Acoustic breath startup was cancelled." };
     }
-    const detail =
-      err instanceof Error && err.message ? err.message : "Microphone access was denied.";
+    const detail = failureText(err, "Microphone access was denied.");
     return {
       status: "permission_denied",
       message: `Microphone permission denied (${detail}). Check browser microphone permissions and try again.`,
@@ -438,8 +438,7 @@ export async function startAcousticBreathSession(
     if (err instanceof ModuleIntegrityError) {
       return { status: "unsupported", message: err.message };
     }
-    const detail =
-      err instanceof Error && err.message ? err.message : "AudioWorklet initialisation failed.";
+    const detail = failureText(err, "AudioWorklet initialisation failed.");
     return {
       status: "unsupported",
       message: `Unable to start local acoustic breath processor (${detail}).`,

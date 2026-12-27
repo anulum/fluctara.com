@@ -7,6 +7,7 @@
 // Fluctara — Typed client for personal N-of-1 Experiment Studio
 
 import { authenticatedFetch, authenticatedJson } from "@/lib/api";
+import { refusalText, statedReason } from "./failure-text";
 
 const STUDIES = "/api/v1/self-tracking-studies";
 
@@ -330,14 +331,7 @@ async function blindedAudio(studyId: string, periodIndex: number, ticketId: stri
     `${STUDIES}/${encodeURIComponent(studyId)}/periods/${periodIndex}/blinded-audio?ticket=${encodeURIComponent(ticketId)}`,
   );
   if (!response.ok) {
-    let detail = `The session sound could not be loaded (${response.status})`;
-    try {
-      const body = (await response.json()) as { detail?: unknown };
-      if (typeof body.detail === "string") detail = body.detail;
-    } catch {
-      // Keep the bounded status message for a non-JSON answer.
-    }
-    throw new Error(detail);
+    throw new Error(await statedReason(response) ?? `The session sound could not be loaded. ${refusalText(response.status)}`);
   }
   return response.blob();
 }

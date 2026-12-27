@@ -188,16 +188,16 @@ describe("LearnView", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Entry down");
     expect(screen.queryByText("Loading the entry…")).toBeNull();
     await user.selectOptions(screen.getByLabelText("Topic"), "sign");
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("list down"));
-    deliver = async (path, response) => path === "" ? Promise.reject("index down") : response;
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("The library could not be read."));
+    deliver = async (path, response) => path === "" ? Promise.reject(new Error("Index down")) : response;
     await user.click(screen.getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("index down"));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Index down"));
   });
 
   it("reports the other kinds of list and entry failure", async () => {
     deliver = async (path, response) => path === "/entries/sign/leo" ? Promise.reject("entry refused") : response;
     const { unmount } = render(<Library start="sign:leo" />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("entry refused");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The library could not be read.");
     unmount();
     deliver = async (path, response) => {
       if (path === "/entries") throw new Error("list refused");

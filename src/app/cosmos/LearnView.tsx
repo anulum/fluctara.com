@@ -17,6 +17,7 @@ import {
   type LearnIndex,
   type LearnTopic,
 } from "@/lib/learn-api";
+import { failureText } from "@/lib/failure-text";
 import { EVIDENCE_LABELS, EvidenceBadge } from "@/components/EvidencePill";
 
 export { EVIDENCE_LABELS, EvidenceBadge };
@@ -33,6 +34,9 @@ export const TOPIC_LABELS: Record<LearnTopic, string> = {
   brain_wave: "Brain waves",
   statistics: "Statistics",
 };
+
+/** Shown beside the button that tries again. */
+const UNREAD = "The library could not be read.";
 
 /** Whether an entry symbol is a glyph to set beside the name rather than a phrase. */
 export function isGlyph(symbol: string): boolean {
@@ -249,7 +253,7 @@ export function LearnView({
         setNames(new Map(all.entries.map((item) => [item.id, item.name])));
       })
       .catch((reason: unknown) => {
-        if (current) setError(reason instanceof Error ? reason.message : String(reason));
+        if (current) setError(failureText(reason, UNREAD));
       });
     return () => {
       current = false;
@@ -264,7 +268,7 @@ export function LearnView({
         if (current) setResults(list.entries);
       })
       .catch((reason: unknown) => {
-        if (current) setError(reason instanceof Error ? reason.message : String(reason));
+        if (current) setError(failureText(reason, UNREAD));
       });
     return () => {
       current = false;
@@ -284,7 +288,7 @@ export function LearnView({
         if (current) setEntry(loaded);
       })
       .catch((reason: unknown) => {
-        if (current) setError(reason instanceof Error ? reason.message : String(reason));
+        if (current) setError(failureText(reason, UNREAD));
       });
     return () => {
       current = false;

@@ -121,7 +121,7 @@ it("retains edits while schema load fails and retries settings before allowing s
   fireEvent.change(screen.getByLabelText("Project title"),{target:{value:"Keep this draft"}});
   await act(async()=>{await vi.advanceTimersByTimeAsync(0);});
   expect(screen.getByRole("button",{name:"Save project"})).toBeDisabled();
-  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("503");
+  expect(screen.getByRole("alert", { name: "" })).toHaveTextContent("The generator settings could not be loaded. The server cannot answer at the moment.");
   expect(studioProjects.save).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button",{name:"Retry settings"}));
   await act(async()=>{await vi.advanceTimersByTimeAsync(0);});

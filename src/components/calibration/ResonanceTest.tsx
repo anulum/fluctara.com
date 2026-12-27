@@ -13,6 +13,7 @@ import type { CalibrationMessages } from "@/lib/calibration-messages";
 import type { calibrationPassportApi } from "@/lib/calibration-passport-api";
 import type { CalibrationPassport } from "@/lib/calibration-passport-contracts";
 import { RrBatch, resonanceTestApi, type ResonanceStart, type ResonanceState } from "@/lib/calibration-resonance";
+import { failureText, UNEXPLAINED_REFUSAL } from "@/lib/failure-text";
 import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import { connectBleHeartRateSensor, detectBrowserSensorSupport, type NavigatorBluetoothLike } from "@/lib/sensor-bus";
 
@@ -156,7 +157,7 @@ export function ResonanceTest({ messages, dependencies, onFinished }: {
       setLabel(connected.label);
       setStage({ kind: "connected" });
     } catch (failure) {
-      setError(`${messages.resonanceFailed} ${(failure as Error).message}`);
+      setError(`${messages.resonanceFailed} ${failureText(failure, "Check the sensor and try again.")}`);
     } finally {
       setBusy(false);
     }
@@ -178,7 +179,7 @@ export function ResonanceTest({ messages, dependencies, onFinished }: {
       if (control.signal.aborted) return;
       setBusy(false);
       if (failure instanceof BiometricChoiceRequired) setChoiceNeeded(true);
-      else setError(`${messages.resonanceFailed} ${(failure as Error).message}`);
+      else setError(`${messages.resonanceFailed} ${failureText(failure, UNEXPLAINED_REFUSAL)}`);
       setStage({ kind: "connected" });
     }
   }

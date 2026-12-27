@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Workspace reference wire validation
 import { authenticatedFetch } from "./api";
+import { refusalText } from "./failure-text";
 import { parseStudioTimeline, StudioTimelineRefusal, type StudioTimelineContent } from "./studio-timeline";
 import { GENERATORS } from "./generators";
 import { parseWorkspaceReference, WorkspaceReferenceRefusal, type WorkspaceReference } from "./workspace-reference";
@@ -74,7 +75,7 @@ export class StudioProjectError extends StudioProjectRefusal {
       : status === 503 ? "Project storage is unavailable. Your draft is still here."
       : status === 401 ? "Sign in again to access your projects."
       : status === 404 ? "This project is no longer available."
-      : `Project request failed (${status}).`);
+      : `The project request did not succeed. ${refusalText(status)}`);
     this.status = status;
   }
 }

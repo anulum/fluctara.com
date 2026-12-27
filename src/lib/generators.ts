@@ -12,7 +12,8 @@
 // deliberately: a configured, qualified ONNX model is required.
 import { API_BASE } from "./config";
 import { csrfToken } from "./api";
-import { AudioGenerationError, acceptedProgress, failureDetail, followAudioOperation, type AudioRenderProgress } from "./audio-render-queue";
+import { AudioGenerationError, acceptedProgress, followAudioOperation, type AudioRenderProgress } from "./audio-render-queue";
+import { statedReason } from "./failure-text";
 import { renderedAudio, type RenderedAudio } from "./audio-resources";
 
 /** A single tunable parameter of a generator. */
@@ -242,7 +243,7 @@ export async function generateQueuedAudio(
   if (!res.ok) {
     const released = res.headers.get("X-Fluctara-Operation-State") === "released";
     // A released render's detail is a user-facing reason only when the server recorded one.
-    const reason = !released || res.headers.get("X-Fluctara-Failure-Recorded") === "true" ? await failureDetail(res) : undefined;
+    const reason = !released || res.headers.get("X-Fluctara-Failure-Recorded") === "true" ? await statedReason(res) : undefined;
     throw new AudioGenerationError(res.status, released, reason);
   }
   return renderedAudio(await res.blob(), res.headers);

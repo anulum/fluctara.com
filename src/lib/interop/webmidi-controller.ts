@@ -13,6 +13,7 @@ import {
   MIDI_14BIT_CC_MAP,
   MIDI_NRPN_PARAMETER_MAP,
 } from "./midi-codec";
+import { failureText } from "../failure-text";
 import { WebMidiDecoder, type DecodedMidiEvent } from "./midi-decoder";
 import {
   DEFAULT_MIDI_SAFETY_BOUNDS,
@@ -157,7 +158,7 @@ export async function connectWebMidiController(options: {
     if (options.signal?.aborted) {
       return { status: "aborted", message: "Web MIDI connection request was cancelled." };
     }
-    const detail = err instanceof Error && err.message ? err.message : "Permission denied";
+    const detail = failureText(err, "Permission denied");
     return {
       status: "permission_denied",
       message: `Web MIDI access was refused (${detail}). Re-enable MIDI device permission in browser site settings to connect controllers.`,

@@ -9,6 +9,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CalibrationMessages } from "@/lib/calibration-messages";
+import { failureText } from "@/lib/failure-text";
 import type {
   AudioLoopbackComponent,
   AudioLoopbackProbeKind,
@@ -175,7 +176,7 @@ export function LoopbackTest({
       onDone(measured);
     } catch (err) {
       if (controller.signal.aborted) return;
-      const detail = err instanceof Error ? err.message : String(err);
+      const detail = failureText(err, "Reload the page and try again.");
       setError(`${messages.loopbackFailed} ${detail}`);
     } finally {
       if (abortRef.current === controller) {

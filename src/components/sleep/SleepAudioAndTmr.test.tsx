@@ -234,7 +234,7 @@ it("wires stateful N2/N3 gate overnight delivery & arousal veto halt while keepi
     plan_id: gatedPlan.plan_id,
     cue_id: gatedPlan.cue_id,
     cue_context: "gated_sleep",
-  }, new AbortController().signal)).rejects.toThrow(/409/);
+  }, new AbortController().signal)).rejects.toThrow("The sleep audio could not be rendered. The server did not accept this.");
   expect(revokeUrl).toHaveBeenCalledTimes(0);
 
   // 4. Open-loop plan enforces default-OFF opt-in & warning acknowledgement, delivers consent-bound cue, logs recall, and erases.

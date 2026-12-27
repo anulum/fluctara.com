@@ -10,6 +10,7 @@ import { webcrypto } from "node:crypto";
 import { packetServer } from "../../../tests/ambient/packet-server";
 import { controllerHost } from "../../../tests/ambient/controller-host";
 import { HANGING_STEP_MS } from "../../../config/test/limits";
+import { refusalText } from "../failure-text";
 
 let server: Awaited<ReturnType<typeof packetServer>>;
 let host: Awaited<ReturnType<typeof controllerHost>>;
@@ -80,7 +81,7 @@ it.each([404, 503])("keeps source errors visible after HTTP %s", async (status) 
   await vi.waitFor(() => expect(server.catalogueRequests.length).toBe(base + 1), { timeout: HANGING_STEP_MS });
   server.respondCatalogue(base, "active", status);
   expect(await result).toBe(false);
-  expect(host.states.at(-1)?.message).toContain(`HTTP ${status}`);
+  expect(host.states.at(-1)?.message).toContain(refusalText(status));
   expect(await host.controller.revalidateSource()).toBe(false);
   expect(server.catalogueRequests).toHaveLength(base + 1);
 });

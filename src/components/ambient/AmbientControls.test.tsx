@@ -386,7 +386,7 @@ describe("FunctionalCarrierPanel", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Export 24-bit WAV" }));
     });
-    expect(screen.getByRole("status")).toHaveTextContent("HTTP 503");
+    expect(screen.getByRole("status")).toHaveTextContent("The functional carrier could not be rendered. The server cannot answer at the moment.");
 
     // Missing Web Audio API branch:
     vi.unstubAllGlobals();

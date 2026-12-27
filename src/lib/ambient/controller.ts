@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Bounded ambient prefetch and transport lifecycle
 
+import { failureText } from "../failure-text";
 import { fetchAmbientChunk } from "./api";
 import { isFrame, validateAmbientRequest } from "./contracts";
 import type { AmbientAnyHeader, AmbientAnyRequest, AmbientRate, AmbientSource } from "./contracts";
@@ -201,7 +202,7 @@ export class AmbientController {
     } catch (error: unknown) {
       if (this.active && generation === this.generation && !controller.signal.aborted) {
         this.halt();
-        this.report("error", error instanceof Error ? error.message : "Ambient source revalidation failed. Select the source again.");
+        this.report("error", failureText(error, "Ambient source revalidation failed. Select the source again."));
       }
       return false;
     } finally {
@@ -258,7 +259,7 @@ export class AmbientController {
       }).catch((error: unknown) => {
         if (!this.active || generation !== this.generation || controller.signal.aborted) return;
         this.halt();
-        this.report("error", error instanceof Error ? error.message : "Ambient delivery failed. Select the source again.");
+        this.report("error", failureText(error, "Ambient delivery failed. Select the source again."));
       }).finally(() => {
         this.pending.delete(controller);
         this.fill();

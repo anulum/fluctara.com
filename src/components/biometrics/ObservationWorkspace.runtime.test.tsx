@@ -59,7 +59,7 @@ it("does not announce a download after the account loses access", async () => {
   await screen.findByText("No retained observations found.");
   selectAccount(null);
   await user.click(screen.getByRole("button", { name: "Download my account data" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Export failed (401)");
+  expect(await screen.findByRole("alert")).toHaveTextContent("The export could not be downloaded. Your sign-in has ended. Sign in again.");
   expect(screen.queryByText(/Account data export downloaded/)).toBeNull();
 });
 

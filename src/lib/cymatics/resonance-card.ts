@@ -8,6 +8,7 @@
 
 import { authenticatedJson } from "@/lib/api";
 import { API_BASE } from "@/lib/config";
+import { refusalText } from "@/lib/failure-text";
 import type { Palette, Study } from "./contracts";
 
 /** Canonical schema version for signed Cymatic Resonance Card envelopes. */
@@ -491,7 +492,7 @@ export async function fetchResonanceCardKeys(signal?: AbortSignal): Promise<Reso
     signal,
   });
   if (!res.ok) {
-    throw new Error(`Could not fetch verification keys (${res.status})`);
+    throw new Error(`The verification keys could not be loaded. ${refusalText(res.status)}`);
   }
   const parsed = parseResonanceCardKeySet(await res.json());
   if (!parsed) {

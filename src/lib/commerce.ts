@@ -7,6 +7,7 @@
 // Fluctara — One-time purchase delivery client
 
 import { authenticatedFetch, authenticatedJson } from "./api";
+import { failureText, refusalText, statedReason } from "./failure-text";
 
 /** Immutable backend asset identity verified before offline custody. */
 export interface AssetPassport {
@@ -156,7 +157,9 @@ export async function downloadVerifiedAsset(
           Range: `bytes=${offset}-${end}`,
         },
       });
-      if (!response.ok) throw new Error(await responseError(response));
+      if (!response.ok) {
+        throw new Error(await statedReason(response) ?? `The download was interrupted. ${refusalText(response.status)}`);
+      }
       if (response.status !== 206) throw new Error("Delivery server did not honour byte range");
       const expectedRange = `bytes ${offset}-${end}/${asset.byte_length}`;
       if (response.headers.get("Content-Range") !== expectedRange) {
@@ -172,7 +175,7 @@ export async function downloadVerifiedAsset(
     }
   } catch (error) {
     throw new DownloadInterruptedError(
-      error instanceof Error ? error.message : "Download interrupted",
+      failureText(error, "Download interrupted"),
       { bytes: joinBytes(chunks), next_offset: offset },
     );
   }
@@ -221,14 +224,4 @@ function stableJson(value: unknown): string {
     .sort()
     .map((key) => `${JSON.stringify(key)}:${stableJson(record[key])}`)
     .join(",")}}`;
-}
-
-async function responseError(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { detail?: unknown };
-    if (typeof body.detail === "string") return body.detail;
-  } catch {
-    // Preserve the bounded status-only fallback for non-JSON delivery errors.
-  }
-  return `Delivery failed (${response.status})`;
 }

@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Listening admission client
 import { authenticatedFetch, streamSrc } from "./api";
+import { refusalText, statedReason } from "./failure-text";
 import {
   forgetOfflineLease, keepOfflineLease, keptOfflineLease, parseLeaseKeys, parseSignedLease, verifyOfflineLease,
   type OfflineLeaseTerms,
@@ -49,11 +50,10 @@ async function request(path: string, body?: object): Promise<Record<string, unkn
     throw new ListeningUnavailable("Connect to the internet to start a new Free session");
   }
   if (response.status === 503) throw new Error("Membership is temporarily unavailable");
-  const value: unknown = await response.json();
   if (!response.ok) {
-    const detail = value && typeof value === "object" && "detail" in value ? value.detail : null;
-    throw new Error(typeof detail === "string" ? detail : "Listening admission was refused");
+    throw new Error(await statedReason(response) ?? `Listening could not start. ${refusalText(response.status)}`);
   }
+  const value: unknown = await response.json();
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new Error("Invalid listening response");
   }

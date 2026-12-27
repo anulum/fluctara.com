@@ -130,8 +130,7 @@ export default function TherapyPage() {
       })
       .catch((err: unknown) => {
         if (loadEpochRef.current !== epoch) return;
-        const detail = err instanceof Error && isText(err.message) ? err.message : CRISIS_LOAD_FAILED;
-        setCrisis({ kind: "failed", detail });
+        setCrisis({ kind: "failed", detail: failureText(err, CRISIS_LOAD_FAILED) });
       });
     Promise.all([
       api.therapyExercises(),

@@ -303,7 +303,7 @@ describe("finite authenticated transport", () => {
   });
 
   it("discards an unread error body when an export is refused", async () => {
-    await expect(api.downloadPrivacyExport("human")).rejects.toThrow("Export failed (403)");
+    await expect(api.downloadPrivacyExport("human")).rejects.toThrow("The export could not be downloaded. This account is not allowed to do this.");
     await vi.waitFor(() => expect(cancelledBodies).toContain(EXPORT), { timeout: HANGING_STEP_MS });
   });
 

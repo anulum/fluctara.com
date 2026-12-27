@@ -194,7 +194,7 @@ describe("LoopbackTest", () => {
     await act(async () => {
       fireEvent.click(startBtn);
     });
-    expect(screen.getByRole("alert").textContent).toBe(`${en.loopbackFailed} raw-failure`);
+    expect(screen.getByRole("alert").textContent).toBe(`${en.loopbackFailed} Reload the page and try again.`);
   });
 
   it("renders unsupported browser notice and Slovak localisation", () => {

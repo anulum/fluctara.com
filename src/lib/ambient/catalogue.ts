@@ -7,6 +7,7 @@
 // Fluctara — Governed procedural ambient catalogue and lifecycle refresh
 
 import { authenticatedFetch } from "../api";
+import { refusalText } from "../failure-text";
 import type { AmbientKind, AmbientSource } from "./contracts";
 import { isApprovedForListening } from "./listening-approval";
 
@@ -191,7 +192,7 @@ export async function fetchAmbientCatalogue(
     { method: "GET", cache: "no-store", signal },
   );
   if (!response.ok) {
-    throw new Error(`Ambient catalogue unavailable (HTTP ${response.status}).`);
+    throw new Error(`The ambient sounds could not be loaded. ${refusalText(response.status)}`);
   }
   const body = (await response.json()) as { sources?: unknown };
   if (!Array.isArray(body.sources)) {

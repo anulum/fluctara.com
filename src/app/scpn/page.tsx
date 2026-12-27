@@ -25,6 +25,7 @@ import {
   type ScpnSec,
   type ScpnTopologySummary,
 } from "@/lib/api";
+import { failureText } from "@/lib/failure-text";
 import { decimalScpnSeed } from "@/lib/scpn-contracts";
 import { AppHeader } from "@/components/AppHeader";
 
@@ -171,10 +172,6 @@ const BAND_TONE: Record<string, string> = {
   gamma: "text-red-400",
 };
 
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback;
-}
-
 /** Explain both ways to continue without changing a privacy choice on the user's behalf. */
 function CalibrationChoice() {
   return (
@@ -251,7 +248,7 @@ function ScpnContent() {
       setError(null);
     } catch (e) {
       if (opEpochRef.current !== epoch) return;
-      setError(errorMessage(e, "Could not initialise the SCPN engine"));
+      setError(failureText(e, "Could not initialise the SCPN engine"));
     } finally {
       if (opEpochRef.current === epoch) setBusy(false);
     }
@@ -326,7 +323,7 @@ function ScpnContent() {
       setError(
         refusedForChoice(e, "PUR-BIOMETRIC")
           ? <CalibrationChoice />
-          : errorMessage(e, "Could not compile the SCPN program"),
+          : failureText(e, "Could not compile the SCPN program"),
       );
     } finally {
       if (opEpochRef.current === epoch) setBusy(false);
@@ -384,7 +381,7 @@ function ScpnContent() {
       setView((prev) => ({ ...prev!, ...dyn }));
     } catch (e) {
       if (opEpochRef.current !== epoch) return;
-      setError(errorMessage(e, "Could not step the SCPN solver"));
+      setError(failureText(e, "Could not step the SCPN solver"));
     } finally {
       if (opEpochRef.current === epoch) setBusy(false);
     }

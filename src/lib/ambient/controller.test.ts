@@ -122,7 +122,7 @@ it("reports terminal errors without carrier commands and re-arms after context s
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(null, { status: 410 }))));
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
   await vi.waitFor(() => expect(h.states.at(-1)?.state).toBe("error"), { timeout: HANGING_STEP_MS });
-  expect(h.states.at(-1)?.message).toContain("410");
+  expect(h.states.at(-1)?.message).toContain("This is no longer available. Reload the page.");
   h.context.state = "suspended";
   h.controller.start(fixture.source, 2, 3, { contextFrame: 0, contentFrame: 0 });
   h.context.dispatchEvent(new Event("statechange"));

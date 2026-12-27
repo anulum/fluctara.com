@@ -138,7 +138,7 @@ it("preserves a result endpoint refusal", async () => {
 
 it("retains the result endpoint status when its detail is not text", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: 503 }, { status: 503 })));
-  await expect(readAudioResult("owner", id)).rejects.toThrow("Audio resources unavailable (503)");
+  await expect(readAudioResult("owner", id)).rejects.toThrow("Your stored audio is not available. The server cannot answer at the moment.");
 });
 
 it("times out when result headers never arrive", async () => {
@@ -255,7 +255,7 @@ it.each([
 
 it("retains intermediary HTTP status when the failure is not JSON", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("unavailable", { status: 502 })));
-  await expect(reconcileAudioOperation("owner", id)).rejects.toThrow("Audio resources unavailable (502)");
+  await expect(reconcileAudioOperation("owner", id)).rejects.toThrow("Your stored audio is not available. The server cannot answer at the moment.");
 });
 
 it.each([

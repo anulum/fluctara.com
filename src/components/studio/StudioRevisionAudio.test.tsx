@@ -131,7 +131,7 @@ it("retains a successful result through invalid audio and transport errors, then
   expect(screen.getByRole("heading", { name: /Result:/ })).toBeVisible();
   expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
   transport.mockResolvedValueOnce(new Response("Unavailable", { status: 503 })); start();
-  await screen.findByText("Audio generation failed (503)");
+  await screen.findByText("The audio could not be generated. The server cannot answer at the moment. Try again in a few minutes.");
   expect(URL.revokeObjectURL).not.toHaveBeenCalled();
   start(); await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();

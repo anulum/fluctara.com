@@ -7,6 +7,7 @@
 // Fluctara — Functional harmonic carriers, velvet-pink envelopes, and `-16 LUFS` mastering
 
 import { authenticatedFetch } from "./api";
+import { refusalText } from "./failure-text";
 import { TRUE_PEAK_FIR, type AcousticDoseSnapshot } from "./acoustic-dose";
 
 /** Maximum single-call synthesis span in stereo frames. */
@@ -567,7 +568,7 @@ export async function fetchFunctionalCarrierCatalogue(
     signal,
   });
   if (!response.ok) {
-    throw new Error(`Functional carrier catalogue unavailable (HTTP ${response.status}).`);
+    throw new Error(`The functional carriers could not be loaded. ${refusalText(response.status)}`);
   }
   return (await response.json()) as Record<string, unknown>;
 }
@@ -584,7 +585,7 @@ export async function renderServerFunctionalCarrierWav(
     signal,
   });
   if (!response.ok) {
-    throw new Error(`Functional carrier render failed (HTTP ${response.status}).`);
+    throw new Error(`The functional carrier could not be rendered. ${refusalText(response.status)}`);
   }
   const blob = await response.blob();
   const integratedLufs = Number(response.headers.get("X-Fluctara-Integrated-LUFS") ?? "-16");
@@ -618,7 +619,7 @@ export async function projectServerAcousticDose(
     signal,
   });
   if (!response.ok) {
-    throw new Error(`Acoustic dose projection failed (HTTP ${response.status}).`);
+    throw new Error(`The acoustic dose could not be calculated. ${refusalText(response.status)}`);
   }
   return (await response.json()) as AcousticDoseSnapshot;
 }

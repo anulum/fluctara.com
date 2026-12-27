@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { createToneProbe, type ToneProbe } from "@/lib/calibration-audio";
 import { calibrationDisplaysApi, displayLink, type DisplayProfileOption } from "@/lib/calibration-displays";
 import { resonanceTestApi } from "@/lib/calibration-resonance";
+import { failureText, UNEXPLAINED_REFUSAL } from "@/lib/failure-text";
 import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import { calibrationPassportApi, PersonalisationChoiceRequired } from "@/lib/calibration-passport-api";
 import { emptyComponents, type CalibrationPassport, type PassportComponents } from "@/lib/calibration-passport-contracts";
@@ -72,7 +73,7 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
         setPassport(current);
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) setNotice({ kind: "error", text: `${messages.failed} ${String((error as Error).message)}` });
+        if (!controller.signal.aborted) setNotice({ kind: "error", text: `${messages.failed} ${failureText(error, UNEXPLAINED_REFUSAL)}` });
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoaded(true);
@@ -108,7 +109,7 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
       } else if (error instanceof PersonalisationChoiceRequired) {
         setNotice({ kind: "choice", text: messages.needsChoice });
       } else {
-        setNotice({ kind: "error", text: `${messages.failed} ${(error as Error).message}` });
+        setNotice({ kind: "error", text: `${messages.failed} ${failureText(error, UNEXPLAINED_REFUSAL)}` });
       }
     } finally {
       setBusy(false);
@@ -123,7 +124,7 @@ export function Workspace({ messages, dependencies = DEFAULTS }: {
       passportRef.current = null;
       setPassport(null);
     } catch (error) {
-      setNotice({ kind: "error", text: `${messages.failed} ${(error as Error).message}` });
+      setNotice({ kind: "error", text: `${messages.failed} ${failureText(error, UNEXPLAINED_REFUSAL)}` });
     } finally {
       setBusy(false);
     }

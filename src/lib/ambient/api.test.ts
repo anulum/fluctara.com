@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { webcrypto } from "node:crypto";
 import { nativePackets } from "../../../tests/ambient/fixtures";
+import { refusalText } from "../failure-text";
 import { fetchAmbientChunk } from "./api";
 
 const fixture = nativePackets[0];
@@ -44,7 +45,7 @@ it("uses actual cookie/CSRF client and one shared login refresh before decoding 
 it.each([403, 404, 410, 422, 500])("does not retry terminal HTTP %s", async (status) => {
   const fetch = vi.fn().mockResolvedValue(new Response(null, { status }));
   vi.stubGlobal("fetch", fetch);
-  await expect(fetchAmbientChunk(fixture.request, fixture.source, new AbortController().signal)).rejects.toThrow(`HTTP ${status}`);
+  await expect(fetchAmbientChunk(fixture.request, fixture.source, new AbortController().signal)).rejects.toThrow(`The ambient sound is not available. ${refusalText(status)}`);
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
@@ -70,7 +71,7 @@ it("caps Retry-After and stops after three retries", async () => {
   vi.useFakeTimers();
   const fetch = vi.fn().mockImplementation(() => Promise.resolve(new Response(null, { status: 429, headers: { "Retry-After": "120" } })));
   vi.stubGlobal("fetch", fetch);
-  const result = expect(fetchAmbientChunk(fixture.request, fixture.source, new AbortController().signal)).rejects.toThrow("HTTP 429");
+  const result = expect(fetchAmbientChunk(fixture.request, fixture.source, new AbortController().signal)).rejects.toThrow("The server is busy. Wait a minute and try again.");
   await vi.advanceTimersByTimeAsync(29999);
   expect(fetch).toHaveBeenCalledTimes(1);
   await vi.advanceTimersByTimeAsync(60001);
@@ -139,7 +140,7 @@ it.each([404, 410, 422, 200])("preserves refusal when HTTP %s body cancellation 
   }), { status, headers: { "Content-Type": "text/plain" } })));
   vi.stubGlobal("fetch", fetch);
   const result = expect(fetchAmbientChunk(fixture.request, fixture.source, new AbortController().signal))
-    .rejects.toThrow(status === 200 ? /integrity/ : `HTTP ${status}`);
+    .rejects.toThrow(status === 200 ? /integrity/ : refusalText(status));
   await vi.advanceTimersByTimeAsync(3500);
   await result;
   expect(fetch).toHaveBeenCalledTimes(1);

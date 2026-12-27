@@ -22,6 +22,7 @@ import {
   renderProgressMessage,
   type AudioRenderProgress,
 } from "./audio-render-queue";
+import { UNEXPLAINED_REFUSAL } from "./failure-text";
 import { generateAudio } from "./generators";
 
 const wav = new Uint8Array(readFileSync("tests/fixtures/studio-binaural.wav"));
@@ -206,7 +207,7 @@ it("keeps the render identity across stopped waiting and clears it only on confi
 
 it("keeps a gateway failure status, bounds unreadable throttling and omits an absent account", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("<html>bad gateway</html>", { status: 502 })));
-  await expect(followAudioOperation(id)).rejects.toMatchObject({ released: false, status: 502, message: "Audio generation failed (502)" });
+  await expect(followAudioOperation(id)).rejects.toMatchObject({ released: false, status: 502, message: "The audio could not be generated. The server cannot answer at the moment. Try again in a few minutes." });
   vi.useFakeTimers();
   const transport = vi.fn()
     .mockResolvedValueOnce(new Response("", { status: 429, headers: { "Retry-After": "soon" } }))
@@ -225,7 +226,7 @@ it("keeps a gateway failure status, bounds unreadable throttling and omits an ab
 
 it("keeps the status when a refusal names no readable reason", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: [{ loc: ["query", "wait"], msg: "Input should be less than or equal to 25" }] }, { status: 422 })));
-  await expect(followAudioOperation(id)).rejects.toMatchObject({ released: false, status: 422, message: "Audio generation failed (422)" });
+  await expect(followAudioOperation(id)).rejects.toMatchObject({ released: false, status: 422, message: `The audio could not be generated. ${UNEXPLAINED_REFUSAL}` });
 });
 
 it("stops a throttled download on abort without retrying", async () => {
@@ -257,7 +258,7 @@ it("waits one second when a throttled download names no retry time", async () =>
 
 it.each([
   ["a network error", () => Promise.reject(new TypeError("Failed to fetch")), "Failed to fetch"],
-  ["a stream failing without an error object", async () => new Response(new ReadableStream({ pull(controller) { controller.error("reset"); } })), "Audio generation failed (0)"],
+  ["a stream failing without an error object", async () => new Response(new ReadableStream({ pull(controller) { controller.error("reset"); } })), "The generated audio could not be downloaded. Check your connection and try again."],
 ])("reports %s during download as an uncertain outcome", async (_name, download, message) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(status("completed")).mockImplementationOnce(download));
   await expect(followAudioOperation(id)).rejects.toMatchObject({ released: false, status: 0, message });

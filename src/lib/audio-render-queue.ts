@@ -14,6 +14,7 @@
 // browser waiting; it never cancels or refunds the server render.
 import { boundedAbortSignal } from "./abort-signals";
 import { API_BASE } from "./config";
+import { failureText, refusalText, statedReason } from "./failure-text";
 import { AudioResourceError, readAudioResult, type RenderedAudio } from "./audio-resources";
 
 /** Server queue states that still await a result. */
@@ -55,7 +56,7 @@ export class AudioGenerationError extends Error {
       ? detail
         ? `The render ended without a result: ${detail} Generate again to start a new render.`
         : "The previous render did not complete. Generate again to start a new render."
-      : detail ?? `Audio generation failed (${status})`);
+      : detail ?? `The audio could not be generated. ${refusalText(status)}`);
     this.name = "AudioGenerationError";
   }
 }
@@ -108,15 +109,6 @@ export function renderProgressMessage(progress: AudioRenderProgress): string {
   return `Queued · ${progress.queuedAhead} ${progress.queuedAhead === 1 ? "render" : "renders"} ahead…`;
 }
 
-/** Read a JSON error reason without assuming an intermediary returned JSON. */
-export async function failureDetail(response: Response): Promise<string | undefined> {
-  try {
-    const body: unknown = await response.json();
-    if (object(body) && typeof body.detail === "string") return body.detail;
-  } catch { /* A proxy or gateway error may not carry a JSON body. */ }
-  return undefined;
-}
-
 function pause(milliseconds: number, signal?: AbortSignal): Promise<void> {
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
@@ -152,7 +144,7 @@ async function downloadResult(owner: string | undefined, operation: string, sign
         continue;
       }
       const status = failure instanceof AudioResourceError ? failure.status : 0;
-      throw new AudioGenerationError(status, false, failure instanceof Error ? failure.message : undefined);
+      throw new AudioGenerationError(status, false, failureText(failure, "The generated audio could not be downloaded. Check your connection and try again."));
     }
   }
 }
@@ -187,7 +179,7 @@ export async function followAudioOperation(
       await pause(1000 * Math.min(MAX_RETRY_AFTER_SECONDS, Math.max(1, Number.isFinite(seconds) ? seconds : 1)), signal);
       continue;
     }
-    if (!response.ok) throw new AudioGenerationError(response.status, false, await failureDetail(response));
+    if (!response.ok) throw new AudioGenerationError(response.status, false, await statedReason(response));
     const status = operationStatus(await response.json(), operation);
     signal?.throwIfAborted();
     if (status.state === "completed") return downloadResult(owner, operation, signal);

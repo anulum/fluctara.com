@@ -62,6 +62,15 @@ The [native documentation contract](native-documentation.md) requires
 JSDoc on newly added or materially changed exported TypeScript signatures while
 keeping architecture and production-path examples in their canonical sources.
 
+## Texts for a refused request
+
+A page never shows the status of a refused request. `src/lib/failure-text.ts`
+has the three functions that a new client or page uses: `statedReason` takes the
+server's own sentence out of an answer, `refusalText` says what helps when there
+is none, and `failureText` chooses between the message of an error and the
+sentence of the page. An answer with a code or a list only is for the program,
+so the page's sentence is shown.
+
 ## Closed-loop worklet telemetry
 
 At startup and on output changes, measured latency requires a finite, positive

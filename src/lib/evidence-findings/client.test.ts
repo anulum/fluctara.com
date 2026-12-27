@@ -7,6 +7,7 @@
 // Fluctara — Actual source, owner, lifecycle and response-admission qualification
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { actualJson, runtimeFetch, selectAccount, startRuntime, stopRuntime } from "../../../tests/neuron-model-runtime";
+import { refusalText } from "../failure-text";
 import { SESSION_EPOCH_KEY } from "../session-transition";
 import { FindingsClient, findingSessionGeneration } from "./client";
 import { findingLabel, findingMessages } from "./messages";
@@ -43,7 +44,7 @@ it("crosses all eleven actual finding routes and both owned source reads", async
   expect((await c.aggregate()).suppressed).toBe(true);
   const withdrawn = await c.withdraw(first.finding_id, change(second));
   expect(withdrawn.lifecycle).toBe("withdrawn");
-  await expect(c.withdraw(first.finding_id, change(withdrawn))).rejects.toThrow("409");
+  await expect(c.withdraw(first.finding_id, change(withdrawn))).rejects.toThrow(refusalText(409));
   const rights = await c.create({ ...content, finding_id: null, idempotency_key: crypto.randomUUID() });
   const pseudonymised = await c.pseudonymise(rights.finding_id, change(rights));
   expect(pseudonymised.subject_ref).toBe("subject:" + "0".repeat(32));
@@ -71,9 +72,9 @@ it("refuses actual foreign and anonymous sessions without disclosing another own
   const bob = (await actualJson("/api/v1/auth/me") as { id: string }).id, c = client(bob);
   expect(await c.list("", "", 200)).toEqual([]);
   expect(await c.graphs()).toEqual([]);
-  await expect(c.get("finding.alice.0")).rejects.toThrow("404");
-  await expect(c.graph("absent")).rejects.toThrow("404");
-  selectAccount(null); await expect(c.list("", "", 100)).rejects.toThrow("401");
+  await expect(c.get("finding.alice.0")).rejects.toThrow(refusalText(404));
+  await expect(c.graph("absent")).rejects.toThrow(refusalText(404));
+  selectAccount(null); await expect(c.list("", "", 100)).rejects.toThrow(refusalText(401));
 });
 
 it("retains one real account lineage across rotation but rejects a different generation", async () => {
@@ -267,7 +268,7 @@ it("prevents new unaddressable IDs while honestly refusing a real legacy slash I
   const c = client(), original = await c.get("finding.alice.0");
   const legacy = await actualJson("/api/v1/evidence-findings", JSON.stringify({ ...parseContent(original), finding_id: "finding.legacy/path", idempotency_key: crypto.randomUUID() })) as Finding;
   expect(legacy.finding_id).toBe("finding.legacy/path");
-  await expect(c.get(legacy.finding_id)).rejects.toThrow("404");
+  await expect(c.get(legacy.finding_id)).rejects.toThrow(refusalText(404));
   const reserved = await actualJson("/api/v1/evidence-findings", JSON.stringify({ ...parseContent(original), finding_id: "aggregate", idempotency_key: crypto.randomUUID() })) as Finding;
   expect(reserved.finding_id).toBe("aggregate");
   await expect(c.get(reserved.finding_id)).rejects.toThrow("Invalid evidence findings response");

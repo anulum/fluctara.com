@@ -9,6 +9,7 @@
 import { boundedAbortSignal, combineAbortSignals } from "../abort-signals";
 import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
 import { authenticatedFetch, authenticatedJson } from "../api";
+import { refusalText } from "../failure-text";
 import { LISTENING_ADMISSION_HEADER } from "../ambient/api";
 import { sessionEpoch } from "../session-transition";
 import {
@@ -205,7 +206,7 @@ export class SleepClient {
     });
     bounded.throwIfAborted();
     if (sessionEpoch() !== epoch) throw new Error("Sleep journal account changed");
-    if (!response.ok) throw new Error(`Sleep audio render refused (${response.status})`);
+    if (!response.ok) throw new Error(`The sleep audio could not be rendered. ${refusalText(response.status)}`);
 
     const contentType = (response.headers.get("content-type") ?? "").trim().toLowerCase();
     if (!contentType.startsWith("audio/wav")) {

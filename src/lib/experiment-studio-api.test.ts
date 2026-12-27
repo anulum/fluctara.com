@@ -139,9 +139,9 @@ describe("double-blind studies", () => {
       "the ticket does not open this period today",
     );
     fetcher.mockResolvedValueOnce(new Response("down", { status: 503 }));
-    await expect(experimentStudioApi.blindedAudio("s", 1, "t")).rejects.toThrow("could not be loaded (503)");
+    await expect(experimentStudioApi.blindedAudio("s", 1, "t")).rejects.toThrow("The session sound could not be loaded. The server cannot answer at the moment.");
     fetcher.mockResolvedValueOnce(Response.json({ detail: 7 }, { status: 500 }));
-    await expect(experimentStudioApi.blindedAudio("s", 1, "t")).rejects.toThrow("could not be loaded (500)");
+    await expect(experimentStudioApi.blindedAudio("s", 1, "t")).rejects.toThrow("The session sound could not be loaded. The server cannot answer at the moment.");
   });
 
   it("names the arms of either design", () => {

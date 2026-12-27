@@ -7,6 +7,7 @@
 // Fluctara — Studio request provenance and returned audio inspection
 import type { StudioParameter } from "./studio-projects";
 import { API_BASE } from "./config";
+import { refusalText } from "./failure-text";
 import { GENERATORS, type GeneratorSpec, type Quality } from "./generators";
 
 /** Relevant JSON Schema constraints supplied by the actual server request model. */
@@ -55,7 +56,7 @@ export interface RenderedAudio {
 /** Fetch request schemas; incompatible or incomplete schemas cannot enable rendering. */
 export async function loadGeneratorConstraints(signal: AbortSignal): Promise<GeneratorConstraints> {
   const response = await fetch(`${API_BASE}/api/v1/audio/generators`, { credentials: "include", signal });
-  if (!response.ok) throw new Error(`Generator settings are unavailable (${response.status}).`);
+  if (!response.ok) throw new Error(`The generator settings could not be loaded. ${refusalText(response.status)}`);
   const value = await response.json();
   if (value?.schema_version !== "audio-generators.v1") throw new Error("Unsupported generator settings version.");
   const result: Record<string, Record<string, ParameterConstraint>> = {};

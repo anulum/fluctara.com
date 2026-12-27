@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DiscreteMultichannelHost } from "@/lib/audio-graph";
+import { failureText } from "@/lib/failure-text";
 import {
   availableStereoChannelPairs,
   MULTICHANNEL_ROUTE_VERSION,
@@ -336,11 +337,7 @@ export function TactileStemPanel({
       );
       selectSink(picked.sinkId);
     } catch (cause) {
-      setError(
-        cause instanceof Error && cause.message
-          ? cause.message
-          : "Audio output selection was cancelled.",
-      );
+      setError(failureText(cause, "Audio output selection was cancelled."));
     }
   };
 
@@ -498,7 +495,7 @@ export function TactileStemPanel({
         !mountedRef.current ||
         (cause instanceof Error && cause.name === "AbortError");
       if (!isCancelled) {
-        setError((cause as Error).message);
+        setError(failureText(cause, "The tactile output could not be started. Reload the page and try again."));
       }
     } finally {
       if (startAbortRef.current === abortController) {

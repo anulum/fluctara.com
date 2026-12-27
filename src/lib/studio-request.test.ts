@@ -27,7 +27,7 @@ describe("Studio server constraints", () => {
     await loadGeneratorConstraints(signal);
     expect(transport.mock.calls[0][1]).toMatchObject({ signal, credentials: "include" });
     transport.mockResolvedValueOnce(new Response("", { status: 503 }));
-    await expect(loadGeneratorConstraints(signal)).rejects.toThrow("503");
+    await expect(loadGeneratorConstraints(signal)).rejects.toThrow("The generator settings could not be loaded. The server cannot answer at the moment.");
   });
 
   it.each([null, {}, { schema_version: "audio-generators.v2" }])("refuses incompatible schema %j", async (schema) => {

@@ -83,7 +83,7 @@ describe("cosmicLabApi", () => {
       json: vi.fn().mockResolvedValue({ detail: { code: "offline" } }),
     });
     await expect(cosmicLabApi.bundle("lab.1")).rejects.toThrow(
-      "Lab download failed (503)",
+      "The file could not be downloaded. The server cannot answer at the moment.",
     );
 
     transport.authenticatedFetch.mockResolvedValueOnce({
@@ -92,7 +92,7 @@ describe("cosmicLabApi", () => {
       json: vi.fn().mockRejectedValue(new Error("not JSON")),
     });
     await expect(cosmicLabApi.bundle("lab.1")).rejects.toThrow(
-      "Lab download failed (500)",
+      "The file could not be downloaded. The server cannot answer at the moment.",
     );
   });
 });

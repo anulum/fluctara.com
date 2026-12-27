@@ -455,7 +455,7 @@ describe("fetchResonanceCardKeys & mintResonanceCard", () => {
     );
 
     fetchMock.mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
-    await expect(fetchResonanceCardKeys()).rejects.toThrow("503");
+    await expect(fetchResonanceCardKeys()).rejects.toThrow("The verification keys could not be loaded. The server cannot answer at the moment.");
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ schema_version: "bad" }), { status: 200 }));
     await expect(fetchResonanceCardKeys()).rejects.toThrow("malformed");

@@ -245,7 +245,7 @@ describe("Studio request lifecycle", () => {
     await openStudio(); await generate();
     transport.mockResolvedValueOnce(new Response("", { status: 503 }));
     fireEvent.click(screen.getByRole("button", { name: "Generate" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("503");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The audio could not be generated. The server cannot answer at the moment.");
     expect(screen.getByRole("heading", { name: /revision 1/ })).toBeVisible();
     await generate();
     await screen.findByRole("heading", { name: /revision 3/ });

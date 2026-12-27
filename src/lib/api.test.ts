@@ -691,7 +691,7 @@ describe("error handling", () => {
         throw new Error("no json");
       },
     }) as unknown as typeof fetch;
-    await expect(api.protocols()).rejects.toThrow("500");
+    await expect(api.protocols()).rejects.toThrow("The server cannot answer at the moment.");
   });
 });
 
@@ -1638,7 +1638,7 @@ it("waits for an in-flight refresh before logout and blocks background rotation 
   await expect(api.mfaStatus()).rejects.toThrow("Not authenticated");
   expect(events.filter((path) => path.endsWith("/refresh"))).toHaveLength(1);
   expect(events).not.toContain("/api/v1/auth/logout");
-  const rejectedOldRequest = expect(initial).rejects.toThrow("Request failed (401)");
+  const rejectedOldRequest = expect(initial).rejects.toThrow("Your sign-in has ended. Sign in again.");
   releaseRefresh();
   await Promise.all([rejectedOldRequest, logout]);
   expect(events.filter((path) => path === "/api/v1/auth/me")).toHaveLength(1);
@@ -1709,7 +1709,7 @@ describe("session transitions follow server answers", () => {
     const listener = vi.fn();
     const stop = subscribeSessionChanges(listener);
     mockFetch({ status: 503 });
-    await expect(api[operation]()).rejects.toThrow("Request failed (503)");
+    await expect(api[operation]()).rejects.toThrow("The server cannot answer at the moment.");
     expect(sessionEpoch()).not.toBe("initial");
     expect(listener).toHaveBeenCalledOnce();
     stop();

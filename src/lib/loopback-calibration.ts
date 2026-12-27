@@ -8,6 +8,7 @@
 
 import { pauseEveryAudioSession } from "./audio-session-bus";
 import { SILENCE_SETTLE_MS } from "./calibration-audio";
+import { failureText } from "./failure-text";
 import type { AudioLoopbackComponent, AudioLoopbackProbeKind } from "./calibration-passport-contracts";
 import { analyzeLoopbackCaptureWithWasm, buildLoopbackProbeStimulus, type BuildLoopbackProbeOptions, type LoopbackProbeStimulus } from "./loopback-wasm";
 import { bindContextOutputSink, listAudioOutputSinks, verifyBoundSinkUnchanged } from "./loopback-sinks";
@@ -704,10 +705,7 @@ export async function runGuidedAcousticLoopback(
           }
         })
         .catch((err: unknown) => {
-          const reason =
-            err instanceof Error && err.message.length > 0
-              ? err.message
-              : "Audio output devices changed while loopback capture was in progress";
+          const reason = failureText(err, "Audio output devices changed while loopback capture was in progress");
           if (sinkInvalidatedReason === null) {
             sinkInvalidatedReason = reason;
           }

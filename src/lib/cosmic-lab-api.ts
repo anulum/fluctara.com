@@ -6,6 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Typed Experimental Lab API client
 import { authenticatedFetch, authenticatedJson, type CosmicRecord } from "./api";
+import { refusalText, statedReason } from "./failure-text";
 
 /** User-authored note category retained inside an immutable Lab revision. */
 export type LabAnnotationKind = "note" | "observation" | "limitation";
@@ -94,14 +95,7 @@ export interface LabDeletionResult {
 async function download(path: string): Promise<Blob> {
   const response = await authenticatedFetch(path);
   if (!response.ok) {
-    let detail = `Lab download failed (${response.status})`;
-    try {
-      const body = (await response.json()) as { detail?: unknown };
-      if (typeof body.detail === "string") detail = body.detail;
-    } catch {
-      // Keep the bounded status error for a non-JSON response.
-    }
-    throw new Error(detail);
+    throw new Error(await statedReason(response) ?? `The file could not be downloaded. ${refusalText(response.status)}`);
   }
   return response.blob();
 }

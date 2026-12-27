@@ -9,6 +9,7 @@ import { boundedAbortSignal, combineAbortSignals } from "./abort-signals";
 import { API_REQUEST_TIMEOUT_MS } from "./api-request-deadline";
 import { csrfToken } from "./api";
 import { API_BASE } from "./config";
+import { refusalText, statedReason } from "./failure-text";
 import { carrierLevelFromHeaders, type CarrierLevel } from "./level-targeting";
 
 /** A render's audio together with what its response named about the carrier (tonal renders only). */
@@ -105,16 +106,8 @@ export class AudioResourceError extends Error {
 
 async function refusal(response: Response): Promise<AudioResourceError> {
   const retryAfter = Number(response.headers.get("Retry-After"));
-  return new AudioResourceError(await failureMessage(response), response.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
-}
-
-async function failureMessage(response: Response): Promise<string> {
-  let message = `Audio resources unavailable (${response.status}).`;
-  try {
-    const failure: unknown = await response.json();
-    if (object(failure) && typeof failure.detail === "string") message = failure.detail;
-  } catch { /* Keep the HTTP status when an intermediary returned a non-JSON error. */ }
-  return message;
+  const message = await statedReason(response) ?? `Your stored audio is not available. ${refusalText(response.status)}`;
+  return new AudioResourceError(message, response.status, Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null);
 }
 
 /** Check capacity data before displaying a remaining allowance. */

@@ -185,9 +185,9 @@ describe("functional harmonic carriers and velvet-pink envelopes", () => {
     expect(dose.status).toBe("nominal");
 
     vi.stubGlobal("fetch", vi.fn(async () => new Response("err", { status: 422 })));
-    await expect(fetchFunctionalCarrierCatalogue()).rejects.toThrow("HTTP 422");
-    await expect(renderServerFunctionalCarrierWav({})).rejects.toThrow("HTTP 422");
-    await expect(projectServerAcousticDose(78, 1)).rejects.toThrow("HTTP 422");
+    await expect(fetchFunctionalCarrierCatalogue()).rejects.toThrow("The functional carriers could not be loaded. The server did not accept this.");
+    await expect(renderServerFunctionalCarrierWav({})).rejects.toThrow("The functional carrier could not be rendered. The server did not accept this.");
+    await expect(projectServerAcousticDose(78, 1)).rejects.toThrow("The acoustic dose could not be calculated. The server did not accept this.");
   });
 
   it("keeps the ceiling when the true peak lies between samples at either buffer edge", () => {

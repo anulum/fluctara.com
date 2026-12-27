@@ -24,6 +24,7 @@ import {
 } from "../session-transition";
 import { API_BASE } from "../config";
 import { withDeferredResponseDeadline, withRequestDeadline } from "../api-request-deadline";
+import { reasonIn, refusalText } from "../failure-text";
 
 // Auth is carried by httpOnly cookies set by the backend (not readable by JS, so
 // XSS cannot steal the session). The only auth value JS touches is the readable
@@ -274,18 +275,11 @@ export function planRefused(error: unknown): boolean {
 /** Parse a JSON response, turning an error status into an error with the server's detail. */
 async function readJsonResponse<T>(path: string, res: Response, signal: AbortSignal): Promise<T> {
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
+    let detail = refusalText(res.status);
     try {
-      const body = (await res.json()) as { detail?: unknown };
-      if (typeof body.detail === "string") detail = body.detail;
-      else if (
-        typeof body.detail === "object" &&
-        body.detail !== null &&
-        "message" in body.detail &&
-        typeof body.detail.message === "string"
-      ) {
-        detail = body.detail.message;
-      } else if (body.detail) detail = JSON.stringify(body.detail);
+      const body = (await res.json()) as { detail?: unknown } | null;
+      // A structured detail stays readable for the callers that ask for its code.
+      detail = reasonIn(body) ?? (body?.detail ? JSON.stringify(body.detail) : detail);
     } catch {
       /* non-JSON error body */
     }
@@ -304,7 +298,7 @@ export function requestBlob(path: string): Promise<Blob> {
     const res = await requestResponse(path, { signal }, true);
     if (!res.ok) {
       discardBody(res);
-      throw new Error(`Export failed (${res.status})`);
+      throw new Error(`The export could not be downloaded. ${refusalText(res.status)}`);
     }
     restartDeadline();
     if (!res.body) return res.blob();

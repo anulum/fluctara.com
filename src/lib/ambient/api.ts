@@ -8,13 +8,14 @@
 
 import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
 import { authenticatedFetch } from "../api";
+import { refusalText } from "../failure-text";
 import { MAX_PACKET_BYTES, validateAmbientRequest } from "./contracts";
 import type { AmbientAnyRequest, AmbientChunk, AmbientSource } from "./contracts";
 import { AmbientIntegrityError, parseAmbientPacket } from "./packet";
 
 /** Non-transient HTTP refusal; exposed without server response bodies or credentials. */
 export class AmbientHttpError extends Error {
-  constructor(public readonly status: number) { super(`Ambient audio unavailable (HTTP ${status}).`); }
+  constructor(public readonly status: number) { super(`The ambient sound is not available. ${refusalText(status)}`); }
 }
 
 function delay(ms: number, signal: AbortSignal): Promise<void> {

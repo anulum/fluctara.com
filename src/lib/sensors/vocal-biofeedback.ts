@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Local-only vocal toning and Bhramari humming WASM worklet driver
 
-import { failureText } from "@/lib/failure-text";
+import { failureText, refusalText } from "@/lib/failure-text";
 import {
   ModuleIntegrityError,
   verifyRuntimeModule,
@@ -308,7 +308,7 @@ function rampParam(param: RampedParamLike, target: number, now: number, durS: nu
 async function defaultCompileWasm(url: string, fetcher?: IntegrityFetcher): Promise<WebAssembly.Module> {
   const load = fetcher ?? fetch;
   const resp = await load(url);
-  if (!resp.ok) throw new Error(`Failed to fetch verified WASM module (${resp.status})`);
+  if (!resp.ok) throw new Error(`The voice analysis could not be loaded. ${refusalText(resp.status)}`);
   return WebAssembly.compile(await resp.arrayBuffer());
 }
 

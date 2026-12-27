@@ -8,6 +8,7 @@
 import { createServer, type ServerResponse } from "node:http";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { nativePackets } from "../../../tests/ambient/fixtures";
+import { refusalText } from "../failure-text";
 import type { AmbientSource } from "./contracts";
 import { HANGING_STEP_MS } from "../../../config/test/limits";
 let revalidateAmbientSource: typeof import("./source").revalidateAmbientSource;
@@ -83,7 +84,7 @@ it.each([null, [], true, 3, "text"].map((value) => [value]))("rejects non-record
 
 it.each([403, 404, 410, 429, 503])("does not silently retry HTTP %s during resume", async (status) => {
   reply = (response) => response.writeHead(status).end("private diagnostic");
-  await expect(revalidateAmbientSource(source, new AbortController().signal)).rejects.toThrow(`HTTP ${status}`);
+  await expect(revalidateAmbientSource(source, new AbortController().signal)).rejects.toThrow(refusalText(status));
   expect(requests).toHaveLength(1);
 });
 

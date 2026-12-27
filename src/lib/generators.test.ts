@@ -98,7 +98,7 @@ describe("generateAudio", () => {
 
   it("throws when generation fails", async () => {
     mockFetch(500);
-    await expect(generateAudio("chaos", {})).rejects.toThrow("500");
+    await expect(generateAudio("chaos", {})).rejects.toThrow("The audio could not be generated. The server cannot answer at the moment.");
   });
   it("posts a queued generator outside the audio prefix to its own path", async () => {
     const fn = mockFetch(200);

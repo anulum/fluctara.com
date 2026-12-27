@@ -124,9 +124,9 @@ function loadCatalogueProtocols(epoch: number): void {
         loadingProtocols: false,
       });
     })
-    .catch((cause: Error) => {
+    .catch((cause: unknown) => {
       if (epoch !== catalogueEpoch) return;
-      set({ error: cause.message, loadingProtocols: false });
+      set({ error: failureText(cause, "The protocols could not be loaded. Reload the page."), loadingProtocols: false });
     });
 }
 

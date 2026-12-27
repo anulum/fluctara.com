@@ -153,7 +153,7 @@ describe("ambient preferences and catalogue governance", () => {
     );
 
     vi.stubGlobal("fetch", vi.fn(async () => new Response("err", { status: 503 })));
-    await expect(fetchAmbientCatalogue()).rejects.toThrow("HTTP 503");
+    await expect(fetchAmbientCatalogue()).rejects.toThrow("The ambient sounds could not be loaded. The server cannot answer at the moment.");
 
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ sources: "bad" })));
     await expect(fetchAmbientCatalogue()).rejects.toThrow("Invalid ambient catalogue payload");
@@ -232,7 +232,7 @@ describe("ambient preferences and catalogue governance", () => {
         new AbortController().signal,
         "adm-8h-xyz",
       ),
-    ).rejects.toThrow("HTTP 404");
+    ).rejects.toThrow("This is no longer available. Reload the page.");
     const headers = new Headers(capturedHeaders);
     expect(headers.get(LISTENING_ADMISSION_HEADER)).toBe("adm-8h-xyz");
   });

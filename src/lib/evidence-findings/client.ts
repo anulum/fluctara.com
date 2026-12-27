@@ -8,6 +8,7 @@
 import { boundedAbortSignal } from "../abort-signals";
 import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
 import { authenticatedFetch } from "../api";
+import { refusalText } from "../failure-text";
 import { sessionEpoch } from "../session-transition";
 import type { Correction, Create, Finding, LifecycleChange } from "./contracts";
 import { requireAddressableCreateId } from "./contracts";
@@ -60,7 +61,7 @@ export class FindingsClient {
     try {
       const response = await Promise.race([operation, aborted]);
       signal.throwIfAborted();
-      if (!response.ok) throw new Error(`Evidence findings request refused (${response.status})`);
+      if (!response.ok) throw new Error(`The evidence request did not succeed. ${refusalText(response.status)}`);
       if (!response.body) throw new Error("Evidence findings response is empty");
       reader = response.body.getReader();
       const chunks: Uint8Array[] = [];
