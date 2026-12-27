@@ -152,7 +152,7 @@ it("keeps the full sixty-four-cue editing bound on the original saved audio cloc
   for (let count = 1; count < 64; count++) await add.click();
   await expect.element(add).toBeDisabled();
   await expect.element(page.getByRole("group", { name: "Visual cue 64", exact: true })).toBeVisible();
-  expect(document.querySelectorAll('[role="group"]')).toHaveLength(64);
+  expect(document.querySelectorAll('[role="group"][aria-label^="Visual cue "]')).toHaveLength(64);
 });
 
 it("retains original keys for uncertain identical video input and changes keys when its seed changes", async () => {
