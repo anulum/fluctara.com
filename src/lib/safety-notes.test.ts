@@ -16,16 +16,16 @@ import { ssgfMessages } from "./ssgf/messages";
 
 const notes: Record<string, (language: string) => string[]> = {
   arsis: (language) => {
-    const { limits, reportNote, ratingNote } = arsisMessages(language);
-    return [limits, reportNote, ratingNote];
+    const { limits, reportNote, ratingNote, sourceNote, scalarNote } = arsisMessages(language);
+    return [limits, reportNote, ratingNote, sourceNote, scalarNote];
   },
   cymatics: (language) => [cymaticsMessages(language).limits],
   findings: (language) => [findingMessages(language).limits],
   "neuron model": (language) => [modelMessages(language).limits],
   progress: (language) => [progressMessages(language).limits],
   sleep: (language) => {
-    const { limits, catalogueNote } = sleepMessages(language);
-    return [limits, catalogueNote];
+    const { limits, catalogueNote, cueNote, clockNote } = sleepMessages(language);
+    return [limits, catalogueNote, cueNote, clockNote];
   },
   ssgf: (language) => [ssgfMessages(language).limits],
 };

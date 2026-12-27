@@ -58,7 +58,7 @@ export function Preferences({ value, goals, m, disabled, save }: {
         </select></label>;
       })}
     </fieldset>
-    <details><summary className="min-h-11 cursor-pointer">{m.scalars}</summary><p className="mb-3 text-sm text-muted">{m.scalarNote}</p>
+    <details><summary className="min-h-11 cursor-pointer">{m.scalars}</summary><p lang="en" translate="no" className="mb-3 text-sm text-muted">{m.scalarNote}</p>
       <fieldset disabled={disabled} className="space-y-3">
         {Object.entries(scalars).map(([key, raw]) => <label key={key} className="grid gap-2 text-sm"><span>{key}</span><input className="min-h-11 rounded border border-border bg-background px-3" type="number" step="any" value={raw} onChange={(event) => setScalars({ ...scalars, [key]: event.target.value })} /></label>)}
         <div className="grid gap-3 sm:grid-cols-2"><label className="grid gap-2 text-sm"><span>{m.key}</span><input className="min-h-11 rounded border border-border bg-background px-3" maxLength={128} value={name} onChange={(event) => setName(event.target.value)} /></label>

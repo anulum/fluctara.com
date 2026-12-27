@@ -41,7 +41,7 @@ export function DreamJournal({ rows, value, receipt, m, busy, disabled, run, cho
         <div><dt>{m.ended}</dt><dd>{value.ended_at ? <time dateTime={value.ended_at}>{value.ended_at}</time> : m.open}</dd></div>
         <div><dt>{m.requested}</dt><dd>{value.cue_requests}</dd></div><div><dt>{m.emitted}</dt><dd>0 · {m.noOutput}</dd></div>
         <div><dt>{m.frequency}</dt><dd>{value.target_frequency} Hz · {m[value.frequency_source]}</dd></div><div><dt>{m.rem}</dt><dd>{m.unavailable}</dd></div>
-      </dl><p>{m.cueNote}</p>
+      </dl><p lang="en" translate="no">{m.cueNote}</p>
       {value.ended_at === null ? <div className="space-y-3">
         <button type="button" className="min-h-11 rounded border border-border px-4" disabled={disabled} onClick={() => run({ kind: "cue", id: value.session_id })}>{m.cue}</button>
         <form key={value.session_id} className="space-y-3" onSubmit={(event) => {

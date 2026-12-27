@@ -24,7 +24,7 @@ export function ClockPreferences({ value, rule, m, busy, disabled, run }: {
 }) {
   const [invalid, setInvalid] = useState(false);
   return <section aria-label={m.clock} className="space-y-4 rounded-xl border border-border bg-surface p-5">
-    <h2 className="text-xl font-semibold">{m.clock}</h2><p>{m.clockNote}</p>
+    <h2 className="text-xl font-semibold">{m.clock}</h2><p lang="en" translate="no">{m.clockNote}</p>
     {value ? <p>{m.source}: {m[value.measurement_source]}</p> : <p>{m.unsaved}</p>}
     <form key={value ? JSON.stringify([value.chronotype, value.wake_time, value.sleep_time]) : "unsaved"} className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
       event.preventDefault(); const input = new FormData(event.currentTarget);
