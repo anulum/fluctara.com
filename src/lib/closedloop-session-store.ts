@@ -75,6 +75,8 @@ const INGEST_INTERVAL_MS = 1000;
 const WORKLET_PUMP_MS = 40;
 const RECONNECT_MS = 1000;
 const CLOCK_TICK_MS = 1000;
+/** Readings arrive up to 25 times a second; the page redraws for them at most this often. */
+const READING_REDRAW_MS = 250;
 const MAX_LOG = 8;
 
 export type { ClosedLoopRoutePreset } from "./closedloop-output-routing";
@@ -136,6 +138,8 @@ function buildInitialSnapshot(
 }
 
 let snapshot: ClosedLoopStoreSnapshot = buildInitialSnapshot();
+/** What the pages show: the snapshot of the last redraw, which lags behind it only by readings. */
+let shown: ClosedLoopStoreSnapshot = snapshot;
 const listeners = new Set<() => void>();
 
 // Mutable runtime handles owned outside React so active playback survives navigation to /cymatics.
@@ -147,6 +151,7 @@ let workletTimer: ReturnType<typeof setInterval> | null = null;
 let safetyRampTimer: ReturnType<typeof setInterval> | null = null;
 let clockTimer: ReturnType<typeof setInterval> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let redrawTimer: ReturnType<typeof setTimeout> | null = null;
 let audioClaim: AudioSessionClaim | null = null;
 let liveSourceReg: LiveSharedAudioRegistration | null = null;
 let wantRunning = false;
@@ -169,12 +174,28 @@ let nextMountToken = 0;
 const activeMounts = new Set<number>();
 
 function emit(): void {
+  if (redrawTimer) {
+    clearTimeout(redrawTimer);
+    redrawTimer = null;
+  }
+  shown = snapshot;
   for (const listener of [...listeners]) listener();
 }
 
 function patch(partial: Partial<ClosedLoopStoreSnapshot>): void {
   snapshot = { ...snapshot, ...partial };
   emit();
+}
+
+/**
+ * Keep a reading and redraw the pages with it at the next turn.
+ *
+ * A redraw for every reading leaves a slow computer no time for anything else: a click on a link
+ * waits behind the redraws of the page it wants to leave.
+ */
+function patchReading(partial: Partial<ClosedLoopStoreSnapshot>): void {
+  snapshot = { ...snapshot, ...partial };
+  redrawTimer ??= setTimeout(emit, READING_REDRAW_MS);
 }
 
 function clearTimers(): void {
@@ -573,13 +594,13 @@ function pumpWorkletSensors(session: ClosedLoopWorkletSession): void {
   if (!snapshot.bleSession && !snapshot.serialSession) {
     const step = closedLoopDemoStep(snapshot.engineChoice, sampleCursor, snapshot.coherence);
     sampleCursor = step.cursor;
-    if (step.rrMs !== null) patch({ lastRr: step.rrMs });
+    if (step.rrMs !== null) patchReading({ lastRr: step.rrMs });
     if (step.ingest) session.ingestSamples(step.ingest);
     publishSafety(step.safety);
   }
   const snap = session.readTelemetry();
   if (snap !== snapshot.workletTelemetry) {
-    patch({ workletTelemetry: snap });
+    patchReading({ workletTelemetry: snap });
   }
 }
 
@@ -773,7 +794,7 @@ export async function startClosedLoopSession(): Promise<void> {
         outputLatencyOverrideMs: profile.outputLatencyOverrideMs,
         loopbackCalibration: snapshot.loopbackCalibration,
         onTelemetry: (snap) => {
-          if (worklet === session) patch({ workletTelemetry: snap });
+          if (worklet === session) patchReading({ workletTelemetry: snap });
         },
         onTrustFault: (fault) => {
           if (worklet === session) patch({ trustFault: fault });
@@ -791,7 +812,10 @@ export async function startClosedLoopSession(): Promise<void> {
           // A trip is already dark. The ramp clock starts at the first positive decision
           // so a later clear reading cannot jump from 0 to the supervisor scale.
           const first = snapshot.safetyFirstDecisionMs ?? (positive ? performance.now() : null);
-          patch({ safety: decision, safetyFirstDecisionMs: first });
+          // The light and the state of the supervisor act at once; its other values are readings.
+          const acts =
+            decision.optical !== snapshot.safety?.optical || decision.state !== snapshot.safety?.state;
+          (acts ? patch : patchReading)({ safety: decision, safetyFirstDecisionMs: first });
           publishSafetyActuator(decision, first ?? performance.now());
           rememberFlightEntry(decision.flightEntry);
         },
@@ -1112,7 +1136,7 @@ function subscribeClosedLoopStore(listener: () => void): () => void {
 }
 
 function getClosedLoopSnapshot(): ClosedLoopStoreSnapshot {
-  return snapshot;
+  return shown;
 }
 
 const SERVER_SNAPSHOT = buildInitialSnapshot({

@@ -782,6 +782,49 @@ describe("closedloop-session-store", () => {
     }
   });
 
+  it("redraws a page a few times a second for readings and at once for a safety decision", async () => {
+    vi.useFakeTimers();
+    try {
+      let redraws = 0;
+      const { result } = renderHook(() => {
+        redraws += 1;
+        return useClosedLoopStore();
+      });
+      act(() => selectClosedLoopParadigm("rsa_baroreflex"));
+      await act(async () => {
+        await startClosedLoopSession();
+      });
+      const { onTelemetry, onSafety } = workletSpies.lastOptions as {
+        onTelemetry: (reading: object) => void;
+        onSafety: (decision: object) => void;
+      };
+      redraws = 0;
+      // One second of readings, each in a turn of its own as the audio thread delivers them.
+      for (let tick = 1; tick <= 25; tick += 1) {
+        act(() => {
+          onTelemetry({ tick });
+          vi.advanceTimersByTime(40);
+        });
+      }
+      expect(redraws).toBeGreaterThanOrEqual(3);
+      expect(redraws).toBeLessThanOrEqual(6);
+      act(() => vi.advanceTimersByTime(250));
+      expect(result.current.lastRr).not.toBeNull();
+
+      const clear = { optical: 0.8, audio: 1, haptic: 0.5, state: "monitoring" };
+      act(() => onSafety(clear));
+      expect(result.current.safety).toBe(clear);
+      const reading = { ...clear, audio: 0.9 };
+      act(() => onSafety(reading));
+      expect(result.current.safety).toBe(clear);
+      const trip = { ...clear, optical: 0, state: "tripped" };
+      act(() => onSafety(trip));
+      expect(result.current.safety).toBe(trip);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("ends the session when a latched manual stop stops the processor", async () => {
     const { result } = renderHook(() => useClosedLoopStore());
     act(() => selectClosedLoopParadigm("rsa_baroreflex"));

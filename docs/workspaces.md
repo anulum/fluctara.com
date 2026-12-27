@@ -409,6 +409,9 @@ local WebAssembly `AudioWorklet` engine (`public/closedloop-worklet.js`,
 page starts on the local engine (`0.1 Hz RSA`, no `/ws/closedloop` socket) and names the reason
 when it has to fall back to the server macro. The session lives in a module store
 (`src/lib/closedloop-session-store.ts`) and keeps playing while you visit `/cymatics`.
+Readings arrive up to 25 times a second. The page redraws for them at most four times a second, so
+that a slow computer can still open another page. A decision of the safety supervisor about the
+light or its state is shown at once.
 Each Bluetooth or serial connection must finish pairing and replace its previous
 session before samples can affect the display, safety checks, worklet or server.
 Leaving the page cancels pending pairings opened there. Stopping the loop, signing
