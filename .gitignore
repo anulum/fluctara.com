@@ -51,3 +51,4 @@ next-env.d.ts
 
 # Internal reference docs (parity matrix, notes) — not shipped
 docs/internal/
+docs/internal/**
