@@ -40,9 +40,9 @@ it.each([
     socket.write(Buffer.concat([Buffer.from([0x81, refusal.length]), refusal]));
   });
   const { GeometryStream } = await import("./stream");
-  let disconnected!: () => void;
-  const ended = new Promise<void>((done) => { disconnected = done; });
+  let disconnected!: (reason: Error) => void;
+  const ended = new Promise<Error>((done) => { disconnected = done; });
   const stream = await GeometryStream.connect(new AbortController().signal, disconnected);
-  await ended;
+  await expect(ended).resolves.toMatchObject({ name: "RefusedRequestError", status, message });
   await expect(stream.audio(new AbortController().signal)).rejects.toMatchObject({ name: "RefusedRequestError", status, message });
 });

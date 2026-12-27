@@ -118,8 +118,10 @@ export function Workspace({ messages }: { messages: SsgfMessages }) {
       setRest((previous) => append(previous, run)); setNotice("result");
     });
   };
-  const connect = () => void perform("stream:connect", (signal) => GeometryStream.connect(signal, () => {
-    if (mounted.current) setConnected(false);
+  const connect = () => void perform("stream:connect", (signal) => GeometryStream.connect(signal, (reason) => {
+    if (!mounted.current) return;
+    setConnected(false);
+    setNotice(planRefused(reason) ? "planRequired" : "disconnected");
   }), (socket) => {
     connection.current = socket; setStream(empty("connection-stream")); setConnected(true); setNotice("connected");
   });

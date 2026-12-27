@@ -44,7 +44,7 @@ export class GeometryStream {
   private closed = false;
   private refusal: RefusedRequestError | null = null;
 
-  private constructor(private readonly socket: WebSocket, private readonly onDisconnect: () => void) {
+  private constructor(private readonly socket: WebSocket, private readonly onDisconnect: (reason: Error) => void) {
     socket.onmessage = (event: MessageEvent) => {
       try { this.receive(JSON.parse(String(event.data)) as unknown); }
       catch { this.fail(new Error("Invalid SSGF stream response.")); }
@@ -53,8 +53,8 @@ export class GeometryStream {
     socket.onclose = () => this.fail(new Error("SSGF stream disconnected."));
   }
 
-  /** Open one real cookie-authenticated connection, with no initialisation or autoplay. */
-  static connect(signal: AbortSignal, onDisconnect: () => void): Promise<GeometryStream> {
+  /** Open one real cookie-authenticated connection, with no initialisation or autoplay; `onDisconnect` gets the reason of its end. */
+  static connect(signal: AbortSignal, onDisconnect: (reason: Error) => void): Promise<GeometryStream> {
     if (signal.aborted) return Promise.reject(new DOMException("Cancelled", "AbortError"));
     return new Promise((resolve, reject) => {
       const socket = new WebSocket(geometryStreamUrl());
@@ -174,6 +174,6 @@ export class GeometryStream {
     this.socket.onerror = null;
     this.socket.onclose = null;
     this.socket.close();
-    this.onDisconnect();
+    this.onDisconnect(error);
   }
 }

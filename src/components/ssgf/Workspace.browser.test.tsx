@@ -150,3 +150,14 @@ it("reports explicit browser export failures and removes its owned anchor and re
   await expect.poll(() => revoke.mock.calls.length).toBe(1);
   expect(document.querySelector("a[download]")).toBeNull();
 });
+
+it("names the plan when the server refuses the connection to an account without it", async () => {
+  await commands.selectCymaticsAccount(2);
+  render(<Workspace messages={messages} />);
+  await waitFor(() => expect(screen.getByRole("button", { name: messages.save })).toBeEnabled());
+  const stream = screen.getByRole("region", { name: messages.stream });
+  fireEvent.click(button(stream, messages.connect));
+  await screen.findByText(messages.notices.planRequired, { exact: true });
+  await waitFor(() => expect(button(stream, messages.connect)).toBeEnabled());
+  expect(button(stream, messages.initialise)).toBeDisabled();
+});

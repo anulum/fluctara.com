@@ -176,6 +176,18 @@ it("preserves a genuine silent null observation and rewinds on Stop without inve
   expect(audio().paused).toBe(true); expect(audio().currentTime).toBe(0);
 });
 
+it("names the plan when the server refuses the live image to an account without it", async () => {
+  await commands.selectCymaticsAccount(2);
+  render(<AudioFollow base={base} m={m} receive={receive} disabled={false} />);
+  await page.getByLabelText(m.audioFile).upload(localTone(440));
+  await page.getByRole("button", { name: m.play, exact: true }).click();
+  await expect.poll(() => audio().currentTime).toBeGreaterThan(0);
+  await consent().click();
+  await expect.element(page.getByRole("alert")).toHaveTextContent(m.planRequired);
+  await expect.element(consent()).not.toBeChecked();
+  expect(received).toHaveLength(0);
+});
+
 it("revokes follow after an actual transport failure and clears the error on successful explicit retry", async () => {
   render(<AudioFollow base={base} m={m} receive={receive} disabled={false} />);
   await page.getByLabelText(m.audioFile).upload(localTone(440));

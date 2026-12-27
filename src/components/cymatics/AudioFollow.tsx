@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AudioPlayer } from "../AudioPlayer";
 import { QuadratureFieldCanvas } from "./QuadratureFieldCanvas";
+import { planRefused } from "@/lib/api";
 import { cymaticsApi } from "@/lib/cymatics/client";
 import { CymaticsStreamClient } from "@/lib/cymatics/ws-client";
 import { useActiveSharedAudioSource } from "@/lib/shared-audio-player";
@@ -24,7 +25,7 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
   receive: (output: ImageOutput, base: ImageControls) => void; revoke: () => void; current: () => boolean; m: Messages;
 }) {
   const [peak, setPeak] = useState<number | null>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"failed" | "planRequired" | null>(null);
   const [retrying, setRetrying] = useState(false);
   useEffect(() => {
     if (!analyser || !playing || !consent) return;
@@ -55,17 +56,18 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
         confirmedOnce = true;
         transientFailures = 0;
         setRetrying(false);
-        setError(false);
+        setError(null);
         timer = setTimeout(() => void observe(), 1000);
-      } catch {
+      } catch (failure) {
         if (!controller.signal.aborted) {
-          if (confirmedOnce && transientFailures < MAX_TRANSIENT_HICCUPS) {
+          const refused = planRefused(failure);
+          if (!refused && confirmedOnce && transientFailures < MAX_TRANSIENT_HICCUPS) {
             transientFailures += 1;
             setRetrying(true);
             timer = setTimeout(() => void observe(), 250);
           } else {
             setRetrying(false);
-            setError(true);
+            setError(refused ? "planRequired" : "failed");
             revoke();
           }
         }
@@ -83,7 +85,7 @@ function Observation({ analyser, playing, consent, base, receive, revoke, curren
     {playing && !analyser && <p role="status">{m.noAnalyser}</p>}
     <p role="status">{consent && playing ? peak === null ? m.silence : `${m.peak}: ${peak.toFixed(2)} · ${m.following}` : m.stopped}</p>
     {retrying && consent && playing && <p lang="en" translate="no" role="status">{m.retrying}</p>}
-    {error && <p role="alert">{m.failed}</p>}
+    {error && <p role="alert">{m[error]}</p>}
   </div>;
 }
 
