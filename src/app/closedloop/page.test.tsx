@@ -14,6 +14,9 @@ import { endEveryAudioSession } from "@/lib/audio-session-bus";
 import { resetClosedLoopStore, setClosedLoopOutputSinks, useClosedLoopStore } from "@/lib/closedloop-session-store";
 import { clearLocalPresentationLens } from "@/lib/presentation-lens";
 
+/** The store asks for a reading every 40 ms and draws the page at most 250 ms after a new one. */
+const READING_SHOWN_MS = 290;
+
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
   user: { id: "1", email: "a@b.c", display_name: "Tester" } as
@@ -653,7 +656,7 @@ describe("ClosedLoopPage", () => {
         routeRefusal: "route_latency_unmeasured",
         refusalReason: "Previous output latency unmeasured",
       };
-      act(() => vi.advanceTimersByTime(40));
+      act(() => vi.advanceTimersByTime(READING_SHOWN_MS));
 
       expect(workletMockState.ingestSamples).toHaveBeenCalledWith(
         expect.objectContaining({ slotIdx: 0, sampleRateHz: 250 }),
@@ -707,7 +710,7 @@ describe("ClosedLoopPage", () => {
         effectiveRhythmHz: 6.0,
       };
       act(() => workletMockState.onTelemetryCb?.(workletMockState.telemetry!));
-      act(() => vi.advanceTimersByTime(40));
+      act(() => vi.advanceTimersByTime(READING_SHOWN_MS));
       expect(workletMockState.ingestSamples).toHaveBeenCalledWith(
         expect.objectContaining({ slotIdx: 1, sampleRateHz: 250 }),
       );
@@ -738,7 +741,7 @@ describe("ClosedLoopPage", () => {
       });
       expect(screen.getByRole("button", { name: "Unplug BLE sensor" })).toBeInTheDocument();
       workletMockState.ingestSamples.mockClear();
-      act(() => vi.advanceTimersByTime(40));
+      act(() => vi.advanceTimersByTime(READING_SHOWN_MS));
       expect(workletMockState.ingestSamples).not.toHaveBeenCalled();
       expect(screen.getByText("Worklet (Port)")).toBeInTheDocument();
 
@@ -1407,13 +1410,13 @@ describe("ClosedLoopPage", () => {
       await act(async () => {
         await Promise.resolve();
       });
-      act(() => vi.advanceTimersByTime(40));
+      act(() => vi.advanceTimersByTime(READING_SHOWN_MS));
       const panel = screen.getByTestId("closedloop-instrumentation-panel");
       expect(panel).toHaveTextContent("0.64");
       expect(panel).toHaveTextContent("87%");
       expect(panel).toHaveTextContent("1.25 ms (worklet)");
       workletMockState.telemetry = null;
-      act(() => vi.advanceTimersByTime(40));
+      act(() => vi.advanceTimersByTime(READING_SHOWN_MS));
       expect(panel).not.toHaveTextContent("1.25 ms (worklet)");
       expect(panel).not.toHaveTextContent("87%");
     } finally {
