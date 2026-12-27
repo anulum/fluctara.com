@@ -221,6 +221,11 @@ function clearTimers(): void {
   }
 }
 
+/** The light and the state of the supervisor act at once; the other values of a decision are readings. */
+function actsAtOnce(decision: ClosedLoopSafetyDecision, shown: ClosedLoopSafetyDecision | null): boolean {
+  return decision.optical !== shown?.optical || decision.state !== shown?.state;
+}
+
 /** Follow the supervisor haptic scale, ramping the first positive decision instead of jumping. */
 function publishSafetyActuator(decision: ClosedLoopSafetyDecision, firstMs: number): void {
   const optical = decision.optical;
@@ -812,10 +817,8 @@ export async function startClosedLoopSession(): Promise<void> {
           // A trip is already dark. The ramp clock starts at the first positive decision
           // so a later clear reading cannot jump from 0 to the supervisor scale.
           const first = snapshot.safetyFirstDecisionMs ?? (positive ? performance.now() : null);
-          // The light and the state of the supervisor act at once; its other values are readings.
-          const acts =
-            decision.optical !== snapshot.safety?.optical || decision.state !== snapshot.safety?.state;
-          (acts ? patch : patchReading)({ safety: decision, safetyFirstDecisionMs: first });
+          const show = actsAtOnce(decision, snapshot.safety) ? patch : patchReading;
+          show({ safety: decision, safetyFirstDecisionMs: first });
           publishSafetyActuator(decision, first ?? performance.now());
           rememberFlightEntry(decision.flightEntry);
         },

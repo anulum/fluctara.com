@@ -59,6 +59,26 @@ function isPaidMembership(subscription: Subscription | null): boolean {
   return subscription?.status === "active" && subscription.source !== "granted_access";
 }
 
+/**
+ * The page at Polar where the choice of a plan goes on: the member's own page, or a new order.
+ * The demonstration completes the order here and has no such page.
+ */
+async function paymentPage(
+  order: { member: boolean; live: boolean; tier: string; interval: "monthly" | "yearly" },
+  stillHere: () => boolean,
+): Promise<string | null> {
+  if (order.member) return polarPage((await api.membershipPortal()).url, POLAR_PORTAL);
+  const session = await api.createCheckout(order.tier.toUpperCase(), order.interval);
+  if (order.live) return polarPage(session.url, POLAR_CHECKOUT);
+  if (stillHere()) await api.completeCheckout(session.session_id);
+  return null;
+}
+
+/** The account became a member or lost its membership meanwhile. */
+function membershipChanged(refusal: unknown): boolean {
+  return refusal instanceof RefusedRequestError && (refusal.status === 409 || refusal.status === 404);
+}
+
 /** The day of an instant where the reader is, as `YYYY-MM-DD`; a server names it in UTC. */
 function localDay(instant: string): string {
   const at = new Date(instant);
@@ -273,27 +293,21 @@ function MembershipContent() {
       setError(null);
       setBusy(tierName);
       try {
-        if (isMember) {
-          const portal = await api.membershipPortal();
-          if (!activeRef.current) return;
-          window.location.href = polarPage(portal.url, POLAR_PORTAL);
-          redirecting = true;
-          return;
-        }
-        const session = await api.createCheckout(tierName.toUpperCase(), interval);
+        const order = { member: isMember, live, tier: tierName, interval };
+        const page = await paymentPage(order, () => activeRef.current);
         if (!activeRef.current) return;
-        if (live) {
-          window.location.href = polarPage(session.url, POLAR_CHECKOUT);
+        if (page !== null) {
+          window.location.href = page;
           redirecting = true;
           return;
         }
-        await api.completeCheckout(session.session_id);
-        if (activeRef.current) { access.refresh?.(); await refresh(); }
+        access.refresh?.();
+        await refresh();
       } catch (e) {
         if (!activeRef.current) return;
         setError(failureText(e, isMember ? "Could not open your page at Polar" : "Could not start checkout"));
-        // The account became a member or lost its membership meanwhile, so show what it has now.
-        if (e instanceof RefusedRequestError && (e.status === 409 || e.status === 404)) {
+        // Show what the account has now.
+        if (membershipChanged(e)) {
           access.refresh?.();
           await refresh().catch(() => undefined);
         }

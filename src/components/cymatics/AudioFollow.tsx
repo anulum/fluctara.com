@@ -90,6 +90,11 @@ function Observation({ analyser, playing, consent, base, receive, revoke, report
   </div>;
 }
 
+/** Say why the live image ended, until the person starts it again. */
+function EndedNote({ failure, m }: { failure: FollowFailure | null; m: Messages }) {
+  return failure === null ? null : <p role="alert" className="text-sm text-muted">{m[failure]}</p>;
+}
+
 interface ScopedConsent {
   readonly controls: ImageControls;
   readonly sourceKey: string;
@@ -201,7 +206,7 @@ export function AudioFollow({ base, receive, m, disabled }: { base: ImageControl
       <span className="w-12 text-right font-mono">{phaseOffsetDeg}°</span>
     </label>
     {!allowed && <p role="status" className="text-sm text-muted">{m.blocked}</p>}
-    {failure && <p role="alert" className="text-sm text-muted">{m[failure]}</p>}
+    <EndedNote failure={failure} m={m} />
     {usingShared && activeSharedAudio && (
       <div className="space-y-3">
         <p className="text-sm text-muted">Following active session: {activeSharedAudio.title}</p>
