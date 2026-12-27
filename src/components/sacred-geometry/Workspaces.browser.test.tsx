@@ -10,6 +10,7 @@ import {
   SACRED_PATTERNS,
   configureSacredGeometry,
   loadSacredGeometry,
+  toggleSacredSession,
 } from "@/lib/sacred-geometry/client";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
@@ -212,13 +213,14 @@ it("asks for the choice before a typed value opens the live connection", async (
 
 it("keeps the image still while the application reduces motion", async () => {
   await configureSacredGeometry("focus", "thirteen_fold");
+  // The session runs before the page opens: a start on the page empties the canvas between two pictures.
+  await toggleSacredSession(true);
+  document.documentElement.dataset.reduceMotion = "true";
   render(<SacredGeometryWorkspace />);
   const canvas = (await screen.findByTestId("sacred-geometry-canvas")) as HTMLCanvasElement;
   const pixels = () => canvas.getContext("2d")!.getImageData(0, 0, 128, 128).data;
   const drawn = () => expect(pixels().some((value) => value !== 0)).toBe(true);
-  document.documentElement.dataset.reduceMotion = "true";
   try {
-    await button("Start session").click();
     await screen.findByText("Stop session");
     await waitFor(drawn);
     const still = canvas.toDataURL();
