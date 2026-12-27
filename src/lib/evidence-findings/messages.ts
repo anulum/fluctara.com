@@ -208,7 +208,7 @@ export interface FindingMessages {
 }
 const sk: FindingMessages = {
   title: "Evidencia nálezov", intro: "Uchovaj pozorovania, negatívne výsledky a opravy spolu s pôvodnými zdrojmi.",
-  limits: "Nálezy sú hlásené pozorovania, nie nezávislé overenie ani diagnóza. Návrhy preskúmania nemenia tvrdenia a neposielajú upozornenia. Nezadávaj mená, kontakty ani klinické príbehy.",
+  limits: en.limits,
   checking: "Overujem účet…", signIn: "Prihlás sa a zobraz svoje nálezy", loading: "Načítavam tvoje nálezy…", busy: "Spracúvam…", cancel: "Zrušiť operáciu",
   failed: "Operáciu sa nepodarilo dokončiť. Skontroluj polia a pripojenie, potom ju výslovne zopakuj alebo obnov záznam. Prerušený zápis už môže byť uložený; pred zmenou obnov záznam. Konflikt vyžaduje aktuálnu revíziu. Oprava musí zmeniť obsah; zmenený zdrojový graf ju môže odmietnuť.",
   refresh: "Obnoviť nálezy", empty: "Týmto filtrom nezodpovedá žiadny nález.", all: "Všetky", kind: "Druh nálezu", concern: "Priorita preskúmania", limit: "Najviac záznamov (1–200)", filter: "Použiť filtre",

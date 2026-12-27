@@ -160,7 +160,7 @@ export type SsgfMessages = typeof en;
 const sk: SsgfMessages = {
   lab: "Experimentálne laboratórium", title: "SSGF geometrické laboratórium", signIn: "Prihlásiť sa do laboratória", waitAuth: "Overuje sa účet…",
   intro: "Preskúmajte simuláciu geometrie so šestnástimi vrstvami a presným seedom. Porovnajte vypočítanú koherenciu, spektrálne údaje a náklady modelu a prezrite zvukový zámer.",
-  limits: "Numerická simulácia: výsledky nie sú fyziologické merania ani klinické účinky. Zvukový zámer nevytvára zvuk. Geometria je dočasná; ukladajú sa iba nastavenia.",
+  limits: en.limits,
   controls: "Ovládanie geometrie", layers: "Vrstvy: 16", learning: "Miera učenia (0–1)", micro: "Mikroiterácie (1–100)", noise: "Miera šumu (0–1)",
   seed: "Nezáporný 64-bitový seed", seedHint: "Celé desiatkové číslo od 0 do 18446744073709551615, bez úvodných núl.",
   pgbo: "Zapnúť operátor fázovo-geometrického mosta", outer: "Vonkajšie cykly na operáciu (1–100)",

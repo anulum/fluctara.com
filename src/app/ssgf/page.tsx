@@ -25,7 +25,7 @@ export default function SsgfPage() {
         <p className="text-xs font-medium uppercase tracking-[0.2em] text-accent">{messages.lab}</p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight">{messages.title}</h1>
         <p className="mt-4 max-w-3xl leading-7 text-muted">{messages.intro}</p>
-        <p className="mt-3 rounded-lg border border-border bg-surface p-4 text-sm leading-6 text-muted">{messages.limits}</p>
+        <p lang="en" translate="no" className="mt-3 rounded-lg border border-border bg-surface p-4 text-sm leading-6 text-muted">{messages.limits}</p>
       </header>
       {!hydrated ? <p role="status">{messages.waitAuth}</p> : user ? <Workspace key={user.id} messages={messages} /> :
         <Link href="/login" className="inline-flex min-h-11 items-center rounded-lg bg-accent px-4 font-medium text-background">{messages.signIn}</Link>}

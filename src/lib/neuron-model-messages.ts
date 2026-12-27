@@ -195,7 +195,7 @@ export type ModelMessages = typeof EN;
 const SK: ModelMessages = {
   title: "Model jedného neurónu", lab: "Numerické laboratórium",
   intro: "Preskúmajte normalizovaný model neurónu typu leaky integrate-and-fire. Zmeňte vstup, zopakujte simuláciu s rovnakým semienkom a porovnajte syntetické fázové zosúladenie.",
-  limits: "Ide o syntetické štatistiky modelu v ľubovoľných jednotkách. Nemeria sa mozgový signál, nespúšťa sa zariadenie ani zvuk a výsledky nepreukazujú osobný alebo klinický prínos.",
+  limits: EN.limits,
   controls: "Nastavenia jednej simulácie", seed: "Semienko pre opakovanie", seedHint: "Celé číslo od 0 do 18446744073709551615. Uloží a exportuje sa presný zápis.",
   clockHint: "Krok nesmie byť dlhší než časová konštanta; najviac 100 000 krokov na simuláciu. Šum predstavuje syntetickú difúziu v jednotkách modelu na √ms.",
   fields: { entrainment_freq_hz: "Frekvencia vstupu (Hz)", duration_s: "Trvanie (s)", amplitude: "Maximum vstupu (jednotky modelu/ms)", tau_mem: "Časová konštanta (ms)", noise_std: "Miera šumu", dt_ms: "Časový krok (ms)" },

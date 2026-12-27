@@ -18,7 +18,7 @@ export default function SleepPage() {
   const { user, hydrated } = useAuth(), m = sleepMessages(useInterfaceLanguage());
   return <div className="flex-1"><AppHeader /><main className="mx-auto max-w-4xl space-y-6 px-5 py-8 sm:px-6">
     <header><h1 className="text-3xl font-semibold">{m.title}</h1><p className="mt-3 text-muted">{m.intro}</p>
-      <p className="mt-3 rounded-lg border border-border p-4 text-sm">{m.limits}</p></header>
+      <p lang="en" translate="no" className="mt-3 rounded-lg border border-border p-4 text-sm">{m.limits}</p></header>
     {!hydrated ? <p role="status">{m.checking}</p> : user ? <Workspace key={user.id} account={user.id} m={m} /> : <Link href="/login" className="inline-flex min-h-11 items-center text-accent underline">{m.signIn}</Link>}
   </main></div>;
 }

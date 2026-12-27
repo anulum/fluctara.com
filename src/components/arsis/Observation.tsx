@@ -17,7 +17,7 @@ export function Observation({ protocol, m, disabled, record, rate }: {
   const [duration, setDuration] = useState(String(protocol.duration_minutes)); const [completed, setCompleted] = useState(false);
   const [score, setScore] = useState(""); const [error, setError] = useState(false);
   return <section aria-label={m.report} className="space-y-5 rounded-xl border border-border bg-surface p-5">
-    <h2 className="text-xl font-semibold">{m.report}</h2><p className="text-sm text-muted">{m.reportNote}</p>{error && <p role="alert">{m.invalid}</p>}
+    <h2 className="text-xl font-semibold">{m.report}</h2><p lang="en" translate="no" className="text-sm text-muted">{m.reportNote}</p>{error && <p role="alert">{m.invalid}</p>}
     <form className="space-y-3" onSubmit={(event) => {
       event.preventDefault();
       try { if (!duration.trim()) throw new Error(m.invalid); record({ protocol, duration_minutes: numeric(Number(duration), 1, 60, true), completed }); setError(false); } catch { setError(true); }
@@ -29,7 +29,7 @@ export function Observation({ protocol, m, disabled, record, rate }: {
     <form className="space-y-3 border-t border-border pt-5" onSubmit={(event) => {
       event.preventDefault();
       try { if (!score) throw new Error(m.invalid); rate(numeric(Number(score), 0, 1)); setError(false); } catch { setError(true); }
-    }}><h3 className="font-medium">{m.rating}</h3><p className="text-sm text-muted">{m.ratingNote}</p>
+    }}><h3 className="font-medium">{m.rating}</h3><p lang="en" translate="no" className="text-sm text-muted">{m.ratingNote}</p>
       <fieldset disabled={disabled} className="space-y-3"><label className="grid max-w-xs gap-2 text-sm"><span>{m.rating}</span><select aria-label={m.rating} className="min-h-11 rounded border border-border bg-background px-3" required value={score} onChange={(event) => setScore(event.target.value)}><option value="">{m.chooseRating}</option>{[0, 0.25, 0.5, 0.75, 1].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
         <button type="submit" className="min-h-11 rounded border border-border px-4">{m.rate}</button>
       </fieldset>

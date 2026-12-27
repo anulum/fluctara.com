@@ -62,6 +62,6 @@ export function SleepRecords({ rows, value, catalogue, m, busy, disabled, run }:
         {stageLabel(row.stage, m)} · {row.duration_min} min · <time dateTime={row.at}>{row.at}</time> · {m[row.measurement_source ?? "legacy_unknown"]}
       </li>)}</ol>
     </article>}
-    <details><summary className="min-h-11 cursor-pointer">{m.catalogue}</summary><p>{m.catalogueNote}</p><ul>{STAGES.map((stage) => <li key={stage}>{stageLabel(stage, m)}: {catalogue[stage].low_hz}–{catalogue[stage].high_hz} Hz</li>)}</ul></details>
+    <details><summary className="min-h-11 cursor-pointer">{m.catalogue}</summary><p lang="en" translate="no">{m.catalogueNote}</p><ul>{STAGES.map((stage) => <li key={stage}>{stageLabel(stage, m)}: {catalogue[stage].low_hz}–{catalogue[stage].high_hz} Hz</li>)}</ul></details>
   </section>;
 }

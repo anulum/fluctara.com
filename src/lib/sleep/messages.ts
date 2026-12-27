@@ -89,7 +89,7 @@ export type Messages = { [K in keyof typeof EN]: string };
 // Use the English source for safety and consent until a translation is reviewed.
 const SK: Messages = {
   title: "Spánkový a snový denník", intro: "Uchovaj vlastné nahlásené fázy, snové poznámky a preferované časy.",
-  limits: "Ide o tvoje vyjadrenia. Nie je pripojená detekcia spánku, overené skóre kvality ani výstup podnetov. Tóny a časové úseky sú neoverené redakčné návrhy.",
+  limits: EN.limits,
   signIn: "Prihlásiť sa", checking: "Overujem tvoj účet…", loading: "Načítavam uložený denník…", busy: "Prosím, počkaj…",
   refresh: "Načítať uložené údaje", cancel: "Prestať čakať", cancelled: "Čakanie skončilo. Odoslaný zápis už môže byť uložený.",
   failed: "Operáciu sa nepodarilo potvrdiť. Zobrazené údaje môžu byť neaktuálne; načítaj uložené údaje znova.",
@@ -103,7 +103,7 @@ const SK: Messages = {
   started: "Začiatok záznamu", ended: "Dokončenie záznamu", open: "Otvorený záznam", history: "Všetky nahlásené fázy",
   deep: "Nahlásené minúty N3", remMinutes: "Nahlásené minúty REM", score: "Overené skóre spánku", unavailable: "Nedostupné",
   user_report: "Nahlásené tebou", legacy_unknown: "Staršie údaje s neznámym pôvodom", source: "Pôvod záznamu",
-  catalogue: "Deklarovaný katalóg tónov (Hz)", catalogueNote: "Ide o redakčné rozsahy tónov, nie merané EEG alebo liečebné ciele.",
+  catalogue: "Deklarovaný katalóg tónov (Hz)", catalogueNote: EN.catalogueNote,
   dreams: "Snový denník", emptyDreams: "V načítanom zozname nie sú snové záznamy.", intent: "Zámer denníka (staršie názvy)",
   startDream: "Vytvoriť snový záznam", chooseDream: "Vybrať snový záznam", cue: "Zaznamenať zámer podnetu", cueNote: "Zaznamená sa iba požiadavka. Nevydáva sa zvukový, svetelný ani haptický podnet.",
   requested: "Zaznamenané zámery", emitted: "Vydané podnety", narrative: "Tvoj opis sna", narrativeLimit: "Najviac 8000 znakov Unicode. Dokončenie opis uzamkne.",

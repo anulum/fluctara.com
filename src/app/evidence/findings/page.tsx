@@ -23,7 +23,7 @@ export default function EvidenceFindingsPage() {
   const { user, hydrated } = useAuth(), language = useInterfaceLanguage(), m = findingMessages(language);
   const generation = useSyncExternalStore(subscribeSessionChanges, findingSessionGeneration, serverGeneration);
   return <div className="flex-1"><AppHeader /><main className="mx-auto max-w-5xl space-y-6 px-5 py-8 sm:px-6">
-    <header><h1 className="text-3xl font-semibold">{m.title}</h1><p className="mt-3 text-muted">{m.intro}</p><p className="mt-3 rounded-lg border border-border p-4 text-sm">{m.limits}</p></header>
+    <header><h1 className="text-3xl font-semibold">{m.title}</h1><p className="mt-3 text-muted">{m.intro}</p><p lang="en" translate="no" className="mt-3 rounded-lg border border-border p-4 text-sm">{m.limits}</p></header>
     {!hydrated ? <p role="status">{m.checking}</p> : user ? <Workspace key={user.id + ":" + generation} account={user.id} generation={generation} messages={m} language={language} /> : <Link className="inline-flex min-h-11 items-center text-accent underline" href="/login">{m.signIn}</Link>}
     <nav className="flex flex-wrap gap-5" aria-label={m.title}><Link className="min-h-11 text-accent underline" href="/maps">{m.evidenceLink}</Link><Link className="min-h-11 text-accent underline" href="/evidence/claims">{m.claimsLink}</Link></nav>
   </main></div>;

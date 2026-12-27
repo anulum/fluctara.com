@@ -100,7 +100,7 @@ const en: ProgressMessages = {
 };
 const sk: ProgressMessages = {
   title: "Tvoj pokrok", intro: "Prezri si záznamy praxe, úroveň a úspechy.",
-  limits: "Záznamy a odmeny opisujú tvoju aktivitu. Nemerajú zdravotné prínosy.",
+  limits: en.limits,
   signIn: "Prihlás sa a zobraz svoj pokrok", checking: "Overujem účet…", loading: "Načítavam tvoj pokrok…",
   refresh: "Obnoviť pokrok", failed: "Pokrok sa nepodarilo načítať. Skús to znova.",
   rewards: "Odmeny podľa času na serveri", rewardBasis: "XP, mince a série dní vychádzajú z času relácií zaznamenaného serverom. Hlásené analytické záznamy nepridávajú odmeny.",
