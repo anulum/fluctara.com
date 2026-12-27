@@ -10,7 +10,7 @@
 /** Render the recoverable application error boundary and retry the failed view. */
 export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
-    <main className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center">
+    <main lang="en" className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center px-6 text-center">
       <h1 className="text-2xl font-semibold">This view could not be loaded</h1>
       <p className="mt-3 text-muted">
         Your session is still in this browser. Check the connection, then try this view again.

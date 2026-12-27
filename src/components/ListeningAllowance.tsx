@@ -68,7 +68,7 @@ export function ListeningAllowance({ client, localStarts = false }: ListeningAll
       ? ` Offline start is ready until ${utc(lease.expiresAt)} for local sessions up to ${minutes(lease)} minutes and renews when you are online.`
       : " Offline start after a reload is unavailable in this browser.";
   return (
-    <p role="status" className="mt-3 text-sm text-muted">
+    <p lang="en" role="status" className="mt-3 text-sm text-muted">
       {error
         ? lost && lease
           ? `No connection: local sessions up to ${minutes(lease)} minutes can still start until ${utc(lease.expiresAt)} with this browser's offline lease.`

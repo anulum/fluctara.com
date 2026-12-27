@@ -210,6 +210,7 @@ function AccountDiscovery({ account }: { account: string }) {
 
   return (
     <section
+      lang="en"
       aria-label="Discovery intelligence"
       className="space-y-4 rounded-xl border border-border bg-surface p-5"
     >

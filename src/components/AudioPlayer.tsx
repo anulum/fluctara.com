@@ -146,7 +146,7 @@ function AudioPlayerSurface({
   onBalance,
 }: AudioPlayerSurfaceProps) {
   return (
-    <div data-audio-workspace className="rounded-xl border border-border bg-surface p-4">
+    <div data-audio-workspace lang="en" className="rounded-xl border border-border bg-surface p-4">
       {children}
       {error && <p role="alert" className="mb-3 text-sm text-red-400">{error}</p>}
       {monoDestination && (

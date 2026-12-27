@@ -32,7 +32,7 @@ export function FeatureAvailability({ feature, linkPlans = false }: { feature: F
   const { value } = useMembershipAccess();
   const decision = feature.membershipFeature ? value?.features[feature.membershipFeature] : undefined;
   if (feature.status === "available" && !feature.membershipFeature) return null;
-  return <div className="mt-2 text-xs text-muted" data-feature-status={feature.status}>
+  return <div lang="en" className="mt-2 text-xs text-muted" data-feature-status={feature.status}>
     {feature.status === "lab" && <p>Lab · experimental workspace. Check its input and setup requirements.</p>}
     {feature.status === "preview" && <p>Preview · runtime availability still needs verification.</p>}
     {feature.membershipFeature && <MembershipNote decision={decision} linkPlans={linkPlans} />}

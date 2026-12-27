@@ -31,6 +31,7 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+import { setInterfaceLanguage } from "@/lib/i18n";
 import { AppHeader } from "./AppHeader";
 
 afterEach(() => {
@@ -40,6 +41,15 @@ afterEach(() => {
 });
 
 describe("AppHeader", () => {
+  it("names the language of its translated text, and of its English parts", () => {
+    setInterfaceLanguage("sk");
+    render(<AppHeader />);
+    expect(screen.getByRole("banner")).toHaveAttribute("lang", "sk");
+    expect(screen.getByRole("link", { name: "Skip to main content" })).toHaveAttribute("lang", "en");
+    act(() => { setInterfaceLanguage("en"); });
+    expect(screen.getByRole("banner")).toHaveAttribute("lang", "en");
+  });
+
   it("renders every nav link and marks the active route", () => {
     nav.pathname = "/studio";
     render(<AppHeader />);

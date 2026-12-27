@@ -58,6 +58,7 @@ export function PersistentAudioShell() {
 
   return (
     <section
+      lang="en"
       aria-label="Now playing"
       className="sticky bottom-0 z-30 border-t border-border bg-surface px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
     >

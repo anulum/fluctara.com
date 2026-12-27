@@ -39,6 +39,7 @@ import {
   textDirectionForLanguage,
   useInterfaceLanguage,
 } from "@/lib/language-store";
+import { isTranslatedPage } from "@/lib/translated-pages";
 
 const ANONYMOUS_VERIFIER_PREFIX = "/verify/card";
 
@@ -119,6 +120,7 @@ function AccountProviders({ children, pathname }: { children: React.ReactNode; p
       {vaultCleanupPending && (
         <div
           role="alert"
+          lang="en"
           className="vault-cleanup-alert flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-950 px-4 py-2 text-xs text-amber-100"
         >
           <span>
@@ -157,9 +159,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
     document.documentElement.dir = textDirectionForLanguage(language);
   }, [language]);
 
-  if (pathname?.startsWith(ANONYMOUS_VERIFIER_PREFIX)) {
-    return <>{children}</>;
-  }
+  // The document has the language of the reader. A page that exists in English only says so, and a screen reader
+  // then reads it with English sounds.
+  const page = <div className="contents" lang={isTranslatedPage(pathname) ? undefined : "en"}>{children}</div>;
+  if (pathname?.startsWith(ANONYMOUS_VERIFIER_PREFIX)) return page;
 
-  return <AccountProviders pathname={pathname}>{children}</AccountProviders>;
+  return <AccountProviders pathname={pathname}>{page}</AccountProviders>;
 }

@@ -104,6 +104,7 @@ export function ShareResonanceCard({
     return (
       <button
         type="button"
+        lang="en"
         onClick={() => setOpen(true)}
         className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm"
       >
@@ -113,7 +114,7 @@ export function ShareResonanceCard({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-surface-2 p-4 text-sm">
+    <div lang="en" className="space-y-3 rounded-xl border border-border bg-surface-2 p-4 text-sm">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold">Signed Cymatic Resonance Card</h3>
         <button

@@ -347,6 +347,18 @@ describe("Providers", () => {
     expect(apiMock.getPreferenceProfile).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["/generator", "en"],
+    ["/verify/card", "en"],
+    ["/sleep/", "sk"],
+  ])("has the text of %s read as %s for a Slovak reader", (pathname, language) => {
+    pathnameState.current = pathname;
+    setInterfaceLanguage("sk");
+    render(<Providers><p>page text</p></Providers>);
+    expect(document.documentElement.lang).toBe("sk");
+    expect(screen.getByText("page text").closest("[lang]")).toHaveAttribute("lang", language);
+  });
+
   it("surfaces blocked offline-vault cleanup and clears it on retry", async () => {
     const req: { onblocked?: () => void; onsuccess?: () => void } = {};
     vi.stubGlobal("indexedDB", {

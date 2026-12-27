@@ -11,7 +11,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { useMessages } from "@/lib/i18n";
+import { useInterfaceLanguage, useMessages } from "@/lib/i18n";
 import { FeatureAvailability } from "./FeatureAvailability";
 import { FEATURES, NAVIGATION } from "@/lib/features";
 import { useMembershipAccess } from "./MembershipAccessProvider";
@@ -39,6 +39,7 @@ export function AppHeader() {
   };
   const pathname = usePathname();
   const messages = useMessages();
+  const language = useInterfaceLanguage();
   const membership = useMembershipAccess();
   const focusMain = useCallback(() => {
     const main = document.querySelector("main");
@@ -59,12 +60,13 @@ export function AppHeader() {
     <>
       <a
         href="#main-content"
+        lang="en"
         className="skip-link"
         onClick={() => window.requestAnimationFrame(focusMain)}
       >
         Skip to main content
       </a>
-      <header className="border-b border-border px-4 py-3 sm:px-6">
+      <header lang={language} className="border-b border-border px-4 py-3 sm:px-6">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
           <Link
             href="/session"
@@ -89,7 +91,7 @@ export function AppHeader() {
             </button>
           </div>
         </div>
-        {logoutError && <p role="alert" className="mt-2 text-sm text-red-400">{logoutError}</p>}
+        {logoutError && <p lang="en" role="alert" className="mt-2 text-sm text-red-400">{logoutError}</p>}
         <nav aria-label="Primary" className="primary-nav">
           {(["listen", "create", "practice", "account"] as const).map((group) => (
             <details key={group} open={group === "listen" || NAVIGATION.some((item) => item.navGroup === group && (item.href === pathname || item.aliases?.includes(pathname)))}>
@@ -109,7 +111,7 @@ export function AppHeader() {
             </details>
           ))}
         </nav>
-        {membership.status === "error" && <p role="status" className="mt-2 text-sm text-muted">
+        {membership.status === "error" && <p lang="en" role="status" className="mt-2 text-sm text-muted">
           Membership could not be verified. Your library and account remain accessible.{" "}
           <button type="button" onClick={membership.refresh} className="min-h-11 underline">Retry membership</button>
         </p>}
