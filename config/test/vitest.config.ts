@@ -117,6 +117,8 @@ export default defineConfig({
       reporter: ["text", "text-summary", "json-summary", "lcovonly"],
       reportsDirectory: "output/coverage/main",
       include: ["src/**/*.{ts,tsx}"],
+      // The root layout loads its fonts through next/font, which only the Next compiler provides, so no
+      // unit suite can import it. The browser tests of the built pages run it.
       exclude: ["src/**/*.test.{ts,tsx}", "src/app/layout.tsx"],
       // scripts/coverage-ratchet.mjs uses the exact counts from green main CI.
       // Round each percentage down to two decimals and only raise toward 100 %.

@@ -158,7 +158,9 @@ test("codemeta.json and .zenodo.json carry the citation identity", () => {
   assert.equal(person["@id"], author.orcid);
   assert.deepEqual([person.givenName, person.familyName], [author["given-names"], author["family-names"]]);
   assert.equal(person.affiliation.name, author.affiliation);
-  assert.ok(!("identifier" in codemeta), "No DOI exists for this repository yet; claim none.");
+  const [archive] = citation.identifiers;
+  assert.equal(archive.type, "doi");
+  assert.equal(codemeta.identifier, `https://doi.org/${archive.value}`);
   assert.deepEqual(codemeta.softwareRequirements, [`Node.js ${pkg.engines.node}`]);
   assert.equal(zenodo.title, citation.title);
   assert.equal(zenodo.description, citation.abstract);
@@ -408,4 +410,42 @@ test("MAINTAINERS.md states the bus factor, matches CODEOWNERS and links only ex
   const paths = [...maintainers.matchAll(/`((?:[\w.-]+\/)*[\w.-]+\.(?:json|md|yml|yaml))`/g)].map((m) => m[1]);
   assert.ok(links.length > 0 && paths.length > 0);
   for (const name of [...links, ...paths]) assert.ok(existsSync(join(ROOT, name)), name);
+});
+
+/**
+ * Return the anchors that GitHub gives the headings of a Markdown file.
+ *
+ * @param {string} name Path relative to the repository root.
+ * @returns {Set<string>} One anchor per heading; a repeated heading gets a number.
+ */
+function anchors(name) {
+  const found = new Map();
+  const headings = text(name).replace(/^```[\s\S]*?^```/gm, "").matchAll(/^#{1,6} +(.+?) *$/gm);
+  return new Set([...headings].map(([, heading]) => {
+    const words = heading.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").toLowerCase();
+    const anchor = words.replace(/[^\p{L}\p{N}\p{M}_ -]/gu, "").replaceAll(" ", "-");
+    const seen = found.get(anchor) ?? 0;
+    found.set(anchor, seen + 1);
+    return seen ? `${anchor}-${seen}` : anchor;
+  }));
+}
+
+test("every link inside the repository's own documents leads to a file and a heading that exist", () => {
+  const documents = execFileSync("git", ["ls-files", "*.md"], { cwd: ROOT }).toString("utf8").trim().split("\n");
+  assert.ok(documents.includes("ARCHITECTURE.md") && documents.includes("docs/fair4rs.md"));
+  const broken = [];
+  let checked = 0;
+  for (const document of documents.filter((name) => existsSync(join(ROOT, name)))) {
+    const prose = text(document).replace(/^```[\s\S]*?^```/gm, "").replace(/`[^`\n]*`/g, "");
+    for (const [, target] of prose.matchAll(/\]\(([^)\s]+)[^)]*\)/g)) {
+      if (/^[a-z][a-z+.-]*:/i.test(target)) continue;
+      const [path, heading] = decodeURIComponent(target).split("#");
+      const file = path ? join(dirname(document), path) : document;
+      checked += 1;
+      if (!existsSync(join(ROOT, file))) broken.push(`${document}: ${target}`);
+      else if (heading && file.endsWith(".md") && !anchors(file).has(heading)) broken.push(`${document}: ${target}`);
+    }
+  }
+  assert.ok(checked > 0);
+  assert.deepEqual(broken, []);
 });

@@ -79,7 +79,7 @@ for (const item of cases) {
 }
 writeFileSync(output, JSON.stringify({ schema_version: "fluctara.studio-stream-cost.v1",
   measured_at: new Date().toISOString(), node: process.version, host_load_average: loadavg(),
-  host_context: "Shared Samsung workstation; no CPU isolation; production cost acceptance pending",
+  host_context: "Shared workstation; no CPU isolation; production cost acceptance pending",
   method: { warmup: 1, repeats, frames, boundary: "shipped processor construction and generation under an explicit clock; no browser graph or codecs" },
   source_sha256: sources, results: records,
 }, null, 2) + "\n", { flag: "wx", mode: 0o600 });

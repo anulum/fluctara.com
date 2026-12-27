@@ -147,7 +147,7 @@ the export and a real API with the production site file and the Caddy release of
 production host; `FLUCTARA_E2E_BACKEND_ROOT` names the backend checkout.
 
 `pnpm build` uses the Webpack production bundler to keep the complete export
-within the existing JavaScript and total-byte budgets, compacts whitespace in the five audio worklets,
+within the existing JavaScript and total-byte budgets, compacts whitespace in the audio worklets,
 then finalises the service-worker manifest from the resulting bytes. Worklet
 source files and their licence notices are retained; identifier mangling and
 syntax optimisation are disabled. `pnpm web:gate:self-test` includes exact PCM
@@ -193,8 +193,8 @@ green hosted CI run as `release_sha`. The script checks the clean `main` checkou
 and release SHA before it builds or contacts the server. Verify CI separately.
 Backend and frontend SHAs are separate release inputs. Set `release_scratch`
 to an existing writable directory on the Linux release client's approved work
-volume (Samsung on the workstation or SAS on ML350). The script resolves the
-path and refuses root-backed or nonpersistent filesystems before it builds.
+volume. The script resolves the path and refuses root-backed or nonpersistent
+filesystems before it builds.
 
 Overridable via env: `NEXT_PUBLIC_API_BASE`, `FLUCTARA_APP_URL`,
 `FLUCTARA_FRONTEND_HOST`, `FLUCTARA_FRONTEND_DIR`, `FLUCTARA_FRONTEND_RELEASE_ROOT`,

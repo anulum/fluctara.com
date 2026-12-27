@@ -46,9 +46,10 @@ deployment, provider change, DNS change, payment operation, or publication.
   Apply the updated Caddy route before activating the first export that uses
   the hashed WASM layout.
 - Apply the headers in `config/web-baseline.json` at the TLS origin. The static
-  export needs Next's inline bootstrap scripts and styles, so the deployment
-  CSP permits inline script/style but prohibits eval, inline script attributes,
-  framing, plugins, foreign form targets, and unlisted API/WebSocket origins.
+  export needs Next's inline bootstrap scripts, so the deployment CSP names the
+  hash of each one and refuses every other inline script. Inline styles are
+  permitted. Eval, inline script attributes, framing, plugins, foreign form
+  targets and unlisted API/WebSocket origins are refused.
 - Authentication remains in secure HTTP-only backend cookies. Browser code may
   read only the CSRF double-submit value and sends it only on mutating calls.
   A 401 may cause one cookie refresh and one retry; requests stop after the

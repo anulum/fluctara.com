@@ -395,7 +395,7 @@ Temporary preview routing uses the existing validated player command.
 
 ### Closed-loop AudioWorklet workspace
 
-Every runtime module (the WebAssembly and the five AudioWorklet modules) is checked before it runs. The build
+Every runtime module (the WebAssembly and the AudioWorklet modules) is checked before it runs. The build
 writes `/module-integrity.json` with each module's SHA-256 (`scripts/write-module-integrity.mjs`), and
 `src/lib/module-integrity.ts` compares the fetched bytes with it before `WebAssembly.compile` or `addModule`. A
 missing, stale or altered module is refused, not run.

@@ -19,16 +19,16 @@ there covers both repositories.
 
 | Principle | Status | Evidence or gap |
 | --- | --- | --- |
-| F1. Globally unique and persistent identifier | Gap | No DOI or Software Heritage identifier exists yet; the repository address is unique but not persistent. Waits on an owner decision. |
+| F1. Globally unique and persistent identifier | Met | Zenodo archives every release since 0.3.2 under the DOI [10.5281/zenodo.24985464](https://doi.org/10.5281/zenodo.24985464), which always leads to the newest version. |
 | F1.1. Components have distinct identifiers | Met | The application and the consumed WebAssembly engines have their own names; `config/wasm-provenance.json` records the source revision and digest of each engine file. |
-| F1.2. Versions have distinct identifiers | Met | Semantic versions in `package.json`, `CITATION.cff` and `codemeta.json`, which a test compares, and release tags `v*`. |
+| F1.2. Versions have distinct identifiers | Met | Semantic versions in `package.json`, `CITATION.cff` and `codemeta.json`, which a test compares, release tags `v*`, and a DOI of its own for each archived version. |
 | F2. Rich metadata | Met | `codemeta.json` (CodeMeta 2.0), `CITATION.cff` (CFF 1.2.0) and `.zenodo.json`. |
-| F3. Metadata include the software's identifier | Partial | They name the repository, version and name; a persistent identifier is added with F1. |
-| F4. Metadata are FAIR, searchable and indexable | Partial | The files are machine-readable and public; no archive indexes them yet. |
+| F3. Metadata include the software's identifier | Met | `CITATION.cff` and `codemeta.json` name the DOI, and a test compares them. |
+| F4. Metadata are FAIR, searchable and indexable | Met | The files are machine-readable and public, and the Zenodo record of each version can be searched. |
 | A1. Retrievable by identifier over a standard protocol | Met | The source is available over HTTPS and Git. |
 | A1.1. Open, free, universally implementable protocol | Met | HTTPS and the Git protocol. |
 | A1.2. Authentication and authorisation where needed | Met | The public repository needs none. |
-| A2. Metadata accessible when the software is not | Gap | No independent archive holds the metadata. Waits on the same decision as F1. |
+| A2. Metadata accessible when the software is not | Met | The Zenodo record keeps the metadata of every archived version, independent of this repository. |
 | I1. Reads, writes and exchanges data by community standards | Met | WAV, PNG and MIDI files, iCalendar schedules, Lab Streaming Layer pupil samples, and the backend's OpenAPI contract, whose use `config/api-consumption.json` records. |
 | I2. Qualified references to other objects | Met | `NOTICE.md` names the source of all adapted data; `REUSE.toml` records the copyright and licence of every file. |
 | R1. Plurality of accurate and relevant attributes | Met | `README.md`, the workspace guides in `docs/` and `ARCHITECTURE.md`. |

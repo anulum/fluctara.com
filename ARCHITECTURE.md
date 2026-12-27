@@ -20,13 +20,14 @@ the backend, the native engine and the deployment is mapped in the backend repos
 
 ## Boundaries
 
-- **Build:** `next build --webpack` produces `out/`; `postbuild` compacts the three audio worklets and finalises the
+- **Build:** `next build --webpack` produces `out/`; `postbuild` compacts the audio worklets and finalises the
   service-worker manifest from the built bytes. `pnpm web:gate` enforces byte budgets and PCM parity of the packaged
   worklets.
 - **Runtime:** static files behind Caddy (`operations/caddy/fluctara.caddy`), which sets the security headers and
   Content-Security-Policy and proxies `/api` and WebSockets to the backend on the same origin.
 - **API:** every request goes through the typed client modules in `src/lib/`; session cookies, CSRF state and the
-  cross-tab Web Locks coordination are described in [README.md](README.md#browser-sessions-and-local-data).
+  cross-tab Web Locks coordination are described in
+  the [workspace guide](docs/workspaces.md#browser-sessions-and-local-data).
 - **Local data:** preferences, unsynced notes and the offline shell cache live in browser storage, keyed by account;
   privacy controls clear each store separately and report any store the browser refused to clear.
 - **Release:** `deploy.sh` builds a commit with a green hosted CI run, transfers an immutable release, checks it byte

@@ -117,7 +117,7 @@ Since 22 December 2026 each row also states the uncertainty of its mean time, as
 described under [measured native cost](signal-routing.md#measured-native-cost).
 The values below come from earlier runs and state none.
 
-On 2026-11-19, Google Chrome 157.0.8103.50 on the shared Samsung host (Intel
+On 2026-11-19, Google Chrome 157.0.8103.50 on a shared workstation (Intel
 i5-11600K) completed all 324 combinations across both sample rates. The
 following values are the largest row median and largest row 95th percentile
 across each quality's 108 combinations; they are not percentiles pooled across
