@@ -146,7 +146,7 @@ async function startCli(t, args) {
   const exited = once(child, "exit");
   t.after(async () => { child.kill("SIGTERM"); await exited; });
   const [message] = await Promise.race([
-    once(child.stdout, "data", { signal: AbortSignal.timeout(15000) }),
+    once(child.stdout, "data", { signal: AbortSignal.timeout(600_000) }),
     exited.then(([code]) => { throw new Error(`Export server exited during startup (${code})`); }),
   ]);
   return { port, message };

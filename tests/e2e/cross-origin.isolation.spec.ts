@@ -57,10 +57,10 @@ function watchForBlocks(page: Page): string[] {
   return blocked;
 }
 
-/** Wait until the page's own loads settle; a page that keeps polling is given five seconds. */
+/** Wait until the page's own loads settle, at most five seconds; the test goes on with a page that keeps polling. */
 async function settle(page: Page): Promise<void> {
   try {
-    await page.waitForLoadState("networkidle");
+    await page.waitForLoadState("networkidle", { timeout: 5_000 });
   } catch (error) {
     if (!(error instanceof errors.TimeoutError)) throw error;
   }

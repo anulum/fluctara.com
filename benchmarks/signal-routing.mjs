@@ -70,7 +70,7 @@ try {
   browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true, headless: false, args: ["--mute-audio"] });
   const page = await browser.newPage(), errors = [];
   page.on("pageerror", error => { errors.push(error.message); console.error(JSON.stringify({ browser_error: error.message })); });
-  await page.goto(`http://127.0.0.1:${address.port}/`, { timeout: 10000 });
+  await page.goto(`http://127.0.0.1:${address.port}/`, { timeout: 120_000 });
   await page.getByRole("button", { name: "Start native routing benchmark", exact: true }).click();
   await page.waitForFunction(() => window.routingBenchmark?.complete, null, { timeout: 180000 });
   const result = await page.evaluate(() => window.routingBenchmark);

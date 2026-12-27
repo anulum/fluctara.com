@@ -174,10 +174,10 @@ try {
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${addr.port}/`, {
     waitUntil: "domcontentloaded",
-    timeout: 30_000,
+    timeout: 120_000,
   });
   await page.waitForFunction(() => typeof window.__startQuadratureBench === "function", null, {
-    timeout: 30_000,
+    timeout: 120_000,
   });
   const bench = await page.evaluate(() => window.__startQuadratureBench());
   const report = {

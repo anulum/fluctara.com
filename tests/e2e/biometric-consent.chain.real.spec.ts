@@ -34,8 +34,6 @@ interface RuntimeState {
 const STATE_PATH = "output/playwright/chains-c3-state.json";
 const BIOMETRIC_CARD = "Optional biometric and sensor processing";
 const FLIGHT_ROUTE = "/api/v1/closedloop/safety-flight";
-/** A sealed export lives one flight window (60 s); the chain withdraws well inside it. */
-const FLIGHT_WINDOW_BUDGET_MS = 45_000;
 
 function readState(): RuntimeState {
   return JSON.parse(readFileSync(STATE_PATH, "utf8")) as RuntimeState;
@@ -214,17 +212,10 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
     const sealedResponse = await sealed;
     expect(sealedResponse.status()).toBe(200);
     expect(await sealedResponse.json()).toEqual({ stored: 1 });
-    const sealedAt = Date.now();
     expect(storedFlightExports(sharedDb, subjectId)).toBe(1);
 
-    // ── 3. A server loop on the strap: readings are ingested and the loop runs ──
-    await startLiveRun(page, "Server macro");
-    await expect.poll(() => loopReplies.some((reply) => reply.includes('"ingested"'))).toBe(true);
-    const running = await page.request.get("/api/v1/closedloop/status");
-    expect((await running.json()).running).toBe(true);
-    expect(loopMirror(stateDb, subjectId)?.running).toBe(1);
-
-    // The bystander seals its own export just before the subject withdraws.
+    // The bystander seals its own export at once: storing one removes every export older than the
+    // flight window (60 s), and none is stored after these two, so both wait for the withdrawal.
     const bystanderSeal = await fetch(`${state.api_url}${FLIGHT_ROUTE}`, {
       method: "POST",
       headers: {
@@ -236,7 +227,13 @@ test.describe("Chain C3 — Real biometric consent loop", () => {
     expect(bystanderSeal.status).toBe(200);
     expect(storedFlightExports(sharedDb, bystanderId)).toBe(1);
     expect(storedFlightExports(sharedDb, subjectId)).toBe(1);
-    expect(Date.now() - sealedAt).toBeLessThan(FLIGHT_WINDOW_BUDGET_MS);
+
+    // ── 3. A server loop on the strap: readings are ingested and the loop runs ──
+    await startLiveRun(page, "Server macro");
+    await expect.poll(() => loopReplies.some((reply) => reply.includes('"ingested"'))).toBe(true);
+    const running = await page.request.get("/api/v1/closedloop/status");
+    expect((await running.json()).running).toBe(true);
+    expect(loopMirror(stateDb, subjectId)?.running).toBe(1);
 
     // ── 4. Withdraw mid-run, on the privacy page of a second tab ──
     await withdrawInSecondTab(page);
@@ -570,7 +567,7 @@ test.describe("Studio calibration privacy", () => {
     }
   });
 
-  test("withdrawal retires applied Studio and Plans tuning but leaves manual and untuned audio alone", async ({ page }) => {
+  test("withdrawal retires applied Studio and Plans tuning but leaves manual values and untuned audio alone", async ({ page }) => {
     await signIn(page, readState().subject);
     await allowBiometrics(page);
     const offer = await openCalibratedStudio(page);

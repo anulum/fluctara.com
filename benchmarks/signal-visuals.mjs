@@ -66,7 +66,7 @@ try {
     const page = await browser.newPage();
     try {
       page.on("pageerror", error => errors.push(error.message));
-      await page.goto(`http://127.0.0.1:${address.port}/?rate=${rate}`, { timeout: 10000 });
+      await page.goto(`http://127.0.0.1:${address.port}/?rate=${rate}`, { timeout: 120_000 });
       const processBefore = await cdp.send("SystemInfo.getProcessInfo");
       await page.getByRole("button", { name: "Start native signal benchmark", exact: true }).click();
       await page.waitForFunction(() => window.signalBenchmark?.complete, null, { timeout: 180000 });

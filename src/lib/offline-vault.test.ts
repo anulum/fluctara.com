@@ -293,7 +293,7 @@ describe("offline vault", () => {
     expect(deleteDatabase).toHaveBeenCalledTimes(1);
 
     // Retrying while the first native request is still queued does NOT stack another deleteDatabase
-    // and settles promptly within bounded time so the UI button is never stuck disabled.
+    // and settles by itself, so the button of the page is never stuck disabled.
     await expect(retryOfflineVaultCleanup(2)).resolves.toBe(false);
     expect(deleteDatabase).toHaveBeenCalledTimes(1);
     expect(isVaultCleanupPending()).toBe(true);
