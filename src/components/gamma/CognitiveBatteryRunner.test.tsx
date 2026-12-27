@@ -67,13 +67,13 @@ describe("CognitiveBatteryRunner", () => {
     const user = userEvent.setup();
     render(<CognitiveBatteryRunner />);
     await user.click(screen.getByRole("button", { name: "2-back memory" }));
-    expect(screen.getByLabelText("2-back task")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "2-back task" })).toBeInTheDocument();
     cleanup();
     render(<CognitiveBatteryRunner seed={3} />);
     await user.click(screen.getByRole("button", { name: "Stroop colours" }));
-    expect(screen.getByLabelText("Stroop task")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Stroop task" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "red" }));
-    expect(screen.getByLabelText("Stroop task")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Stroop task" })).toBeInTheDocument();
   });
 
   it("asks for the cognitive choice when the result is refused", async () => {

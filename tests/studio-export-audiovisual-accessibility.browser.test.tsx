@@ -77,7 +77,9 @@ it("retains usable targets and original video at 320 pixels with normal and doub
       element.getBoundingClientRect().right > innerWidth + 1 || element.getBoundingClientRect().left < -1)
       .map(element => ({ tag: element.tagName, label: element.getAttribute("aria-label"), right: element.getBoundingClientRect().right }));
     expect(overflow).toEqual([]);
-    const controls = [...root.querySelectorAll('[aria-label="Audiovisual scene settings"] input, [aria-label="Audiovisual scene settings"] select'),
+    const settings = page.getByRole("group", { name: "Audiovisual scene settings", exact: true }).element().querySelectorAll("input, select");
+    expect(settings.length).toBeGreaterThan(0);
+    const controls = [...settings,
       page.getByRole("button", { name: "Create audiovisual export", exact: true }).element()];
     for (const control of controls) expect(control.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     await expect.element(page.getByRole("link", { name: "Open motionless poster" })).toBeVisible();

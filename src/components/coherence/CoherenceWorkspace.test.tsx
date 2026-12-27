@@ -16,7 +16,9 @@ import {
   admitTargets,
 } from "@/lib/coherence/client";
 import { locks } from "node:worker_threads";
-import { beforeAll, afterAll, it, expect } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeAll, afterAll, afterEach, it, expect } from "vitest";
+import { CoherenceWorkspace } from "@/components/coherence/CoherenceWorkspace";
 import { startRuntime, stopRuntime } from "../../../tests/neuron-model-runtime";
 import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 beforeAll(async () => {
@@ -24,6 +26,35 @@ beforeAll(async () => {
   await startRuntime();
 });
 afterAll(stopRuntime);
+afterEach(cleanup);
+
+it("keeps the keyboard on the session button and says aloud what became of the session", async () => {
+  render(<CoherenceWorkspace />);
+  const start = await screen.findByRole("button", { name: "Start simulation" });
+  const region = screen.getByText("No active Coherence simulation.").parentElement!;
+  expect(region.getAttribute("aria-live")).toBe("polite");
+  start.focus();
+  fireEvent.click(start);
+  const stop = await screen.findByRole("button", { name: "Stop session" });
+  expect(document.activeElement).toBe(stop);
+  expect(region.isConnected && region.textContent).toBe("Coherence simulation active.");
+
+  const step = screen.getByRole<HTMLButtonElement>("button", { name: "Step phase evolution" });
+  step.focus();
+  fireEvent.click(step);
+  expect(step.disabled).toBe(true);
+  // A browser takes the focus from a disabled button; the test document leaves that to the test.
+  step.blur();
+  await waitFor(() => expect(step.disabled).toBe(false));
+  expect(document.activeElement).toBe(step);
+
+  stop.focus();
+  fireEvent.click(stop);
+  await screen.findByRole("button", { name: "Start simulation" });
+  expect(document.activeElement).toBe(stop);
+  expect(region.textContent).toBe("No active Coherence simulation.");
+});
+
 it("requires consent even for a manual zero and never infers a measurement", async () => {
   const { targets } = await loadCoherence();
   await startCoherenceSession(targets.targets[0]);

@@ -61,7 +61,7 @@ export function NBackTask({ random, onDone, trials = 20, intervalMs = 2_500 }: P
   };
 
   return (
-    <div className="grid justify-items-center gap-4" aria-label="2-back task">
+    <div className="grid justify-items-center gap-4" role="group" aria-label="2-back task">
       <p className="text-sm text-muted">Letter {index + 1} of {trials}. Press Match when it equals the letter two before.</p>
       <p className="text-6xl font-semibold" aria-live="polite">{letters[index]}</p>
       <button type="button" onClick={answer} className="min-h-11 rounded-lg bg-accent px-6 font-medium text-white">Match</button>

@@ -67,7 +67,7 @@ export function StudioExportVideoControls({ settings, capabilities, frameCount, 
       onChange(video); setInvalid(false); onValidityChange(true);
     } catch { setInvalid(true); onValidityChange(false); }
   };
-  return <div aria-label="Audiovisual scene settings" className="basis-full min-w-0 space-y-3 border-t border-border pt-3">
+  return <div role="group" aria-label="Audiovisual scene settings" className="basis-full min-w-0 space-y-3 border-t border-border pt-3">
     <p className="text-sm">These export fields use their own server renderer. Live signal analyser and seeded-point scenes are unavailable in this file exporter. Geometry turns once every {capabilities.field_turn_seconds} seconds; this is decorative motion, not a neural or brightness rate.</p>
     <div className="flex flex-wrap gap-3">
       {([ ["width", "Width (pixels)", capabilities.minimum_width, capabilities.maximum_width], ["height", "Height (pixels)", capabilities.minimum_height, capabilities.maximum_height],

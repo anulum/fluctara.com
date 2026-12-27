@@ -10,6 +10,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { EvidencePill } from "@/components/EvidencePill";
+import { PoliteMessage } from "@/components/PoliteMessage";
 import { presetLabel } from "@/lib/preset-label";
 import { BiometricChoiceRequired, onWithdrawal } from "@/lib/privacy-choice";
 import {
@@ -35,8 +36,11 @@ function SessionResult({
 }) {
   return (
     <>
-      {" "}
-      {session.active ? (
+      <PoliteMessage
+        message={session.active ? "Coherence simulation active." : "No active Coherence simulation."}
+        className="text-sm text-muted"
+      />
+      {session.active && (
         <dl className="grid gap-3 sm:grid-cols-4 border-t border-border pt-4 text-sm">
           <div>
             <dt className="text-muted">Order parameter Phi</dt>
@@ -55,8 +59,6 @@ function SessionResult({
             <dd className="font-medium">{provenanceLabel}</dd>
           </div>
         </dl>
-      ) : (
-        <p className="text-sm text-muted">No active Coherence simulation.</p>
       )}
     </>
   );
@@ -110,6 +112,20 @@ export function CoherenceWorkspace() {
   const [error, setError] = useState<string | null>(null);
   const stepRequest = useRef<AbortController | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const focused = useRef<Element | null>(null);
+
+  /** Disable the controls for a request; a disabled button loses the keyboard focus. */
+  const beginRequest = () => {
+    focused.current = document.activeElement;
+    setBusy(true);
+  };
+
+  useEffect(() => {
+    if (busy) return;
+    if (focused.current instanceof HTMLElement && document.activeElement === document.body)
+      focused.current.focus();
+    focused.current = null;
+  }, [busy]);
 
   const closeSocket = () => {
     if (wsRef.current) {
@@ -151,7 +167,7 @@ export function CoherenceWorkspace() {
     [],
   );
   const handleStart = async () => {
-    setBusy(true);
+    beginRequest();
     setError(null);
     setBiometricRefused(false);
     try {
@@ -172,7 +188,7 @@ export function CoherenceWorkspace() {
 
   const handleStep = async () => {
     closeSocket();
-    setBusy(true);
+    beginRequest();
     setError(null);
     setBiometricRefused(false);
     try {
@@ -194,7 +210,7 @@ export function CoherenceWorkspace() {
   };
 
   const handleStop = async () => {
-    setBusy(true);
+    beginRequest();
     setError(null);
     closeSocket();
     try {
@@ -217,7 +233,7 @@ export function CoherenceWorkspace() {
     if (sendBiometric) {
       const request = new AbortController();
       stepRequest.current = request;
-      setBusy(true);
+      beginRequest();
       const refusal = await requireBiometricChoice().then(() => null, (reason: unknown) => reason);
       setBusy(false);
       if (request.signal.aborted) return;
@@ -296,16 +312,15 @@ export function CoherenceWorkspace() {
                 ))}
               </select>
             </label>
-            {!session.active ? (
-              <button
-                type="button"
-                className="min-h-11 rounded border border-border px-4"
-                disabled={busy}
-                onClick={() => void handleStart()}
-              >
-                Start simulation
-              </button>
-            ) : (
+            <button
+              type="button"
+              className="min-h-11 rounded border border-border px-4"
+              disabled={busy}
+              onClick={() => void (session.active ? handleStop() : handleStart())}
+            >
+              {session.active ? "Stop session" : "Start simulation"}
+            </button>
+            {session.active && (
               <>
                 <button
                   type="button"
@@ -322,14 +337,6 @@ export function CoherenceWorkspace() {
                   onClick={() => void toggleLiveSocket()}
                 >
                   {wsConnected ? "Disconnect WebSocket" : "Step over WebSocket"}
-                </button>
-                <button
-                  type="button"
-                  className="min-h-11 rounded border border-border px-4"
-                  disabled={busy}
-                  onClick={() => void handleStop()}
-                >
-                  Stop session
                 </button>
               </>
             )}

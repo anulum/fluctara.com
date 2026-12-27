@@ -77,7 +77,7 @@ export function StroopTask({ random, onDone, itemsPerBlock = 8, now = () => perf
   };
 
   return (
-    <div className="grid justify-items-center gap-4" aria-label="Stroop task">
+    <div className="grid justify-items-center gap-4" role="group" aria-label="Stroop task">
       <p className="text-sm text-muted">
         {block === 0 ? "Part 1" : "Part 2"} · item {item + 1} of {itemsPerBlock}. Choose the colour of the ink, not the word.
       </p>

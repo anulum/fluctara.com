@@ -52,7 +52,7 @@ export function TrailMakingTask({ random, onDone, count = 12, now = () => perfor
   };
 
   return (
-    <div className="grid gap-4" aria-label="Trail-making task">
+    <div className="grid gap-4" role="group" aria-label="Trail-making task">
       <p className="text-sm text-muted">Tap 1 to {count} in order. Next: {next}.</p>
       <div className="grid grid-cols-4 gap-2">
         {layout.map((value) => (
