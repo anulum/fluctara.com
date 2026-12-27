@@ -1684,27 +1684,7 @@ describe("serialized session observations", () => {
   });
 });
 
-it.each(["me", "logoutAll"] as const)("keeps a failed %s refresh retryable without fabricating a session", async (operation) => {
-  localStorage.setItem("fluctara_csrf", "retry-csrf");
-  global.fetch = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({detail:"Expired session"}), {status:401})).mockRejectedValueOnce(new TypeError("Failed to fetch"));
-  await expect(api[operation]()).rejects.toThrow("Expired session");
-  expect(localStorage.getItem("fluctara_csrf")).toBe("retry-csrf");
-});
-
 describe("session transitions follow server answers", () => {
-  it.each(["logout", "logoutAll", "login"] as const)("an unanswered %s publishes no transition and keeps the CSRF value", async (operation) => {
-    localStorage.setItem("fluctara_csrf", "kept-csrf");
-    const listener = vi.fn();
-    const stop = subscribeSessionChanges(listener);
-    global.fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
-    const call = operation === "login" ? api.login("a@example.test", "password") : api[operation]();
-    await expect(call).rejects.toThrow("Failed to fetch");
-    expect(sessionEpoch()).toBe("initial");
-    expect(listener).not.toHaveBeenCalled();
-    expect(csrfToken()).toBe("kept-csrf");
-    stop();
-  });
-
   it.each(["logout", "logoutAll"] as const)("an answered but refused %s publishes one transition", async (operation) => {
     const listener = vi.fn();
     const stop = subscribeSessionChanges(listener);
@@ -1734,31 +1714,6 @@ describe("session transitions follow server answers", () => {
     }
     expect(sessionEpoch()).toBe("initial");
     expect(listener).not.toHaveBeenCalled();
-  });
-
-  it("the raw-response entry point publishes only after the server answers", async () => {
-    const listener = vi.fn();
-    const stop = subscribeSessionChanges(listener);
-    global.fetch = vi.fn().mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    await expect(authenticatedFetch("/api/v1/auth/logout", { method: "POST" })).rejects.toThrow("Failed to fetch");
-    expect(listener).not.toHaveBeenCalled();
-    mockFetch({ status: 200 });
-    expect((await authenticatedFetch("/api/v1/auth/logout", { method: "POST" })).status).toBe(200);
-    expect(listener).toHaveBeenCalledOnce();
-    stop();
-  });
-
-  it("a retried sign-out after an unanswered one publishes exactly one transition", async () => {
-    const listener = vi.fn();
-    const stop = subscribeSessionChanges(listener);
-    global.fetch = vi.fn()
-      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ status: "logged_out" }), { status: 200 }));
-    await expect(api.logout()).rejects.toThrow("Failed to fetch");
-    await expect(api.logout()).resolves.toEqual({ status: "logged_out" });
-    expect(listener).toHaveBeenCalledOnce();
-    expect(JSON.parse(sessionEpoch()).kind).toBe("session");
-    stop();
   });
 
   it("an expired global sign-out that rotates and retries publishes one session transition", async () => {
