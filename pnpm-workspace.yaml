@@ -26,7 +26,7 @@ overrides:
   'vite@>=8.0.0 <8.3.8': ^8.3.8
   'zod@<4.6.7': 4.6.7
   'linkify-it@<5.0.4': 5.0.4
-  'markdown-it@<14.4.0': 14.4.0
+  'markdown-it@<14.4.1': 14.4.1
   '@typescript-eslint/typescript-estree>minimatch': 11.0.27
   'cross-spawn@>=7.0.0 <7.1.0': 7.1.2
   'ws@>=8.0.0 <8.23.4': 8.23.4
@@ -60,3 +60,5 @@ audit:
     # typedoc 0.28.20 still needs ^10.2.5, the advisory is still active); review by 2027-01-31; remove
     # immediately when a typedoc release accepts minimatch 11.
     - GHSA-c859-jr93-m5j4
+minimumReleaseAgeExclude:
+  - markdown-it@14.4.1
