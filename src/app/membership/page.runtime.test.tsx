@@ -18,7 +18,7 @@ import { recordingRouter } from "../../../tests/recording-router";
 import MembershipPage from "./page";
 
 // The order of the accounts in the server's own fixture.
-const [MEMBER, STRAY, NEWCOMER, OUTAGE] = [0, 1, 2, 3];
+const [MEMBER, STRAY, NEWCOMER, OUTAGE, BUYER] = [0, 1, 2, 3, 4];
 // The third account of the common fixture is on the Free plan.
 const FREE = 2;
 const PORTAL = "https://polar.sh/fluctara/portal?customer_session_token=polar_cst_1";
@@ -44,7 +44,7 @@ afterEach(async () => {
 });
 
 /** Open the page as one of the accounts, as after a sign-in in another tab. */
-function open(account: number) {
+function open(account: number, rights = true) {
   selectAccount(account);
   const epoch = { id: crypto.randomUUID(), session: crypto.randomUUID(), kind: "session" };
   localStorage.setItem(SESSION_EPOCH_KEY, JSON.stringify(epoch));
@@ -52,7 +52,7 @@ function open(account: number) {
   return render(
     <AppRouterContext value={router}>
       <PathnameContext value="/membership">
-        <MembershipAccessProvider><MembershipPage /></MembershipAccessProvider>
+        {rights ? <MembershipAccessProvider><MembershipPage /></MembershipAccessProvider> : <MembershipPage />}
       </PathnameContext>
     </AppRouterContext>,
   );
@@ -108,13 +108,62 @@ describe("a server with the payment provider", () => {
     expect(window.location.href).toBe("https://polar.sh/checkout/polar_c_1");
   }, 60_000);
 
+  it("leads a member to the page at the provider while the rights of the account are unknown", async () => {
+    open(MEMBER, false);
+    fireEvent.click(await screen.findByRole("button", { name: "Open your page at Polar" }));
+    await act(waitForRuntimeRequests);
+    expect(window.location.href).toBe(PORTAL);
+  }, 60_000);
+
+  it("shows the membership that the account bought elsewhere meanwhile", async () => {
+    open(BUYER);
+    const button = await screen.findByRole("button", { name: "Upgrade to premium" });
+    await waitFor(() => expect(button).toBeEnabled());
+    await api.createCheckout("PREMIUM", "monthly");
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent("You already have a membership.");
+    expect(await screen.findByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Change to pro" })).toBeEnabled();
+    expect(window.location.href).toBe(here.href);
+  }, 60_000);
+
+  it("can be used again when the member comes back from the provider", async () => {
+    open(NEWCOMER);
+    const button = await screen.findByRole("button", { name: "Upgrade to premium" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await act(waitForRuntimeRequests);
+    // The first show of a page brings nothing back; a page from the cache of the browser does.
+    act(() => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })); });
+    expect(button).toHaveTextContent("Starting…");
+    act(() => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeEnabled());
+  }, 60_000);
+
+  it("names the end of the period by the day where the member is", async () => {
+    const zone = process.env.TZ;
+    // One of the two zones is on another day than UTC at any hour.
+    process.env.TZ = new Date().getUTCHours() < 12 ? "Etc/GMT+12" : "Etc/GMT-12";
+    try {
+      open(MEMBER);
+      const period = await screen.findByText(/Paid subscription: PREMIUM · active · renews /);
+      const { current_period_end } = await api.billingSubscription();
+      const there = new Date(current_period_end!).toLocaleDateString("sv-SE");
+      expect(there).not.toBe(current_period_end!.slice(0, 10));
+      expect(period).toHaveTextContent(`renews ${there}`);
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  }, 60_000);
+
   // The last test, because it changes the membership that the first ones use.
   it("shows how long a cancelled membership lasts", async () => {
     open(MEMBER);
     fireEvent.click(await screen.findByRole("button", { name: "Cancel subscription" }));
     const period = await screen.findByText(/active · cancelled, access until /);
     const { current_period_end } = await api.billingSubscription();
-    expect(period).toHaveTextContent(`access until ${current_period_end?.slice(0, 10)}`);
+    expect(period).toHaveTextContent(`access until ${new Date(current_period_end!).toLocaleDateString("sv-SE")}`);
     expect(screen.queryByRole("button", { name: "Cancel subscription" })).not.toBeInTheDocument();
     expect(screen.getByText("premium", { selector: "p.uppercase" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Open your page at Polar" })).toBeEnabled();

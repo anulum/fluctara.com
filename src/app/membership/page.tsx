@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { useMembershipAccess } from "@/components/MembershipAccessProvider";
+import { RefusedRequestError } from "@/lib/api-client/transport";
 import {
   api,
   type Invoice,
@@ -58,10 +59,17 @@ function isPaidMembership(subscription: Subscription | null): boolean {
   return subscription?.status === "active" && subscription.source !== "granted_access";
 }
 
+/** The day of an instant where the reader is, as `YYYY-MM-DD`; a server names it in UTC. */
+function localDay(instant: string): string {
+  const at = new Date(instant);
+  const two = (part: number) => String(part).padStart(2, "0");
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+}
+
 /** Say what happens at the end of the paid period. */
 function periodText(subscription: Subscription, periodEnded: boolean): string {
   if (!subscription.current_period_end) return "";
-  const day = subscription.current_period_end.slice(0, 10);
+  const day = localDay(subscription.current_period_end);
   if (periodEnded) return ` · period ended ${day}`;
   if (subscription.status !== "active") return ` · period ends ${day}`;
   return subscription.canceled_at ? ` · cancelled, access until ${day}` : ` · renews ${day}`;
@@ -236,6 +244,18 @@ function MembershipContent() {
     };
   }, [load]);
 
+  useEffect(() => {
+    // Back from Polar can bring the page as it was left, with its buttons still busy.
+    const back = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      operationRef.current = false;
+      setBusy(null);
+      load();
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, [load]);
+
   const currentTier = access.status === "ready" ? access.value?.tier.toLowerCase() : null;
   const canPurchase = status === "ready" && access.status === "ready" && provider !== "stripe";
   const currentLevel = tiers.find((tier) => tier.tier.toLowerCase() === currentTier)?.level;
@@ -244,7 +264,8 @@ function MembershipContent() {
 
   const upgrade = useCallback(
     async (tierName: string) => {
-      if (operationRef.current || !canPurchase) return;
+      // A member changes the plan at Polar, which needs nothing but the membership itself.
+      if (operationRef.current || !(isMember || canPurchase)) return;
       operationRef.current = true;
       let redirecting = false;
       setError(null);
@@ -269,6 +290,11 @@ function MembershipContent() {
       } catch (e) {
         if (!activeRef.current) return;
         setError(failureText(e, isMember ? "Could not open your page at Polar" : "Could not start checkout"));
+        // The account became a member meanwhile, for example in another tab, so show that membership.
+        if (e instanceof RefusedRequestError && e.status === 409) {
+          access.refresh?.();
+          await refresh().catch(() => undefined);
+        }
       } finally {
         if (!redirecting && activeRef.current) {
           operationRef.current = false;
