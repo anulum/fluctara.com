@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Account clock, admitted geometry pixels and simulation provenance
 import { readFileSync } from "node:fs";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type WebSocket } from "@playwright/test";
 
 test.use({ timezoneId: "Asia/Tokyo" });
 
@@ -160,6 +160,10 @@ test("manual zero needs consent over both transports and cannot become measured"
   if (await card.getByText("Allowed", { exact: true }).isVisible())
     await card.getByText("Withdraw", { exact: true }).click();
   await expect(card.getByRole("button", { name: "Allow", exact: true })).toBeVisible();
+  const live: WebSocket[] = [];
+  page.on("websocket", (ws) => {
+    if (ws.url().includes("/ws/lazarus/")) live.push(ws);
+  });
   for (const allowed of [false, true]) {
     if (allowed) {
       await page.goto("/privacy");
@@ -181,11 +185,11 @@ test("manual zero needs consent over both transports and cannot become measured"
     await page.getByText("Step phase evolution").click();
     await expect(page.locator('[data-provenance="simulated"]')).toBeVisible();
     await page.getByRole("checkbox", { name: /manual coherence/ }).check();
-    const opened = page.waitForEvent("websocket", (ws) => ws.url().includes("/ws/lazarus/"));
     await page.getByText("Step over WebSocket").click();
-    const socket = await opened;
     await expect(feedback).toBeVisible();
-    const closed = socket.waitForEvent("close");
+    // Without the choice the page refuses the value before it opens a connection.
+    expect(live).toHaveLength(allowed ? 1 : 0);
+    const closed = live[0]?.waitForEvent("close");
     await page.getByText("Stop session", { exact: true }).click();
     await closed;
     await expect(page.getByText("Start simulation", { exact: true })).toBeVisible();
