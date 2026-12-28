@@ -345,13 +345,12 @@ describe("custody under a server-decided level", () => {
     const states: AmbientStatus[] = [];
     const levels: number[] = [];
     const bodies: Record<string, unknown>[] = [];
-    let served = 0;
     let settled = false;
     let open: (() => void) | undefined;
     const held = new Promise<void>((resolve) => { open = resolve; });
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
       const request = JSON.parse(String(init.body));
-      bodies.push(request);
+      const place = bodies.push(request);
       if (options.hold) await held;
       const payload = new Uint8Array(request.frame_count * 4);
       const digest = await webcrypto.subtle.digest("SHA-256", payload);
@@ -372,10 +371,11 @@ describe("custody under a server-decided level", () => {
       };
       if (admitted !== null) {
         header.schema_version = "fluctara.ambient-chunk.v2";
-        // The second chunk disagrees, which is the case a bed must stop for
-        // rather than pick a number from.
+        // A later chunk disagrees, which is the case a bed must stop for rather
+        // than pick a number from. The first two are asked for at once and may be
+        // taken in either order; the third is asked for once one of them is in.
         header.admitted_bed_gain_db =
-          options.steady || served++ === 0 ? admitted : admitted - 6;
+          options.steady || place < 3 ? admitted : admitted - 6;
       }
       const encoded = new TextEncoder().encode(JSON.stringify(header));
       const packet = new Uint8Array(4 + encoded.length + payload.length);
