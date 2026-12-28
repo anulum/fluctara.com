@@ -56,7 +56,8 @@ it("offers the retry again after another refusal, and shows the receipt once the
   await openResumed("k".repeat(400));
   selectAccount(0);
   fireEvent.click(screen.getByRole("button", { name: RETRY }));
-  expect(await screen.findByText(/idempotency_key/)).toBeVisible();
+  expect(await screen.findByText("Could not resume the account deletion")).toBeVisible();
+  expect(screen.queryByText(/idempotency_key/)).toBeNull();
   await waitFor(() => expect(screen.getByRole("button", { name: RETRY })).toBeEnabled());
   expect(window.sessionStorage.getItem(KEPT)).not.toBeNull();
   cleanup();
