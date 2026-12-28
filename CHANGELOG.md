@@ -32,6 +32,46 @@ newly added devices has been verified on hardware yet.
 - `deploy.sh` stops before the build until `FLUCTARA_FRONTEND_HOST` and `FLUCTARA_SSH_KEY` name the web
   server and its key file.
 
+### Fixed (2026-12-27 — Organ links in the Devices view)
+
+- You can move between an organ link and the comparison controls
+  without downloading an open model again. Closing the 3D view or
+  losing its graphics context cancels the selection and releases the
+  references.
+
+### Fixed (2026-12-27 — Calibration in the Devices view)
+
+- The 3D view can release unused coordinates after you replace a
+  calibration file or try to load an invalid one. The active profile
+  stays available while you inspect the model.
+- Selecting another structure while the same reference loads reuses
+  the download. If it fails, you can select the reference again.
+
+### Fixed (2026-12-27 — Body map orientation)
+
+- The Devices map now shows the three wrist sites and the posture marker
+  from behind. Ear and wrist markers sit inside the outline. Turning the
+  figure keeps sensors on the same side of the body as in the 3D viewer.
+  The audio and tactile paths clear the head and wrist controls.
+
+### Fixed (2026-12-27 — Selecting sites in the 3D feedback view)
+
+- Select a sensor or output by tapping its name beside the 3D body.
+  The camera and cut stay in place when the selection changes.
+
+### Changed (2026-12-27 — 3D volume preparation)
+
+- Skip empty space when smoothing the skin and reuse distances within each
+  cross section. The viewer prepares the same skin, airway, circulation
+  and nerve layers with smaller temporary buffers.
+
+### Fixed (2026-12-27 — Respiration belt)
+
+- The map now uses belt and effort channels from the selected Web Serial
+  stream. Heart intervals, estimated breathing rates and other channels
+  cannot light the belt or hide a refusal. The local input remains visible
+  when the catalogue lists Spire as a planned device.
+
 ### Fixed (2026-12-27 — Breath Pacer input in the device map)
 
 - Trace either the respiration belt or the microphone through the 2D and 3D
