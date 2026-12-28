@@ -90,16 +90,27 @@ it("hides reports already read when the choice ends before the second read", asy
   expect(await other.load(signal())).toMatchObject({ reportsAllowed: false, sleep: [], dreams: [] });
   expect(await firstRead.promise).toBe(1);
 });
-it("names the refusal of the reports before the failure of another part", async () => {
+it("tells of refused reports even if another part fails, but not for a superseded account", async () => {
+  let refusals = 0;
+  const refused = () => { refusals += 1; };
   const failClock: typeof fetch = async (input, init) => {
     if (String(input).includes("/sleep/circadian")) throw new TypeError("Clock transport unavailable");
     return runtimeFetch(input, init);
   };
   globalThis.fetch = failClock;
-  await expect(client.load(signal())).rejects.toThrow("Clock transport unavailable");
+  await expect(client.load(signal(), refused)).rejects.toThrow("Clock transport unavailable");
+  expect(refusals).toBe(0);
   selectAccount(1);
   const other = new SleepClient((await actualJson("/api/v1/auth/me") as { id: string }).id);
-  await expect(other.load(signal())).rejects.toThrow("biometric choice");
+  await expect(other.load(signal(), refused)).rejects.toThrow("Clock transport unavailable");
+  expect(refusals).toBe(2);
+  globalThis.fetch = async (input, init) => {
+    const response = await runtimeFetch(input, init);
+    localStorage.setItem(SESSION_EPOCH_KEY, JSON.stringify({ id: crypto.randomUUID(), kind: "session" }));
+    return response;
+  };
+  await expect(other.load(signal(), refused)).rejects.toThrow("Sleep journal account changed");
+  expect(refusals).toBe(2);
 });
 it("keeps explicit zero and all declared stage/intent identities as reported data", async () => {
   const record = await client.startSleep("awake", signal());

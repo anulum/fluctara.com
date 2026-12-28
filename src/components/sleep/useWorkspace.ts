@@ -86,17 +86,10 @@ export type Action =
     /** Complete narrative, at most 8000 Unicode code points. */
     narrative: string;
   };
-/** One operation in progress; its write is confirmed before the journal is read again. */
-interface Pending {
-  action: Action;
-  controller: AbortController;
-  confirmed: boolean;
-}
-
 /** Own one mounted account's serial requests and uncertain-write readback workflow. */
 export function useWorkspace(account: string) {
   const client = useMemo(() => new SleepClient(account), [account]);
-  const active = useRef<Pending | null>(null);
+  const active = useRef<{ action: Action; controller: AbortController; confirmed: boolean } | null>(null);
   const selected = useRef<{ sleep: string | null; dream: string | null }>({ sleep: null, dream: null });
   const [data, setData] = useState<Overview | null>(null);
   const [profile, setProfile] = useState<ClockProfile | null>(null);
@@ -111,15 +104,19 @@ export function useWorkspace(account: string) {
     selected.current = { sleep: null, dream: null };
     setSleep(null); setDream(null); setReceipt(null);
   }, []);
+  /** Hide the last admitted reports and their drafts at once; the current operation goes on. */
+  const hideReports = useCallback(() => {
+    forgetSelection();
+    setData(previous => previous && { ...previous, reportsAllowed: false, sleep: [], dreams: [] });
+  }, [forgetSelection]);
   /** Invalidate any outstanding report read before hiding the last admitted list and its drafts. */
   const clearReports = useCallback(() => {
     active.current?.controller.abort();
     active.current = null;
-    forgetSelection();
-    setData(previous => previous && { ...previous, reportsAllowed: false, sleep: [], dreams: [] });
+    hideReports();
     setBusy(null); setNotice(null); setError(null);
     setUncertain(false); setReadReady(false); setReviewed(false);
-  }, [forgetSelection]);
+  }, [hideReports]);
   /** Replace only an admitted overview while retaining actual selected IDs. */
   const apply = useCallback((next: Overview) => {
     setData(next); setProfile(next.profile);
@@ -128,12 +125,10 @@ export function useWorkspace(account: string) {
     setDream(next.dreams.find((row) => row.session_id === selected.current.dream) ?? null);
   }, [forgetSelection]);
   /** A refused report was never accepted. A lost acknowledgement needs readback. */
-  const handleFailure = useCallback((cause: unknown, write: boolean, { action, confirmed }: Pending) => {
+  const handleFailure = useCallback((cause: unknown, write: boolean, confirmed: boolean) => {
     if (cause instanceof BiometricChoiceRequired) {
       clearReports();
-      // A read of the whole journal names a refusal only when another part of it failed too.
-      if (action.kind !== "load" && !confirmed) return;
-      if (confirmed) setNotice("saved");
+      return;
     }
     setError(confirmed ? "refreshFailed" : "failed");
     if (write && !confirmed) {
@@ -143,12 +138,12 @@ export function useWorkspace(account: string) {
   /** Serialise one frozen intent; preserve confirmation separately from its later read lifetime. */
   const run = useCallback(async (action: Action) => {
     if (active.current) return;
-    const controller = new AbortController(), pending: Pending = { action, controller, confirmed: false }; active.current = pending;
+    const controller = new AbortController(), pending = { action, controller, confirmed: false }; active.current = pending;
     setBusy(action.kind); setError(null); setNotice(null);
     const write = !["load", "readSleep", "recommend"].includes(action.kind);
     try {
       if (action.kind === "load") {
-        const next = await client.load(controller.signal); controller.signal.throwIfAborted();
+        const next = await client.load(controller.signal, hideReports); controller.signal.throwIfAborted();
         apply(next); setReadReady(true); setReviewed(false); setNotice("refreshed");
       } else if (action.kind === "readSleep") {
         const next = await client.readSleep(action.id, controller.signal); controller.signal.throwIfAborted();
@@ -172,14 +167,14 @@ export function useWorkspace(account: string) {
           setProfile(saved); setRule(null);
         }
         pending.confirmed = true; setNotice("saved"); setUncertain(false); setReviewed(false);
-        const next = await client.load(controller.signal); controller.signal.throwIfAborted(); apply(next);
+        const next = await client.load(controller.signal, hideReports); controller.signal.throwIfAborted(); apply(next);
       }
     } catch (cause) {
-      if (!controller.signal.aborted) handleFailure(cause, write, pending);
+      if (!controller.signal.aborted) handleFailure(cause, write, pending.confirmed);
     } finally {
       if (active.current?.controller === controller) { active.current = null; setBusy(null); }
     }
-  }, [client, apply, handleFailure]);
+  }, [client, apply, handleFailure, hideReports]);
   useEffect(() => onWithdrawal("PUR-BIOMETRIC", () => {
     clearReports();
     void run({ kind: "load" });

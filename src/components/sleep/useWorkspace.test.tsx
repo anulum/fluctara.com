@@ -159,3 +159,20 @@ it("reports a failed first load of an account that keeps its reports private", a
   expect(view.result.current.error).toBeNull(); expect(view.result.current.data?.reportsAllowed).toBe(false);
   view.unmount();
 });
+
+it("hides refused reports at once and keeps them hidden when the rest of the read is cancelled", async () => {
+  await choose(true);
+  render(<Workspace account={account} m={m} />); await ready();
+  await choose(false);
+  globalThis.fetch = (input, init) => !String(input).endsWith("/sleep/stages") ? runtimeFetch(input, init) :
+    new Promise<Response>((_resolve, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true }));
+  fireEvent.click(screen.getByRole("button", { name: m.refresh }));
+  expect(await screen.findByText(m.consent)).toBeVisible();
+  expect(screen.getByRole("button", { name: m.refresh })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: m.cancel })); await ready();
+  expect(screen.getByText(m.cancelled)).toBeVisible();
+  expect(screen.getByText(m.consent)).toBeVisible();
+  expect(screen.queryByRole("button", { name: m.startDream })).toBeNull();
+  expect(screen.queryByRole("button", { name: m.export })).toBeNull();
+  expect(screen.getByRole("button", { name: m.saveClock })).toBeEnabled();
+});

@@ -56,12 +56,15 @@ async function request(
 const PRIVATE = Symbol("private reports");
 
 /** Let the server decide on a read, which sends no report and so needs no question before it. */
-async function unlessPrivate(reading: Promise<unknown>): Promise<unknown> {
+async function readReports(path: string, signal: AbortSignal, onRefused: () => void): Promise<unknown> {
+  const epoch = sessionEpoch();
   try {
-    return await reading;
+    return await request(path, signal);
   } catch (error) {
-    if (error instanceof BiometricChoiceRequired) return PRIVATE;
-    throw error;
+    if (!(error instanceof BiometricChoiceRequired)) throw error;
+    requireCurrent(signal, epoch);
+    onRefused();
+    return PRIVATE;
   }
 }
 
@@ -77,15 +80,16 @@ export class SleepClient {
   /**
    * Keep the clock and stage catalogue available when the reports are private.
    *
-   * Throws {@link BiometricChoiceRequired} when the reports are refused and another part fails as
-   * well, so that a page hides the reports it still shows.
+   * @param signal Ends the waiting for every part.
+   * @param onRefused Called as soon as the server refuses the reports, whatever the other parts do,
+   * so that a page hides the reports it still shows.
    */
-  async load(signal: AbortSignal): Promise<Overview> {
+  async load(signal: AbortSignal, onRefused: () => void = () => undefined): Promise<Overview> {
     const controller = new AbortController();
     const { signal: bounded, disconnect } = combineAbortSignals(signal, controller.signal);
     const reports = [
-      unlessPrivate(request("/api/v1/sleep/sessions?limit=100", bounded)),
-      unlessPrivate(request("/api/v1/sleep/dreams?limit=100", bounded)),
+      readReports("/api/v1/sleep/sessions?limit=100", bounded, onRefused),
+      readReports("/api/v1/sleep/dreams?limit=100", bounded, onRefused),
     ];
     const settings = [
       request("/api/v1/sleep/circadian", bounded), request("/api/v1/sleep/stages", bounded),
@@ -101,13 +105,9 @@ export class SleepClient {
         profile: profile(p, this.account), catalogue: catalogue(c),
       };
     } catch (error) {
-      // The reports may still answer, because a refusal outweighs any other failure.
-      const answers = await Promise.allSettled(reports);
-      controller.abort(); await Promise.allSettled(settings);
-      if (answers.some((answer) => answer.status === "fulfilled" && answer.value === PRIVATE)) {
-        throw new BiometricChoiceRequired();
-      }
-      throw error;
+      // The reports may still answer, because a refusal matters even when another part fails.
+      await Promise.allSettled(reports);
+      controller.abort(); await Promise.allSettled(settings); throw error;
     } finally {
       disconnect?.();
     }
