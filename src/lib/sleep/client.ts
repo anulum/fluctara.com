@@ -56,10 +56,12 @@ async function request(
 const PRIVATE = Symbol("private reports");
 
 /** Let the server decide on a read, which sends no report and so needs no question before it. */
-async function readReports(path: string, signal: AbortSignal, onRefused: () => void): Promise<unknown> {
+async function readReports(
+  reading: Promise<unknown>, signal: AbortSignal, onRefused: () => void,
+): Promise<unknown> {
   const epoch = sessionEpoch();
   try {
-    return await request(path, signal);
+    return await reading;
   } catch (error) {
     if (!(error instanceof BiometricChoiceRequired)) throw error;
     requireCurrent(signal, epoch);
@@ -88,8 +90,8 @@ export class SleepClient {
     const controller = new AbortController();
     const { signal: bounded, disconnect } = combineAbortSignals(signal, controller.signal);
     const reports = [
-      readReports("/api/v1/sleep/sessions?limit=100", bounded, onRefused),
-      readReports("/api/v1/sleep/dreams?limit=100", bounded, onRefused),
+      readReports(request("/api/v1/sleep/sessions?limit=100", bounded), bounded, onRefused),
+      readReports(request("/api/v1/sleep/dreams?limit=100", bounded), bounded, onRefused),
     ];
     const settings = [
       request("/api/v1/sleep/circadian", bounded), request("/api/v1/sleep/stages", bounded),
