@@ -32,6 +32,19 @@ newly added devices has been verified on hardware yet.
 - `deploy.sh` stops before the build until `FLUCTARA_FRONTEND_HOST` and `FLUCTARA_SSH_KEY` name the web
   server and its key file.
 
+### Fixed (2026-12-28 — Session checks and records)
+
+- The session page checks expiry while open and again when you compile.
+  Refreshing the checks cancels pending work. Switching accounts clears the
+  previous setup and prevents queued updates from following you.
+- Completed records retain the original sensor confidence, qualification and
+  revision numbers when the setup changes. You can still export the record
+  after the setup leaves the catalogue. The export format stays the same.
+
+### Fixed (2026-12-28 — sleep journal privacy)
+
+- Check consent before sending personal sleep, dream or recall entries. Clear drafts and reports on withdrawal and keep clock settings and learning plans available.
+
 ### Fixed (2026-12-27 — Organ links in the Devices view)
 
 - You can move between an organ link and the comparison controls
