@@ -141,8 +141,6 @@
   "src/components/devices/sensory-thorax.js:mountAtlas": 51,
   "src/components/devices/sensory-thorax.js:mountAtlas.reframe": 12,
   "src/components/devices/sensory-thorax.js:mountAtlas.trace": 17,
-  "src/components/devices/sensory-thorax.js:rayDepth": 16,
-  "src/components/devices/sensory-thorax.js:surfaceSite": 14,
   "src/components/devices/sensory-volume.js:drawPaths": 50,
   "src/components/devices/sensory-volume.js:mountVolume.openAtlas": 32,
   "src/components/devices/sensory-volume.js:mountVolume.overlay.onpointerup.=>": 14,

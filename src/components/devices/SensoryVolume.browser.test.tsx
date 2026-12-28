@@ -7,7 +7,8 @@
 // Fluctara — Device atlas lifecycle with a real WebGL 2 context
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { cdp, userEvent } from "vitest/browser";
+import { API_BASE } from "@/lib/config";
 import { SensoryBodyMap } from "./SensoryBodyMap";
 
 const props = {
@@ -312,6 +313,54 @@ function serveReferenceFiles(only?: string, onRequest?: () => void) {
     return network(pack ? "/tests/fixtures/sensory/" + (only ?? pack[1]) + ".bin" : input, init);
   };
 }
+
+it("uses both open references offline across links and controls, then releases them", async () => {
+  const original = location.href;
+  const store = await caches.open("fluctara-anatomy-v1");
+  const base = API_BASE + "/api/v1/catalogue/anatomy/";
+  const models = ["female", "male"];
+  const previous = await Promise.all(models.map((name) => store.match(base + name)));
+  const browser = cdp();
+  const step = { timeout: 120_000 };
+  await browser.send("Network.enable");
+  try {
+    await browser.send("Network.setBlockedURLs", { urls: ["*/api/v1/catalogue/anatomy/*"] });
+    for (const name of models) {
+      const response = await fetch("/tests/fixtures/sensory/" + name + ".bin");
+      expect(response.ok).toBe(true);
+      await store.put(base + name, response);
+    }
+    history.replaceState(history.state, "", "#structure/female/uterus");
+    render(<SensoryBodyMap {...props} />);
+    await screen.findByRole("button", { name: "Compare male" }, step);
+    const ref = screen.getByLabelText("Reference anatomy");
+    expect(ref).toHaveValue("female");
+    // Each model can be read from disk only once. The open view can keep using it.
+    expect(await store.delete(base + "female")).toBe(true);
+    click("Compare male");
+    await screen.findByRole("button", { name: "Compare female" }, step);
+    expect(ref).toHaveValue("male");
+    expect(await store.delete(base + "male")).toBe(true);
+    location.hash = "structure/male/kidneys";
+    await screen.findByRole("link", { name: "Kidneys · Human Holonomic Atlas" }, step);
+    click("Compare female");
+    await waitFor(() => expect(ref).toHaveValue("female"), step);
+
+    click("2D atlas");
+    expect(screen.queryByLabelText("Reference anatomy")).toBeNull();
+    location.hash = "structure/female/uterus";
+    await screen.findByText("Reference anatomy unavailable. The view is unchanged.", {}, step);
+    expect(screen.getByRole("button", { name: "3D volume" })).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    history.replaceState(history.state, "", original);
+    await browser.send("Network.setBlockedURLs", { urls: [] });
+    for (const [index, name] of models.entries()) {
+      const saved = previous[index];
+      if (saved) await store.put(base + name, saved);
+      else await store.delete(base + name);
+    }
+  }
+}, 600_000);
 
 it("keeps the full camera scale when trimming the reference anatomy", async () => {
   serveReferenceFiles();

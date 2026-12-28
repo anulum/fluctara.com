@@ -440,7 +440,11 @@ export function SensoryBodyMap({
 
   const [internal, setInternal] = useState(true);
   const [volume, setVolume] = useState<"off" | "on" | "failed">("off");
-  const { structure, notice } = useStructureAddress(setVolume);
+  const { structure, notice, cache, release } = useStructureAddress(setVolume);
+  function closeVolume(next: "off" | "failed") {
+    release();
+    setVolume(next);
+  }
   const volumeToggle = useRef<HTMLButtonElement>(null);
   const restoreVolumeFocus = useRef(false);
   useLayoutEffect(() => {
@@ -688,7 +692,7 @@ export function SensoryBodyMap({
               ref={volumeToggle}
               aria-pressed={volume === "on"}
               className="rounded-full border border-accent px-3 py-2 text-accent"
-              onClick={() => setVolume(volume === "on" ? "off" : "on")}
+              onClick={() => volume === "on" ? closeVolume("off") : setVolume("on")}
             >
               {volume === "on" ? "2D atlas" : "3D volume"}
             </button>
@@ -752,6 +756,7 @@ export function SensoryBodyMap({
           )}
           {volume === "on" ? (
             <SensoryVolume
+              referenceCache={cache}
               structure={structure}
               connections={connections}
               frame={busSnapshot?.busError ? null : deviceData}
@@ -769,7 +774,7 @@ export function SensoryBodyMap({
               onSelect={inspectSite}
               onUnavailable={(hadFocus) => {
                 restoreVolumeFocus.current = hadFocus;
-                setVolume("failed");
+                closeVolume("failed");
               }}
             />
           ) : (

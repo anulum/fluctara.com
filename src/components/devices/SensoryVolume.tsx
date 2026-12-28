@@ -17,22 +17,24 @@ type Viewer = ReturnType<typeof import("./sensory-volume.js").mountVolume>;
 
 type Structure = Awaited<ReturnType<typeof import("./sensory-thorax.js").loadStructure>>;
 
+type ReferenceCache = Map<string, Promise<NonNullable<Structure>["geometry"]>>;
+
 /** Only an explicit reference address may open an anatomical layer. */
 export function useStructureAddress(open: (mode: "on") => void) {
   const [structure, setStructure] = useState<Structure>(null);
   const [notice, setNotice] = useState("");
+  const [cache] = useState<ReferenceCache>(() => new Map());
+  const pending = useRef<AbortController | null>(null);
   useEffect(() => {
-    const cache = new Map();
-    let pending: AbortController | undefined;
-    const cancel = () => pending?.abort();
+    const cancel = () => pending.current?.abort();
     async function follow() {
       cancel();
       setNotice("");
       setStructure(null);
       const hash = location.hash;
       if (!/^#structure(?:\/|$)/.test(hash)) return;
-      pending = new AbortController();
-      const { signal } = pending;
+      pending.current = new AbortController();
+      const { signal } = pending.current;
       for (const action of ["pointerdown", "input", "change", "keydown", "click"])
         window.addEventListener(action, cancel, { capture: true, signal });
       try {
@@ -56,8 +58,16 @@ export function useStructureAddress(open: (mode: "on") => void) {
       cache.clear();
       window.removeEventListener("hashchange", follow);
     };
-  }, [open]);
+  }, [cache, open]);
   return {
+    /** Only public reference meshes are shared with this viewer. */
+    cache,
+    /** Drop the selected geometry even when the viewer failed before it could mount. */
+    release() {
+      pending.current?.abort();
+      cache.clear();
+      setStructure(null);
+    },
     /** Structure of the current address; null until it is loaded or when the address names none. */
     structure,
     /** Message about an unknown structure or a failed download; empty otherwise. */
@@ -66,6 +76,7 @@ export function useStructureAddress(open: (mode: "on") => void) {
 }
 
 interface VolumeProps {
+  referenceCache?: ReferenceCache;
   structure?: Structure;
   connections: Readonly<Record<string, DeviceConnection>>;
   frame: DeviceData | null;
@@ -175,6 +186,7 @@ export function SensoryVolume(props: VolumeProps) {
           container,
           (id: string) => latest.current.onSelect(id),
           fail,
+          latest.current.referenceCache,
         );
         pushState(viewer.current, latest.current);
         if (latest.current.structure && !latest.current.structure.signal.aborted) {
