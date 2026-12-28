@@ -74,17 +74,24 @@ export class SleepClient {
    * @param account Actual cookie-session account; responses must preserve its identity.
    */
   constructor(account: string) { this.account = account; }
-  /** Keep the clock and stage catalogue available when the reports are private. */
+  /**
+   * Keep the clock and stage catalogue available when the reports are private.
+   *
+   * Throws {@link BiometricChoiceRequired} when the reports are refused and another part fails as
+   * well, so that a page hides the reports it still shows.
+   */
   async load(signal: AbortSignal): Promise<Overview> {
     const controller = new AbortController();
     const { signal: bounded, disconnect } = combineAbortSignals(signal, controller.signal);
-    const pending = [
+    const reports = [
       unlessPrivate(request("/api/v1/sleep/sessions?limit=100", bounded)),
       unlessPrivate(request("/api/v1/sleep/dreams?limit=100", bounded)),
+    ];
+    const settings = [
       request("/api/v1/sleep/circadian", bounded), request("/api/v1/sleep/stages", bounded),
     ];
     try {
-      const [s, d, p, c] = await Promise.all(pending);
+      const [s, d, p, c] = await Promise.all([...reports, ...settings]);
       // The choice can end between the two reads: one refusal hides both.
       const reportsAllowed = s !== PRIVATE && d !== PRIVATE;
       return {
@@ -94,7 +101,13 @@ export class SleepClient {
         profile: profile(p, this.account), catalogue: catalogue(c),
       };
     } catch (error) {
-      controller.abort(); await Promise.allSettled(pending); throw error;
+      // The reports may still answer, because a refusal outweighs any other failure.
+      const answers = await Promise.allSettled(reports);
+      controller.abort(); await Promise.allSettled(settings);
+      if (answers.some((answer) => answer.status === "fulfilled" && answer.value === PRIVATE)) {
+        throw new BiometricChoiceRequired();
+      }
+      throw error;
     } finally {
       disconnect?.();
     }

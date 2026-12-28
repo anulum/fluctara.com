@@ -90,6 +90,17 @@ it("hides reports already read when the choice ends before the second read", asy
   expect(await other.load(signal())).toMatchObject({ reportsAllowed: false, sleep: [], dreams: [] });
   expect(await firstRead.promise).toBe(1);
 });
+it("names the refusal of the reports before the failure of another part", async () => {
+  const failClock: typeof fetch = async (input, init) => {
+    if (String(input).includes("/sleep/circadian")) throw new TypeError("Clock transport unavailable");
+    return runtimeFetch(input, init);
+  };
+  globalThis.fetch = failClock;
+  await expect(client.load(signal())).rejects.toThrow("Clock transport unavailable");
+  selectAccount(1);
+  const other = new SleepClient((await actualJson("/api/v1/auth/me") as { id: string }).id);
+  await expect(other.load(signal())).rejects.toThrow("biometric choice");
+});
 it("keeps explicit zero and all declared stage/intent identities as reported data", async () => {
   const record = await client.startSleep("awake", signal());
   for (const stage of ["awake", "n1", "n2", "n3", "rem"] as const) await client.stage(record.session_id, stage, 0, signal());

@@ -86,10 +86,17 @@ export type Action =
     /** Complete narrative, at most 8000 Unicode code points. */
     narrative: string;
   };
+/** One operation in progress; its write is confirmed before the journal is read again. */
+interface Pending {
+  action: Action;
+  controller: AbortController;
+  confirmed: boolean;
+}
+
 /** Own one mounted account's serial requests and uncertain-write readback workflow. */
 export function useWorkspace(account: string) {
   const client = useMemo(() => new SleepClient(account), [account]);
-  const active = useRef<{ action: Action; controller: AbortController; confirmed: boolean } | null>(null);
+  const active = useRef<Pending | null>(null);
   const selected = useRef<{ sleep: string | null; dream: string | null }>({ sleep: null, dream: null });
   const [data, setData] = useState<Overview | null>(null);
   const [profile, setProfile] = useState<ClockProfile | null>(null);
@@ -121,10 +128,12 @@ export function useWorkspace(account: string) {
     setDream(next.dreams.find((row) => row.session_id === selected.current.dream) ?? null);
   }, [forgetSelection]);
   /** A refused report was never accepted. A lost acknowledgement needs readback. */
-  const handleFailure = useCallback((cause: unknown, write: boolean, confirmed: boolean) => {
+  const handleFailure = useCallback((cause: unknown, write: boolean, { action, confirmed }: Pending) => {
     if (cause instanceof BiometricChoiceRequired) {
       clearReports();
-      return;
+      // A read of the whole journal names a refusal only when another part of it failed too.
+      if (action.kind !== "load" && !confirmed) return;
+      if (confirmed) setNotice("saved");
     }
     setError(confirmed ? "refreshFailed" : "failed");
     if (write && !confirmed) {
@@ -134,7 +143,7 @@ export function useWorkspace(account: string) {
   /** Serialise one frozen intent; preserve confirmation separately from its later read lifetime. */
   const run = useCallback(async (action: Action) => {
     if (active.current) return;
-    const controller = new AbortController(), pending = { action, controller, confirmed: false }; active.current = pending;
+    const controller = new AbortController(), pending: Pending = { action, controller, confirmed: false }; active.current = pending;
     setBusy(action.kind); setError(null); setNotice(null);
     const write = !["load", "readSleep", "recommend"].includes(action.kind);
     try {
@@ -166,7 +175,7 @@ export function useWorkspace(account: string) {
         const next = await client.load(controller.signal); controller.signal.throwIfAborted(); apply(next);
       }
     } catch (cause) {
-      if (!controller.signal.aborted) handleFailure(cause, write, pending.confirmed);
+      if (!controller.signal.aborted) handleFailure(cause, write, pending);
     } finally {
       if (active.current?.controller === controller) { active.current = null; setBusy(null); }
     }
