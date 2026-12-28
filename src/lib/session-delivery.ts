@@ -106,6 +106,7 @@ export interface SessionDelivery {
   compiledSrc: string | null;
   receipt: DeliveryReceipt | null;
   compileRequest: CompileRequestSnapshot | null;
+  /** Sensor confidence and qualification at the time of the request, or `null` when none was given. */
   requestEvidence: RequestEvidence | null;
   deliveryStatus: string;
   receiptError: string | null;
