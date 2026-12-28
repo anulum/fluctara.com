@@ -152,6 +152,45 @@ async function readDownloadBytes(download: Download): Promise<Buffer> {
   return readFileSync(path as string);
 }
 
+/** Confirm that returning from Studio and refreshing do not relabel or replace the receipt. */
+async function verifyDeliveryRecord(
+  page: Page,
+  receiptId: string,
+  candidateId: string,
+  constraintDigest: string,
+) {
+  const refresh = page.getByRole("button", { name: "Refresh preflight", exact: true });
+  await expect(refresh).toBeEnabled();
+  const [readiness] = await Promise.all([
+    page.waitForResponse((res) => res.url().endsWith("/api/v1/context-profile/readiness-inputs")),
+    refresh.click(),
+  ]);
+  expect(readiness.status()).toBe(200);
+  await expect(refresh).toBeEnabled();
+  const record = page.getByRole("region", { name: "What happened", exact: true });
+  await expect(record.getByText("Sensor confidence at request").locator(".."))
+    .toContainText("measured with quality");
+  await expect(record.getByText("Qualification at request").locator(".."))
+    .toContainText("qualified");
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    record.getByRole("button", { name: "Export this record" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe(`fluctara-delivery-${receiptId}.json`);
+  const bytes = await readDownloadBytes(download);
+  const exported: unknown = JSON.parse(bytes.toString("utf8"));
+  expect(exported).toMatchObject({
+    schema: "fluctara.delivery-explanation-export.v1",
+    request: { candidate_id: candidateId },
+    compile: { selected_candidate_id: candidateId, constraint_sha256: constraintDigest },
+    delivery: { receipt_id: receiptId, event_count: 3 },
+  });
+  expect(bytes.includes("requestEvidence")).toBe(false);
+  expect(bytes.includes("CTX-SENSOR-QUALITY")).toBe(false);
+  expect(bytes.includes("measured with quality")).toBe(false);
+}
+
 /** Assert the listener's real reward progress row directly in runtime.db (fails closed). */
 function assertStoredRewardProgress(
   runtimeDb: string,
@@ -723,6 +762,10 @@ test.describe("Chain C2 — Real listening session", () => {
     expect(storedProgress.sessionsCompleted).toBe(1);
     expect(storedProgress.listeningSeconds).toBeGreaterThanOrEqual(60);
     expect(storedProgress.achievements).toContain("first_session");
+
+    await verifyDeliveryRecord(
+      page, receiptId, state.candidate.candidate_id, compiledBody.constraint_sha256,
+    );
 
     // Step 6: Progress overview (/progress) displays the live server-timed session rewards & achievement.
     await page.goto("/progress", { waitUntil: "networkidle" });

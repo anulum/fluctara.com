@@ -9,6 +9,7 @@
 
 import { useCallback, useRef } from "react";
 import Link from "next/link";
+import type { RequestEvidence } from "@/lib/session-projection";
 import type {
   CapabilityDescriptor,
   DeliveryReceipt,
@@ -41,6 +42,8 @@ export interface CompiledRoutePanelProps {
   awardNotice: string | null;
   deliveryStatus: string;
   compileRequest: CompileRequestSnapshot | null;
+  /** Captured labels keep this record accessible if the setup leaves the catalogue. */
+  requestEvidence?: RequestEvidence | null;
   hasCandidate: boolean;
   capability: CapabilityDescriptor | null;
   qualification: QualificationClaim | null;
@@ -61,6 +64,15 @@ export interface CompiledRoutePanelProps {
     evidence: VisualDoseEvidence | null,
     reason: string,
   ) => Promise<void>;
+}
+
+/** Historical labels survive catalogue changes. Legacy callers still need a known setup. */
+function canExplain(
+  request: CompileRequestSnapshot | null,
+  hasCandidate: boolean,
+  labels: RequestEvidence | null | undefined,
+): request is CompileRequestSnapshot {
+  return request !== null && (hasCandidate || labels != null);
 }
 
 /**
@@ -85,6 +97,7 @@ export function CompiledRoutePanel({
   awardNotice,
   deliveryStatus,
   compileRequest,
+  requestEvidence,
   hasCandidate,
   capability,
   qualification,
@@ -193,9 +206,10 @@ export function CompiledRoutePanel({
           onStopped={onVisualStopped}
         />
       )}
-      {compileRequest && hasCandidate && (
+      {canExplain(compileRequest, hasCandidate, requestEvidence) && (
         <DeliveryExplanation
           request={compileRequest}
+          requestEvidence={requestEvidence}
           qualification={qualification}
           readiness={readiness}
           compiled={compiled}

@@ -20,6 +20,8 @@ import {
   SESSION_LENGTHS,
   activePhaseIndex,
   assessPreflight,
+  compiledAuthorities,
+  summariseRequestEvidence,
   fmtClock,
   fmtMinutes,
   scaledPhaseMinutes,
@@ -167,6 +169,39 @@ const base = {
   now: NOW,
 };
 
+describe("recorded setup", () => {
+  const compiled = { selected_candidate_id: CANDIDATE.candidate_id };
+
+  it("keeps only two display labels and reports gaps in sensor evidence", () => {
+    expect(summariseRequestEvidence(READINESS, QUALIFICATION)).toEqual({
+      sensorConfidence: "measured with quality",
+      qualification: "qualified",
+    });
+    expect(summariseRequestEvidence(null, null)).toEqual({
+      sensorConfidence: "Unavailable",
+      qualification: "Unavailable",
+    });
+    const empty = { ...READINESS, fields: [] };
+    expect(summariseRequestEvidence(empty, null).sensorConfidence).toBe("Unavailable");
+    const withheld = { ...LIVE_FIELD, state: "prefer_not_to_say" as const, value: null };
+    const hidden = { ...READINESS, fields: [withheld] };
+    expect(summariseRequestEvidence(hidden, null).sensorConfidence).toBe("Unavailable");
+    const expired = { ...READINESS, expired_field_ids: [LIVE_FIELD.field_id] };
+    expect(summariseRequestEvidence(expired, null).sensorConfidence).toBe("Expired");
+  });
+
+  it("never supplies another selection to an earlier visual route", () => {
+    expect(compiledAuthorities(compiled, CANDIDATE, CAPABILITY, QUALIFICATION)).toEqual({
+      hasCandidate: true, capability: CAPABILITY, qualification: QUALIFICATION,
+    });
+    for (const next of [null, { ...CANDIDATE, candidate_id: "candidate.other" }]) {
+      expect(compiledAuthorities(compiled, next, CAPABILITY, QUALIFICATION)).toEqual({
+        hasCandidate: false, capability: null, qualification: null,
+      });
+    }
+  });
+});
+
 describe("assessPreflight", () => {
   it("clears a setup whose profile, context, device and qualification are all current", () => {
     expect(assessPreflight(base)).toMatchObject({ kind: "healthy", canCompile: true });
@@ -188,6 +223,72 @@ describe("assessPreflight", () => {
       assessPreflight({ ...base, sovereignty: { ...SOVEREIGNTY, context_profile: null } }).kind,
     ).toBe("unavailable");
     expect(assessPreflight({ ...base, readiness: null }).kind).toBe("unavailable");
+  });
+
+  it("requires the same context even when two revisions have the same number", () => {
+    const readiness = { ...READINESS, context_id: "context.2" };
+    expect(assessPreflight({ ...base, readiness })).toMatchObject({
+      kind: "unavailable", canCompile: false,
+    });
+  });
+
+  it.each(["expired_field_ids", "missing_field_ids"] as const)(
+    "rejects a live reading also listed in %s and permits absent optional readings",
+    (key) => {
+      const readiness = { ...READINESS, [key]: [LIVE_FIELD.field_id] };
+      expect(assessPreflight({ ...base, readiness }).canCompile).toBe(false);
+      const optional = { ...READINESS, [key]: ["CTX-OPTIONAL"] };
+      expect(assessPreflight({ ...base, readiness: optional }).canCompile).toBe(true);
+    },
+  );
+
+  it("honours an explicit stop even if the summary still says available", () => {
+    const readiness = { ...READINESS, user_stop_active: true };
+    expect(assessPreflight({ ...base, readiness })).toMatchObject({
+      kind: "unsafe", canCompile: false,
+    });
+  });
+
+  it("honours a contraindication even if the summary still says available", () => {
+    const readiness = { ...READINESS, contraindication_refs: ["constraint.1"] };
+    expect(assessPreflight({ ...base, readiness })).toMatchObject({
+      kind: "unsafe", canCompile: false,
+    });
+  });
+
+  it.each(["not_ready", "prefer_rest"])("respects the explicit self-report %s", (value) => {
+    const field = { ...LIVE_FIELD, field_id: "CTX-SELF-REPORT", value };
+    const readiness = { ...READINESS, fields: [field] };
+    expect(assessPreflight({ ...base, readiness })).toMatchObject({
+      kind: "unsafe", canCompile: false,
+    });
+  });
+
+  it.each(["", "invalid", LIVE_FIELD.observed_at])(
+    "requires a future observation expiry, received %j",
+    (expires_at) => {
+      const readiness = { ...READINESS, fields: [{ ...LIVE_FIELD, expires_at }] };
+      expect(assessPreflight({ ...base, readiness })).toMatchObject({
+        kind: "unavailable", canCompile: false,
+      });
+    },
+  );
+
+  it.each(["", "invalid", LIVE_FIELD.observed_at])(
+    "requires a future qualification expiry when supplied, received %j",
+    (expires_at) => {
+      const qualification = { ...QUALIFICATION, expires_at };
+      expect(assessPreflight({ ...base, qualification })).toMatchObject({
+        kind: "unqualified", canCompile: false,
+      });
+    },
+  );
+
+  it("retains a qualification with an explicit null expiry", () => {
+    const qualification = { ...QUALIFICATION, expires_at: null };
+    expect(assessPreflight({ ...base, qualification })).toMatchObject({
+      kind: "healthy", canCompile: true,
+    });
   });
 
   it("never presents stale or incomplete context as live", () => {

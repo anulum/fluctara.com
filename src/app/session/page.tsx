@@ -17,10 +17,12 @@ import { useAuth } from "@/lib/auth";
 import { ListeningAllowance } from "@/components/ListeningAllowance";
 import {
   activePhaseIndex,
-  assessPreflight,
+  compiledAuthorities,
   sessionMinutes,
+  summariseRequestEvidence,
 } from "@/lib/session-projection";
 import { useSessionCatalogue } from "@/lib/session-catalogue";
+import { useLivePreflight } from "@/lib/use-live-preflight";
 import { useSessionCockpit } from "@/lib/session-cockpit";
 import { sessionDeliveryState, useSessionDelivery } from "@/lib/session-delivery";
 import { useSessionEvidence } from "@/lib/session-evidence";
@@ -141,7 +143,7 @@ export default function SessionPage() {
     error: cockpitError,
     setError: setCockpitError,
     refresh: refreshCockpit,
-  } = useSessionCockpit(Boolean(user), preferredCandidateId);
+  } = useSessionCockpit(Boolean(user), preferredCandidateId, accountId);
 
   const selectedCandidate =
     candidates.find((candidate) => candidate.candidate_id === selectedCandidateId) ?? null;
@@ -150,7 +152,7 @@ export default function SessionPage() {
   const selectedQualification = selectedCandidate
     ? (qualifications[selectedCandidate.qualification_id] ?? null)
     : null;
-  const preflight = assessPreflight({
+  const { preflight, compileIfCurrent } = useLivePreflight({
     candidate: selectedCandidate,
     capability: selectedCapability,
     qualification: selectedQualification,
@@ -164,6 +166,7 @@ export default function SessionPage() {
     compiledSrc,
     receipt,
     compileRequest,
+    requestEvidence,
     deliveryStatus,
     receiptError,
     historyId,
@@ -180,6 +183,8 @@ export default function SessionPage() {
     candidate: selectedCandidate,
     sovereignty,
     canCompile: preflight.canCompile,
+    preflightLoading: cockpitLoading,
+    requestEvidence: summariseRequestEvidence(readiness, selectedQualification),
     quality,
     playbackAllowed: outputProfile?.playback_allowed,
     protocols,
@@ -313,7 +318,7 @@ export default function SessionPage() {
               selectCandidate(candidateId);
               resetCompiled();
             }}
-            onCompile={() => void compileSession()}
+            onCompile={() => compileIfCurrent(compileSession)}
           />
 
           {compiled && (
@@ -339,9 +344,8 @@ export default function SessionPage() {
               awardNotice={awardNotice}
               deliveryStatus={deliveryStatus}
               compileRequest={compileRequest}
-              hasCandidate={Boolean(selectedCandidate)}
-              capability={selectedCapability}
-              qualification={selectedQualification}
+              requestEvidence={requestEvidence}
+              {...compiledAuthorities(compiled, selectedCandidate, selectedCapability, selectedQualification)}
               readiness={readiness}
               visualCalibrations={visualCalibrations}
               evidenceGraphs={evidenceGraphs}

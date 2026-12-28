@@ -7,7 +7,8 @@
 // Fluctara — Module-owned compiled route, server receipt, history record and local checkpoints.
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import type { RequestEvidence } from "./session-projection";
 import { failureText } from "./failure-text";
 import { onAudioSessionsEnded } from "./audio-session-bus";
 import {
@@ -51,6 +52,10 @@ export interface SessionDeliveryInputs {
   sovereignty: SovereigntySnapshot | null;
   /** Preflight verdict; a compilation never runs against a refused preflight. */
   canCompile: boolean;
+  /** Local preflight labels, separate from both the export and live playback checks. */
+  requestEvidence?: RequestEvidence;
+  /** A remounted page may still be fetching the authorities for a pending route. */
+  preflightLoading?: boolean;
   /** Render quality requested for digest-bound local playback. */
   quality: Quality;
   /** Last detected audio route verdict; `false` blocks local playback. */
@@ -78,6 +83,8 @@ export interface SessionDeliveryState {
   readonly receipt: DeliveryReceipt | null;
   /** Immutable snapshot of the compile request inputs, or `null` before compilation. */
   readonly compileRequest: CompileRequestSnapshot | null;
+  /** Request-time evidence retained with the route across page remounts. */
+  readonly requestEvidence: RequestEvidence | null;
   /** Human-readable delivery status sentence rendered in the compiled-route panel. */
   readonly deliveryStatus: string;
   /** Server-receipt error sentence, kept separate from compilation and history errors. */
@@ -99,6 +106,7 @@ export interface SessionDelivery {
   compiledSrc: string | null;
   receipt: DeliveryReceipt | null;
   compileRequest: CompileRequestSnapshot | null;
+  requestEvidence: RequestEvidence | null;
   deliveryStatus: string;
   receiptError: string | null;
   historyId: string | null;
@@ -130,6 +138,7 @@ function initialStateFor(accountId: string | null): SessionDeliveryState {
     compiledSrc: null,
     receipt: null,
     compileRequest: null,
+    requestEvidence: null,
     deliveryStatus: "Not started",
     receiptError: null,
     historyId: null,
@@ -144,6 +153,8 @@ const UNADOPTED: SessionDeliveryState = initialStateFor(null);
 let state: SessionDeliveryState = UNADOPTED;
 const listeners = new Set<() => void>();
 let deliveryEpoch = 0;
+// A stop may outlive a same-account reset, but never an account change, even A → B → A.
+let ownerEpoch = 0;
 let localPhase: LocalAudioPhase = "idle";
 let checkpointQueue: Promise<DeliveryReceipt | null> = Promise.resolve(null);
 let mountedNoticeSink: ((message: string | null) => void) | null = null;
@@ -156,7 +167,8 @@ function set(patch: Partial<SessionDeliveryState>): void {
 function setForEpoch(epoch: number, patch: Partial<SessionDeliveryState>): boolean {
   if (epoch !== deliveryEpoch) return false;
   set(patch);
-  return true;
+  // A subscriber may reset the route synchronously when a result or receipt arrives.
+  return epoch === deliveryEpoch;
 }
 
 function emitNoticeForEpoch(
@@ -216,6 +228,7 @@ function enqueueCheckpoint(
   metadata: DeliveryMetadata = {},
   reasonCode: string | null = null,
 ): Promise<DeliveryReceipt> {
+  const owner = ownerEpoch;
   const next = checkpointQueue
     .catch(() => null)
     .then(async (queuedReceipt) => {
@@ -224,6 +237,7 @@ function enqueueCheckpoint(
         channelIds.has(channel.channel_id),
       );
       for (const channel of channels) {
+        if (owner !== ownerEpoch) return nextReceipt;
         nextReceipt = await api.appendDeliveryEvent(
           nextReceipt.receipt_id,
           deliveryEvent(
@@ -247,7 +261,8 @@ function enqueueCheckpoint(
 async function recordCompiledCheckpoints(
   result: PersonalConstraintResult,
   epoch: number,
-): Promise<DeliveryReceipt> {
+  command: RegisteredConstraintCompileInput,
+): Promise<void> {
   let nextReceipt = await api.createDeliveryReceipt({
     idempotency_key: `cockpit-${result.constraint_sha256}`,
     ir_id: result.compilation.ir.ir_id,
@@ -258,6 +273,7 @@ async function recordCompiledCheckpoints(
   });
   const compiledTicks = Date.parse(result.compile_at);
   for (const [index, channel] of result.compilation.ir.channels.entries()) {
+    if (epoch !== deliveryEpoch) return;
     nextReceipt = await api.appendDeliveryEvent(
       nextReceipt.receipt_id,
       deliveryEvent(
@@ -269,8 +285,36 @@ async function recordCompiledCheckpoints(
       ),
     );
   }
-  setForEpoch(epoch, { receipt: nextReceipt });
-  return nextReceipt;
+  if (!setForEpoch(epoch, { receipt: nextReceipt })) return;
+  try {
+    const history = await api.createSessionHistory({
+      idempotency_key: `cockpit-history-${result.constraint_sha256}`,
+      receipt_id: nextReceipt.receipt_id,
+      command,
+      expected_constraint_sha256: result.constraint_sha256,
+      expected_ir_sha256: result.compilation.ir_sha256,
+    });
+    setForEpoch(epoch, { historyId: history.history_id });
+  } catch {
+    setForEpoch(epoch, {
+      historyError: "The receipt exists, but this session could not be added to history.",
+    });
+  }
+}
+
+function assertPlaybackTemplate(
+  playbackProtocol: Protocol | undefined,
+  candidate: ConstraintCandidateSummary,
+): asserts playbackProtocol is Protocol {
+  if (!playbackProtocol) {
+    throw new Error("Digest-bound local playback is unavailable");
+  }
+  if (
+    !candidate.playback_template_sha256 ||
+    playbackProtocol.template_sha256 !== candidate.playback_template_sha256
+  ) {
+    throw new Error("Local playback no longer matches the approved package asset");
+  }
 }
 
 async function prepareLocalPlayback(
@@ -307,15 +351,8 @@ async function prepareLocalPlayback(
       (await api.protocols()).protocols.find(
         (item) => item.id === candidate.playback_template_id,
       );
-    if (!playbackProtocol) {
-      throw new Error("Digest-bound local playback is unavailable");
-    }
-    if (
-      !candidate.playback_template_sha256 ||
-      playbackProtocol.template_sha256 !== candidate.playback_template_sha256
-    ) {
-      throw new Error("Local playback no longer matches the approved package asset");
-    }
+    if (epoch !== deliveryEpoch) return;
+    assertPlaybackTemplate(playbackProtocol, candidate);
     const stream = await api.getStreamToken(
       playbackProtocol.id,
       Math.max(1, result.duration_ns / 1_000_000_000),
@@ -384,12 +421,8 @@ function closeActiveAudioBeforeClear(): void {
  */
 export function adoptSessionDelivery(accountId: string | null): void {
   if (state.accountId === accountId) return;
-  closeActiveAudioBeforeClear();
-  deliveryEpoch += 1;
-  localPhase = "idle";
-  checkpointQueue = Promise.resolve(null);
-  clearSharedAudioSlot("session-compiled");
-  set(initialStateFor(accountId));
+  ownerEpoch += 1;
+  clearRoute(accountId, null);
 }
 
 onAudioSessionsEnded(() => {
@@ -402,11 +435,22 @@ onAudioSessionsEnded(() => {
  */
 export function resetSessionDelivery(): void {
   closeActiveAudioBeforeClear();
+  clearRoute(state.accountId, null);
+}
+
+/** Clear the route and its player together before publishing the replacement state. */
+function clearRoute(accountId: string | null, compileNotice: string | null) {
   deliveryEpoch += 1;
   localPhase = "idle";
   checkpointQueue = Promise.resolve(null);
   clearSharedAudioSlot("session-compiled");
-  set(initialStateFor(state.accountId));
+  set({ ...initialStateFor(accountId), compileNotice });
+}
+
+/** Copy just the two request-time labels, even if the caller has additional fields. */
+function copyEvidence(labels?: RequestEvidence): RequestEvidence | null {
+  if (!labels) return null;
+  return { sensorConfidence: labels.sensorConfidence, qualification: labels.qualification };
 }
 
 /**
@@ -419,6 +463,7 @@ export async function compileSessionDelivery(inputs: SessionDeliveryInputs): Pro
   const { candidate, sovereignty, canCompile, onNotice } = inputs;
   if (
     !canCompile ||
+    inputs.preflightLoading ||
     !candidate ||
     !sovereignty?.body_and_sensory_profile ||
     !sovereignty.context_profile
@@ -427,7 +472,7 @@ export async function compileSessionDelivery(inputs: SessionDeliveryInputs): Pro
   }
   const ownerId = inputs.accountId;
   if (ownerId === null) return;
-  if (state.accountId !== ownerId) adoptSessionDelivery(ownerId);
+  adoptSessionDelivery(ownerId);
 
   closeActiveAudioBeforeClear();
   deliveryEpoch += 1;
@@ -438,7 +483,7 @@ export async function compileSessionDelivery(inputs: SessionDeliveryInputs): Pro
 
   const compileAt = new Date().toISOString();
   emitNoticeForEpoch(epoch, null, onNotice);
-  set({
+  const published = setForEpoch(epoch, {
     compiling: true,
     receiptError: null,
     historyError: null,
@@ -448,6 +493,7 @@ export async function compileSessionDelivery(inputs: SessionDeliveryInputs): Pro
     compiledSrc: null,
     receipt: null,
     deliveryStatus: "Compiling current setup…",
+    requestEvidence: copyEvidence(inputs.requestEvidence),
     compileRequest: {
       requested_at: compileAt,
       candidate_id: candidate.candidate_id,
@@ -459,6 +505,7 @@ export async function compileSessionDelivery(inputs: SessionDeliveryInputs): Pro
       device_id: candidate.device_id,
     },
   });
+  if (!published) return;
 
   try {
     const command: RegisteredConstraintCompileInput = {
@@ -475,21 +522,7 @@ export async function compileSessionDelivery(inputs: SessionDeliveryInputs): Pro
     const result = await api.compileRegisteredConstraints(command);
     if (!setForEpoch(epoch, { compiled: result })) return;
     try {
-      const nextReceipt = await recordCompiledCheckpoints(result, epoch);
-      try {
-        const history = await api.createSessionHistory({
-          idempotency_key: `cockpit-history-${result.constraint_sha256}`,
-          receipt_id: nextReceipt.receipt_id,
-          command,
-          expected_constraint_sha256: result.constraint_sha256,
-          expected_ir_sha256: result.compilation.ir_sha256,
-        });
-        setForEpoch(epoch, { historyId: history.history_id });
-      } catch {
-        setForEpoch(epoch, {
-          historyError: "The receipt exists, but this session could not be added to history.",
-        });
-      }
+      await recordCompiledCheckpoints(result, epoch, command);
     } catch {
       setForEpoch(epoch, {
         receiptError:
@@ -669,6 +702,29 @@ export async function recordSessionVisualStopped(
   await requestAward(epoch);
 }
 
+function matchesCandidate(
+  candidate: ConstraintCandidateSummary | null,
+  request: CompileRequestSnapshot,
+) {
+  return (
+    candidate?.candidate_id === request.candidate_id &&
+    candidate.device_id === request.device_id &&
+    candidate.programme_id === request.programme_id &&
+    candidate.programme_version === request.programme_version
+  );
+}
+
+function matchesPendingRequest(inputs: SessionDeliveryInputs, request: CompileRequestSnapshot) {
+  const { candidate, sovereignty } = inputs;
+  return (
+    !inputs.preflightLoading &&
+    inputs.canCompile &&
+    matchesCandidate(candidate, request) &&
+    sovereignty?.body_and_sensory_profile?.current_revision === request.profile_revision &&
+    sovereignty?.context_profile?.current_revision === request.context_revision
+  );
+}
+
 const unadopted = (): SessionDeliveryState => UNADOPTED;
 
 /**
@@ -683,16 +739,17 @@ const unadopted = (): SessionDeliveryState => UNADOPTED;
  */
 export function useSessionDelivery(inputs: SessionDeliveryInputs): SessionDelivery {
   const ownerId = inputs.accountId;
-  const latestInputs = useRef(inputs);
-  useEffect(() => {
-    latestInputs.current = inputs;
+  const liveView = useRef<SessionDeliveryInputs | null>(null);
+  useLayoutEffect(() => {
+    liveView.current = inputs;
     mountedNoticeSink = inputs.onNotice;
     return () => {
+      liveView.current = null;
       if (mountedNoticeSink === inputs.onNotice) mountedNoticeSink = null;
     };
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (ownerId !== null) adoptSessionDelivery(ownerId);
   }, [ownerId]);
 
@@ -708,19 +765,36 @@ export function useSessionDelivery(inputs: SessionDeliveryInputs): SessionDelive
     unadopted,
   );
 
+  // Retire an obsolete in-flight request before it can publish a late result.
+  // A completed route retains its independent receipt and playback lifecycle.
+  useLayoutEffect(() => {
+    const request = current.compileRequest;
+    if (!current.compiling || !request) return;
+    if (state !== current || matchesPendingRequest(inputs, request)) return;
+    clearRoute(ownerId, "Setup checks changed. Review the latest results before compiling again.");
+  }, [current, inputs, ownerId]);
+
+  // Retained handlers belong to the committed view and route that created them.
+  // Navigating away invalidates the action, but leaves a completed record intact.
+  async function compile() {
+    if (liveView.current !== inputs || state !== current) return;
+    await compileSessionDelivery(inputs);
+  }
+
   return {
     compiling: current.compiling,
     compiled: current.compiled,
     compiledSrc: current.compiledSrc,
     receipt: current.receipt,
     compileRequest: current.compileRequest,
+    requestEvidence: current.requestEvidence,
     deliveryStatus: current.deliveryStatus,
     receiptError: current.receiptError,
     historyId: current.historyId,
     historyError: current.historyError,
     awardNotice: current.awardNotice,
     compileNotice: current.compileNotice,
-    compile: () => compileSessionDelivery(latestInputs.current),
+    compile,
     resetCompiled: resetSessionDelivery,
     recordLocalPlay: recordSessionLocalPlay,
     recordLocalStop: recordSessionLocalStop,

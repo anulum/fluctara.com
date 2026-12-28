@@ -48,7 +48,7 @@ export default defineConfig({
     },
     {
       name: "c2-listening-session",
-      testMatch: "**/listening-session.chain.real.spec.ts",
+      testMatch: ["**/listening-session.chain.real.spec.ts", "**/session-records.chain.real.spec.ts"],
       use: {
         ...devices["Desktop Chrome"],
         channel: "chromium",

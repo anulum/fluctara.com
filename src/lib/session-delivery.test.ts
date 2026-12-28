@@ -777,12 +777,10 @@ describe("useSessionDelivery — cross-page persistence, direct player reporting
     act(() => {
       endEveryAudioSession();
     });
-    await waitFor(() =>
-      expect(apiMock.appendDeliveryEvent).toHaveBeenLastCalledWith(
-        "delivery.1",
-        expect.objectContaining({ checkpoint: "stopped", reason_code: "user_local_stop" }),
-      ),
-    );
+    // The cached identity has already changed. Nothing queued for the previous
+    // owner may use the new session, including a previously queued local stop.
+    await act(async () => { await Promise.resolve(); });
+    expect(apiMock.appendDeliveryEvent).not.toHaveBeenCalled();
     expect(sessionDeliveryState()).toMatchObject({
       accountId: null,
       compiled: null,

@@ -7,6 +7,7 @@
 // Fluctara — Privacy-minimised explanation and delivery-receipt experience.
 "use client";
 
+import { summariseRequestEvidence, type RequestEvidence } from "@/lib/session-projection";
 import type {
   DeliveryReceipt,
   EvidenceGraphEnvelope,
@@ -30,6 +31,8 @@ export interface CompileRequestSnapshot {
 /** Inputs needed to explain one compile and its optional delivery evidence. */
 export interface DeliveryExplanationProps {
   request: CompileRequestSnapshot;
+  /** Preserved display labels for the original request, excluded from the JSON export. */
+  requestEvidence?: RequestEvidence | null;
   qualification: QualificationClaim | null;
   readiness: ReadinessInputs | null;
   compiled: PersonalConstraintResult;
@@ -100,13 +103,6 @@ function words(value: string): string {
   return value.replaceAll("_", " ");
 }
 
-function sensorConfidence(readiness: ReadinessInputs | null): string {
-  const field = readiness?.fields.find((item) => item.field_id === "CTX-SENSOR-QUALITY");
-  if (!field) return "Unavailable";
-  if (readiness?.expired_field_ids.includes(field.field_id)) return "Expired";
-  return words(field.quality);
-}
-
 function eventTime(ticks: number): string | null {
   const date = new Date(ticks);
   return Number.isNaN(date.valueOf()) ? null : date.toISOString();
@@ -124,7 +120,9 @@ function downloadExport(input: DeliveryExplanationProps): void {
 
 /** Explain request, compile, observed delivery, and evidence limits without causal inference. */
 export function DeliveryExplanation(input: DeliveryExplanationProps) {
-  const { request, qualification, readiness, compiled, receipt } = input;
+  const { request, compiled, receipt } = input;
+  const { sensorConfidence, qualification } =
+    input.requestEvidence ?? summariseRequestEvidence(input.readiness, input.qualification);
   const safetyEvents = receipt?.events.filter(
     (event) => event.checkpoint === "stopped" || event.reason_code !== null,
   );
@@ -160,7 +158,8 @@ export function DeliveryExplanation(input: DeliveryExplanationProps) {
           <p className="text-xs uppercase tracking-wide text-muted">Requested</p>
           <p className="mt-2 font-medium">{request.candidate_display_name}</p>
           <p className="mt-1 text-sm text-muted">
-            Programme {request.programme_version}; current profile and context revisions.
+            Programme {request.programme_version} · Profile revision {request.profile_revision}
+            {" · "}Context revision {request.context_revision}
           </p>
         </div>
         <div className="rounded-lg border border-border bg-surface-2 p-4">
@@ -244,12 +243,12 @@ export function DeliveryExplanation(input: DeliveryExplanationProps) {
           <h3 className="font-medium">Confidence and safety</h3>
           <dl className="mt-3 space-y-2 text-sm">
             <div className="flex justify-between gap-4">
-              <dt className="text-muted">Sensor confidence</dt>
-              <dd>{sensorConfidence(readiness)}</dd>
+              <dt className="text-muted">Sensor confidence at request</dt>
+              <dd>{sensorConfidence}</dd>
             </div>
             <div className="flex justify-between gap-4">
-              <dt className="text-muted">Qualification</dt>
-              <dd>{qualification ? words(qualification.status) : "Unavailable"}</dd>
+              <dt className="text-muted">Qualification at request</dt>
+              <dd>{qualification}</dd>
             </div>
             <div className="flex justify-between gap-4">
               <dt className="text-muted">Safety interventions</dt>
@@ -315,8 +314,8 @@ export function DeliveryExplanation(input: DeliveryExplanationProps) {
             </ul>
           ) : (
             <p className="text-muted">
-              The compiler returned no additional narrative. The selected programme, current
-              revisions, qualified setup, routes, substitutions, and warnings above are the
+              The compiler returned no additional narrative. The selected programme, recorded
+              revisions, setup, routes, substitutions, and warnings above are the
               complete available explanation.
             </p>
           )}

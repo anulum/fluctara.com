@@ -7,7 +7,7 @@
 // Fluctara — Live preflight authorities behind the session cockpit.
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { failureText } from "./failure-text";
 import {
   api,
@@ -37,6 +37,73 @@ export interface SessionCockpit {
   refresh: () => void;
 }
 
+type Snapshot = Omit<SessionCockpit, "refresh" | "selectCandidate" | "setError">;
+
+function emptySnapshot(): Snapshot {
+  return {
+    candidates: [],
+    capabilities: [],
+    visualCalibrations: [],
+    qualifications: {},
+    sovereignty: null,
+    readiness: null,
+    selectedCandidateId: null,
+    loading: true,
+    error: null,
+  };
+}
+
+async function readSnapshot(signal: AbortSignal) {
+  signal.throwIfAborted();
+  const [nextCandidates, nextCapabilities, nextSovereignty, nextVisualCalibrations] =
+    await Promise.all([
+      api.constraintCandidates(),
+      api.capabilities(),
+      api.privacySovereignty(),
+      api.visualCalibrations().catch(() => []),
+    ]);
+  signal.throwIfAborted();
+  const claimEntries = await Promise.all(
+    nextCandidates.map(async (candidate) => {
+      try {
+        return [
+          candidate.qualification_id,
+          await api.qualification(candidate.qualification_id),
+        ] as const;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  const nextQualifications = Object.fromEntries(
+    claimEntries.filter((entry): entry is NonNullable<typeof entry> => entry !== null),
+  );
+  signal.throwIfAborted();
+  let nextReadiness: ReadinessInputs | null = null;
+  const contextRevision = nextSovereignty.context_profile?.current_revision;
+  if (contextRevision) {
+    try {
+      nextReadiness = await api.readinessInputs(contextRevision);
+    } catch {
+      nextReadiness = null;
+    }
+  }
+  return {
+    candidates: nextCandidates,
+    capabilities: nextCapabilities,
+    visualCalibrations: nextVisualCalibrations,
+    qualifications: nextQualifications,
+    sovereignty: nextSovereignty,
+    readiness: nextReadiness,
+  };
+}
+
+function registeredSelection(candidates: ConstraintCandidateSummary[], wanted: string | null) {
+  return wanted && candidates.some((candidate) => candidate.candidate_id === wanted)
+    ? wanted
+    : (candidates[0]?.candidate_id ?? null);
+}
+
 /**
  * Load and hold the registered setups, device capabilities, qualifications,
  * sovereignty snapshot and readiness inputs the cockpit reasons about.
@@ -47,112 +114,72 @@ export interface SessionCockpit {
  * every authority together: a mixture of fresh and stale evidence would let the
  * screen present a preflight that no single moment ever justified.
  *
- * @param signedIn Whether an authenticated account is present; nothing loads without one.
+ * @param signedIn Whether an authenticated account is present.
  * @param preferredCandidateId Setup identifier of a persistent compiled route to restore on remount.
+ * @param ownerId Stable account identity for direct changes between signed-in accounts.
  * @returns The live authorities, the current selection and its load state.
  */
 export function useSessionCockpit(
   signedIn: boolean,
   preferredCandidateId: string | null = null,
+  ownerId?: string | null,
 ): SessionCockpit {
-  const [candidates, setCandidates] = useState<ConstraintCandidateSummary[]>([]);
-  const [capabilities, setCapabilities] = useState<CapabilityDescriptor[]>([]);
-  const [visualCalibrations, setVisualCalibrations] = useState<VisualCalibrationProfile[]>(
-    [],
-  );
-  const [qualifications, setQualifications] = useState<Record<string, QualificationClaim>>(
-    {},
-  );
-  const [sovereignty, setSovereignty] = useState<SovereigntySnapshot | null>(null);
-  const [readiness, setReadiness] = useState<ReadinessInputs | null>(null);
-  const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const accountId = signedIn ? (ownerId ?? true) : null;
+  const [owner, setOwner] = useState(accountId);
+  const [snapshot, setSnapshot] = useState(emptySnapshot);
+  const [revision, setRevision] = useState(0);
   const preferredRef = useRef(preferredCandidateId);
+
+  // Reset before rendering children, including on a direct switch between signed-in accounts.
+  if (owner !== accountId) {
+    setOwner(accountId);
+    setSnapshot(emptySnapshot());
+  }
+
   useEffect(() => {
     preferredRef.current = preferredCandidateId;
   }, [preferredCandidateId]);
 
-  const load = useCallback(async () => {
-    try {
-      const [nextCandidates, nextCapabilities, nextSovereignty, nextVisualCalibrations] =
-        await Promise.all([
-          api.constraintCandidates(),
-          api.capabilities(),
-          api.privacySovereignty(),
-          api.visualCalibrations().catch(() => []),
-        ]);
-      const claimEntries = await Promise.all(
-        nextCandidates.map(async (candidate) => {
-          try {
-            return [
-              candidate.qualification_id,
-              await api.qualification(candidate.qualification_id),
-            ] as const;
-          } catch {
-            return null;
-          }
-        }),
-      );
-      const nextQualifications = Object.fromEntries(
-        claimEntries.filter((entry): entry is NonNullable<typeof entry> => entry !== null),
-      );
-      let nextReadiness: ReadinessInputs | null = null;
-      const contextRevision = nextSovereignty.context_profile?.current_revision;
-      if (contextRevision) {
-        try {
-          nextReadiness = await api.readinessInputs(contextRevision);
-        } catch {
-          nextReadiness = null;
-        }
-      }
-      setCandidates(nextCandidates);
-      setCapabilities(nextCapabilities);
-      setVisualCalibrations(nextVisualCalibrations);
-      setQualifications(nextQualifications);
-      setSovereignty(nextSovereignty);
-      setReadiness(nextReadiness);
-      setSelectedCandidateId((current) => {
-        const wanted = current ?? preferredRef.current;
-        return wanted && nextCandidates.some((candidate) => candidate.candidate_id === wanted)
-          ? wanted
-          : (nextCandidates[0]?.candidate_id ?? null);
-      });
-    } catch (cause) {
-      setError(failureText(cause, "Preflight is unavailable"));
-      setCandidates([]);
-      setCapabilities([]);
-      setVisualCalibrations([]);
-      setQualifications({});
-      setSovereignty(null);
-      setReadiness(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    if (signedIn) void Promise.resolve().then(load);
-  }, [signedIn, load]);
-
-  const refresh = () => {
-    setLoading(true);
-    setError(null);
-    void load();
-  };
+    if (accountId === null) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      try {
+        const data = await readSnapshot(signal);
+        signal.throwIfAborted();
+        const preferred = preferredRef.current;
+        setSnapshot((current) => ({
+          ...data,
+          selectedCandidateId: registeredSelection(
+            data.candidates,
+            current.selectedCandidateId ?? preferred,
+          ),
+          loading: false,
+          error: current.error,
+        }));
+      } catch (cause) {
+        if (signal.aborted) return;
+        setSnapshot({
+          ...emptySnapshot(),
+          loading: false,
+          error: failureText(cause, "Preflight is unavailable"),
+        });
+      }
+    }
+    void Promise.resolve().then(load);
+    return () => controller.abort();
+  }, [accountId, revision]);
 
   return {
-    candidates,
-    capabilities,
-    visualCalibrations,
-    qualifications,
-    sovereignty,
-    readiness,
-    selectedCandidateId,
-    selectCandidate: setSelectedCandidateId,
-    loading,
-    error,
-    setError,
-    refresh,
+    ...snapshot,
+    selectCandidate: (selectedCandidateId) =>
+      setSnapshot((current) => ({ ...current, selectedCandidateId })),
+    setError: (error) => setSnapshot((current) => ({ ...current, error })),
+    refresh: () => {
+      if (accountId === null) return;
+      setSnapshot((current) => ({ ...current, loading: true, error: null }));
+      setRevision((value) => value + 1);
+    },
   };
 }

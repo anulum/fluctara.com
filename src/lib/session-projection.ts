@@ -5,7 +5,50 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Pure session preflight and playback projections.
-import type { CapabilityDescriptor, ConstraintCandidateSummary, QualificationClaim, SovereigntySnapshot, ReadinessInputs, Protocol, ProtocolPhase } from "./api";
+import type { CapabilityDescriptor, ConstraintCandidateSummary, QualificationClaim, PersonalConstraintResult, SovereigntySnapshot, ReadinessInputs, Protocol, ProtocolPhase } from "./api";
+
+/** Two display labels from the request. Raw observations stay outside the delivery record. */
+export interface RequestEvidence {
+  readonly sensorConfidence: string;
+  readonly qualification: string;
+}
+
+function sensorConfidence(readiness: ReadinessInputs | null): string {
+  const field = readiness?.fields.find((item) => item.field_id === "CTX-SENSOR-QUALITY");
+  if (!readiness || !field) return "Unavailable";
+  if (readiness.expired_field_ids.includes(field.field_id)) return "Expired";
+  if (field.state !== "value") return "Unavailable";
+  return field.quality.replaceAll("_", " ");
+}
+
+/** Describe the local preflight at request time, independently of later catalogue changes. */
+export function summariseRequestEvidence(
+  readiness: ReadinessInputs | null,
+  qualification: QualificationClaim | null,
+): RequestEvidence {
+  return {
+    sensorConfidence: sensorConfidence(readiness),
+    qualification: qualification?.status.replaceAll("_", " ") ?? "Unavailable",
+  };
+}
+
+/**
+ * Restore a recorded setup only when the selected candidate is still the one that compiled.
+ * The visual runtime separately checks the exact descriptor, claim versions and calibration.
+ */
+export function compiledAuthorities(
+  compiled: Pick<PersonalConstraintResult, "selected_candidate_id">,
+  candidate: ConstraintCandidateSummary | null,
+  capability: CapabilityDescriptor | null,
+  qualification: QualificationClaim | null,
+) {
+  const hasCandidate = candidate?.candidate_id === compiled.selected_candidate_id;
+  return {
+    hasCandidate,
+    capability: hasCandidate ? capability : null,
+    qualification: hasCandidate ? qualification : null,
+  };
+}
 
 /** Conservative user-facing state derived from all live preflight authorities. */
 export type PreflightKind =
@@ -34,6 +77,40 @@ interface PreflightEvidence {
   now?: number;
 }
 
+/** Match the live context and its revision before using any of its observations. */
+function currentReadiness(
+  readiness: ReadinessInputs,
+  context: NonNullable<SovereigntySnapshot["context_profile"]>,
+  now: number,
+): boolean {
+  // Missing and expired lists include optional observations that have already left
+  // the snapshot. Only a field still offered as live can contradict those lists.
+  return (
+    readiness.context_id === context.context_id &&
+    readiness.revision === context.current_revision &&
+    readiness.state !== "insufficient" &&
+    readiness.fields.every(
+      (field) =>
+        !readiness.missing_field_ids.includes(field.field_id) &&
+        !readiness.expired_field_ids.includes(field.field_id) &&
+        Date.parse(field.expires_at) > now,
+    )
+  );
+}
+
+/** Keep explicit stop signals authoritative if the summary and its inputs disagree. */
+function stopRequested(readiness: ReadinessInputs): boolean {
+  return (
+    readiness.state === "blocked" ||
+    readiness.user_stop_active ||
+    readiness.contraindication_refs.length > 0 ||
+    readiness.fields.some(
+      ({ field_id, value }) =>
+        field_id === "CTX-SELF-REPORT" && (value === "not_ready" || value === "prefer_rest"),
+    )
+  );
+}
+
 /** Collapse live authorities into one conservative, user-facing preflight state. */
 export function assessPreflight({
   candidate,
@@ -59,13 +136,7 @@ export function assessPreflight({
       canCompile: false,
     };
   }
-  const context = sovereignty.context_profile;
-  const expired = readiness.fields.some((field) => Date.parse(field.expires_at) <= now);
-  if (
-    readiness.revision !== context.current_revision ||
-    expired ||
-    readiness.state === "insufficient"
-  ) {
+  if (!currentReadiness(readiness, sovereignty.context_profile, now)) {
     return {
       kind: "unavailable",
       title: "Live setup data is stale or incomplete",
@@ -73,7 +144,7 @@ export function assessPreflight({
       canCompile: false,
     };
   }
-  if (readiness.state === "blocked") {
+  if (stopRequested(readiness)) {
     return {
       kind: "unsafe",
       title: "Do not start this setup",
@@ -91,7 +162,7 @@ export function assessPreflight({
   }
   if (
     !qualification ||
-    (qualification.expires_at && Date.parse(qualification.expires_at) <= now)
+    (qualification.expires_at !== null && !(Date.parse(qualification.expires_at) > now))
   ) {
     return {
       kind: "unqualified",
