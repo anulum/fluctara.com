@@ -10,6 +10,7 @@ import type {} from "@vitest/browser-playwright";
 import { execFile } from "node:child_process";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
+import { routeRequests } from "./cymatics-browser-runtime";
 
 /** Remove only the owned disposable browser context's actual authentication cookies. */
 async function clearExperienceCookies({ context }: BrowserCommandContext): Promise<void> {
@@ -26,13 +27,13 @@ async function seedExperiencePurchases({ project }: BrowserCommandContext, owner
 async function failExperienceTransport({ page }: BrowserCommandContext, operation: "capabilities" | "references" | "import" | "export", fail: boolean): Promise<void> {
   const route = `**/api/v1/studio/experience-bundles/${operation}*`;
   await page.unroute(route);
-  if (fail) await page.route(route, request => request.abort("failed"));
+  if (fail) await routeRequests(page, route, request => request.abort("failed"));
 }
 /** Misroute only a negative save to an unchanged genuine owned-project GET response. */
 async function misrouteExperienceSave({ page }: BrowserCommandContext, projectId: string | null): Promise<void> {
   const route = "**/api/v1/studio/experience-bundles/import";
   await page.unroute(route);
-  if (projectId !== null) await page.route(route, async request => {
+  if (projectId !== null) await routeRequests(page, route, async request => {
     const url = new URL(`/api/v1/studio/projects/${encodeURIComponent(projectId)}`, request.request().url());
     const headers = { ...request.request().headers() }; delete headers["content-length"]; delete headers["content-type"];
     const response = await request.fetch({ url: url.href, method: "GET", postData: Buffer.alloc(0), headers });
@@ -43,7 +44,7 @@ async function misrouteExperienceSave({ page }: BrowserCommandContext, projectId
 async function misrouteExperienceExport({ page }: BrowserCommandContext, operationId: string | null, projection: "private" | "teaching" = "private"): Promise<void> {
   const pattern = "**/api/v1/studio/experience-bundles/export";
   await page.unroute(pattern);
-  if (operationId !== null) await page.route(pattern, async route => {
+  if (operationId !== null) await routeRequests(page, pattern, async route => {
     const headers = { ...route.request().headers() }; delete headers["content-length"];
     const permission = await route.fetch({ url: new URL(`/api/v1/studio/exports/${operationId}/download-access`, route.request().url()).href, method: "POST", postData: Buffer.alloc(0), headers });
     if (permission.status() !== 200) throw new Error("The alternate original download permission was refused");

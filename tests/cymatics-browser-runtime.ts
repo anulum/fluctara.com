@@ -36,6 +36,23 @@ async function selectCymaticsAccount({ context, project, page }: BrowserCommandC
   return account.user;
 }
 
+const interceptedPages = new WeakSet<BrowserCommandContext["page"]>();
+
+/**
+ * Install a route, and keep the interception of this page on from the first one.
+ *
+ * Playwright ends the interception with the last route. When another route followed within
+ * milliseconds, Chromium sent the next request past it, and the test waited for a request that
+ * had been answered long before. A route that no request matches keeps the interception alive.
+ */
+export async function routeRequests(page: BrowserCommandContext["page"], url: string, handle: (route: Route) => Promise<void>): Promise<void> {
+  if (!interceptedPages.has(page)) {
+    await page.route("**/interception-stays-on", (route) => route.fallback());
+    interceptedPages.add(page);
+  }
+  await page.route(url, handle);
+}
+
 interface SpectrumSocketFault { mode: "ok" | "fail"; hold: ResponseHold | null; live: Set<WebSocketRoute> }
 const spectrumSockets = new WeakMap<BrowserCommandContext["context"], SpectrumSocketFault>();
 
@@ -84,14 +101,14 @@ async function failCymaticsSpectrum({ page, context }: BrowserCommandContext, fa
   if (fail) { for (const live of [...fault.live]) { fault.live.delete(live); await live.close(); } }
   const route = "**/api/v1/cymatics/spectrum";
   await page.unroute(route);
-  if (fail) await page.route(route, (request) => request.abort("failed"));
+  if (fail) await routeRequests(page, route, (request) => request.abort("failed"));
 }
 
 /** Fail only the actual saved-state read; writes and all successful responses stay real. */
 async function failCymaticsWorkspaceRead({ page }: BrowserCommandContext, fail: boolean): Promise<void> {
   const route = "**/api/v1/cymatics/workspace";
   await page.unroute(route);
-  if (fail) await page.route(route, (request) => request.request().method() === "GET" ? request.abort("failed") : request.continue());
+  if (fail) await routeRequests(page, route, (request) => request.request().method() === "GET" ? request.abort("failed") : request.continue());
 }
 
 interface ResponseHold {
@@ -149,7 +166,7 @@ async function holdCymaticsResponse({ page, context }: BrowserCommandContext, st
     if (!fault) throw new Error("The cymatics socket was not installed before navigation");
     fault.hold = hold;
   }
-  await page.route(hold.route, hold.handle);
+  await routeRequests(page, hold.route, hold.handle);
 }
 
 const socketAddresses = new WeakMap<BrowserCommandContext["page"], string[]>();
@@ -168,7 +185,7 @@ async function openedSockets({ page }: BrowserCommandContext): Promise<string[]>
 async function failCymaticsCancellation({ page }: BrowserCommandContext, fail: boolean): Promise<void> {
   const route = "**/api/v1/membership/listening/admissions/*/cancel";
   await page.unroute(route);
-  if (fail) await page.route(route, (request) => request.abort("failed"));
+  if (fail) await routeRequests(page, route, (request) => request.abort("failed"));
 }
 
 /** Prove that the held request reached the real backend before changing public playback state. */
