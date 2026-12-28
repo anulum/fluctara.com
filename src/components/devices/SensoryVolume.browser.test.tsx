@@ -736,6 +736,77 @@ it("keeps wide feedback bends in controller port order for scalp and ear", async
   });
 });
 
+/** Locate the pale names as painted, including a second line on narrow screens. */
+function routeNamePixels(canvas: HTMLCanvasElement) {
+  const scale = canvas.width / canvas.clientWidth;
+  const left = Math.floor(canvas.width * 0.7);
+  const slab = canvas.getContext("2d")!.getImageData(left, 0, canvas.width - left, canvas.height);
+  const names: { x: number; y: number }[] = [];
+  let last = -Infinity;
+  const p = slab.data;
+  for (let row = 0; row < slab.height; row++) {
+    let ink = 0;
+    for (let column = 0; column < slab.width; column++) {
+      const i = 4 * (row * slab.width + column);
+      if (p[i] < 215 || p[i + 1] < 230 || p[i + 2] < 235 || p[i + 3] < 150) continue;
+      if (++ink < 4) continue;
+      if (row - last > 18 * scale) names.push({ x: (left + column) / scale, y: row / scale });
+      last = row;
+      break;
+    }
+  }
+  return names;
+}
+
+it.each([348, 720])("selects each printed 3D feedback name at %i px and keeps a refused output blocked", async (width) => {
+  const { container } = render(
+    <SensoryBodyMap {...props} busSnapshot={{ sessions: [], projections: {}, busError: "Consent required" }} />,
+  );
+  const pause = screen.queryByRole("button", { name: "Pause motion" });
+  if (pause) fireEvent.click(pause);
+  click(/0.1 Hz RSA/);
+  click("3D volume");
+  const sites = await screen.findByLabelText("Inspect sensory site", {}, { timeout: 120_000 });
+  const scene = container.querySelector<HTMLElement>(".volume-scene")!;
+  scene.style.cssText += `;width:${width}px;height:490px;max-width:none;max-height:none`;
+  const canvas = scene.querySelector<HTMLCanvasElement>("canvas[tabindex]")!;
+  click("Back camera view");
+  canvas.scrollIntoView({ block: "center", inline: "end" });
+  const pose = await screen.findByText("Yaw 180° · Tilt 0°", {}, { timeout: 120_000 });
+  const cut = screen.getByLabelText("Cut depth from the front");
+  expect(sites).toHaveValue("chest-ecg");
+  for (const [index, id] of ["ears-audio", "chest-ecg", "torso-tactile"].entries()) {
+    const position = await waitFor(() => {
+      expect(canvas.clientWidth).toBe(width);
+      expect(canvas.width).toBe(Math.round(width * Math.min(devicePixelRatio, 2)));
+      const labels = routeNamePixels(canvas);
+      expect(labels).toHaveLength(3);
+      return labels[index];
+    }, { timeout: 120_000 });
+    await userEvent.click(canvas, { position });
+    expect(sites).toHaveValue(id);
+    expect(cut).toHaveValue("24");
+    expect(pose).toHaveTextContent("Yaw 180° · Tilt 0°");
+    expect(screen.getByRole("button", { name: "Act" })).toBeDisabled();
+  }
+  // Moving every endpoint into the cut strip must retire all of the old targets.
+  const oldName = routeNamePixels(canvas)[1];
+  expect(oldName.y).toBeGreaterThan(60);
+  fireEvent.input(cut, { target: { value: "-18" } });
+  await waitFor(() => {
+    expect(routeNamePixels(canvas).every(({ y }) => y < 50)).toBe(true);
+  }, { timeout: 120_000 });
+  await userEvent.click(canvas, { position: oldName });
+  expect(sites).toHaveValue("torso-tactile");
+  await userEvent.click(canvas, { position: { x: width / 6, y: 11 } });
+  expect(sites).toHaveValue("ears-audio");
+  await userEvent.click(canvas, { position: { x: width / 2, y: 39 } });
+  expect(sites).toHaveValue("chest-ecg");
+  expect(cut).toHaveValue("-18");
+  expect(pose).toHaveTextContent("Yaw 180° · Tilt 0°");
+  expect(screen.getByRole("button", { name: "Act" })).toBeDisabled();
+});
+
 it("keeps the clipped chest input between the two output ports when selection changes", async () => {
   const { container } = render(<SensoryBodyMap {...props} />);
   click(/0.1 Hz RSA/);
