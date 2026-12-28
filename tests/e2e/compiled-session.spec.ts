@@ -404,7 +404,9 @@ test.describe("compiled-session cockpit", () => {
       return wav;
     }
 
-    let wavDurationS = 4;
+    // Far longer than either journey needs, so the audio never ends before a page has opened.
+    const wavDurationS = 60;
+    let take = 1;
     let eventCount = 0;
     let awardCalls = 0;
     const recordedEvents: Array<{ checkpoint: string; reason_code: string | null }> = [];
@@ -499,7 +501,7 @@ test.describe("compiled-session cockpit", () => {
       if (path === "/api/v1/stream/activate") {
         return json(route, {
           admission_id: "adm-cockpit",
-          url: `/api/v1/stream/audio?token=cockpit&d=${wavDurationS}`,
+          url: `/api/v1/stream/audio?token=cockpit&d=${wavDurationS}&take=${take}`,
         });
       }
       if (path === "/api/v1/stream/audio") {
@@ -541,8 +543,8 @@ test.describe("compiled-session cockpit", () => {
     await expect(page.getByText("Stopped locally; receipt updated.")).toBeVisible();
     await expect(page.getByText(/Session time recorded: 5 min, \+50 XP/)).toBeVisible();
 
-    // Journey 2: Recompile with a short 0.8 s WAV, start playback, navigate away to /history, and let it end naturally off-page.
-    wavDurationS = 0.8;
+    // Journey 2: Recompile the same setup, start playback, navigate away to /history, and let it end naturally off-page.
+    take = 2;
     recordedEvents.length = 0;
     await page.getByRole("button", { name: "Compile current setup" }).click();
     await expect(page.getByText(/Playback has not started/)).toBeVisible();
@@ -556,6 +558,8 @@ test.describe("compiled-session cockpit", () => {
       "/session",
     );
 
+    // The page is open and the audio still plays: let the rest pass quickly and end by itself.
+    await page.locator("audio").evaluate((audio: HTMLAudioElement) => { audio.playbackRate = 16; });
     await expect(nowPlaying).toHaveCount(0);
     await expect
       .poll(() => recordedEvents.at(-1))
