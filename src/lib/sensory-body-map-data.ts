@@ -183,6 +183,11 @@ const MUSE_EEG_MOTION = [
   "muse_2016", "muse_2016_bled", "muse_s_bled", "muse_2_bled",
 ] as const;
 
+/** The 280-unit diagram turns around its centre line, keeping each device on the same limb. */
+function pairedAnchor(x: number, y: number): BodyPointByView {
+  return { anterior: { x, y }, posterior: { x: 280 - x, y } };
+}
+
 /** Complete set of 20 anatomical sensory measurement and actuation interfaces. */
 export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
   {
@@ -253,7 +258,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     direction: "measures",
     unmatchedClaim: "not_integrated",
     views: ["anterior", "posterior"],
-    coords: { anterior: { x: 164, y: 58 }, posterior: { x: 164, y: 58 } },
+    coords: pairedAnchor(167, 56),
     summary: "Head accelerometer and gyroscope telemetry for posture and movement artefact vetting.",
     modalities: ["IMU", "Motion"],
     catalogueDeviceTypes: ["muse_2", "muse_s", ...MUSE_EEG_MOTION],
@@ -301,7 +306,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     direction: "acts",
     unmatchedClaim: "browser_surface_unqualified",
     views: ["anterior", "posterior"],
-    coords: { anterior: { x: 108, y: 66 }, posterior: { x: 108, y: 66 } },
+    coords: pairedAnchor(112, 66),
     summary:
       "Dichotic headphone carriers, binaural beats, functional soundscapes, and slow-wave pink-noise cues.",
     modalities: ["Dichotic audio", "Binaural beats", "Acoustic cues"],
@@ -333,8 +338,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     regionLabel: "Face and somatic posture",
     direction: "measures",
     unmatchedClaim: "not_integrated",
-    views: ["anterior"],
-    coords: { anterior: { x: 156, y: 80 } },
+    views: ["anterior", "posterior"],
+    coords: { anterior: { x: 156, y: 80 }, posterior: { x: 119, y: 132 } },
     summary: "Expressive somatic and facial neuromuscular dynamics reserved for explicit opt-in capture.",
     modalities: ["Somatic expression", "sEMG"],
     catalogueDeviceTypes: [],
@@ -432,7 +437,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     direction: "measures",
     unmatchedClaim: "not_integrated",
     views: ["anterior", "posterior"],
-    coords: { anterior: { x: 206, y: 186 }, posterior: { x: 74, y: 186 } },
+    coords: pairedAnchor(74, 186),
     summary: "The upper arm illustrates one possible recording site. Callibri has an EMG mode. Assign a physical input to EMG on a shared electrode board.",
     modalities: ["Surface EMG"],
     catalogueDeviceTypes: ["callibri_emg", "gforce_pro", "gforce_dual", ...SHARED_EXG],
@@ -448,7 +453,7 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     direction: "measures",
     unmatchedClaim: "not_integrated",
     views: ["anterior", "posterior"],
-    coords: { anterior: { x: 74, y: 186 }, posterior: { x: 206, y: 186 } },
+    coords: pairedAnchor(206, 186),
     summary: "Interstitial glucose telemetry via future vendor-authorised bridges.",
     modalities: ["Glucose"],
     catalogueDeviceTypes: ["dexcom", "freestyle_libre"],
@@ -463,8 +468,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     regionLabel: "Forearm / wrist",
     direction: "measures",
     unmatchedClaim: "not_integrated",
-    views: ["anterior"],
-    coords: { anterior: { x: 60, y: 248 } },
+    views: ["anterior", "posterior"],
+    coords: pairedAnchor(55, 246),
     summary:
       "The original Shimmer3 GSR+ provides finger EDA and Bluetooth thermometers report temperature. " +
       "Polar Verity Sense PMD provides optical PPG. Live EmotiBit connections are disabled. " +
@@ -483,8 +488,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     regionLabel: "Wrist / finger wearables",
     direction: "measures",
     unmatchedClaim: "not_integrated",
-    views: ["anterior"],
-    coords: { anterior: { x: 220, y: 248 } },
+    views: ["anterior", "posterior"],
+    coords: pairedAnchor(225, 246),
     summary:
       "Compare sleep duration and activity over time. Available readings vary by provider. " +
       "Once configured, Oura, WHOOP and Withings can import saved records with your consent. " +
@@ -503,8 +508,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     regionLabel: "Wrist actuator (Apollo)",
     direction: "acts",
     unmatchedClaim: "not_integrated",
-    views: ["anterior"],
-    coords: { anterior: { x: 212, y: 266 } },
+    views: ["anterior", "posterior"],
+    coords: pairedAnchor(228, 269),
     summary: "Low-frequency wearable vibrotactile wrist stimulation.",
     modalities: ["Wearable haptics"],
     catalogueDeviceTypes: ["apollo_neuro"],

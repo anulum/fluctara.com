@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { FEEDBACK_LOOP_SPECS, type FeedbackLoopSpec } from "@/lib/sensory-body-map-data";
 import { SensoryBodyMap } from "./SensoryBodyMap";
+import { landmark } from "./sensory-density.js";
 
 afterEach(cleanup);
 
@@ -28,6 +29,42 @@ function separation(a: readonly DOMPoint[], b: readonly DOMPoint[]) {
   }
   return shortest;
 }
+
+it("keeps all marker centres on the silhouette and on the same side as the 3D atlas", () => {
+  render(
+    <SensoryBodyMap
+      catalog={[]}
+      connections={{}}
+      deviceData={null}
+      busSnapshot={null}
+      audioPlaying={false}
+      audioArmed={false}
+    />,
+  );
+  const middle = new Set(["scalp-eeg", "mouth-nose-breath", "chest-motion", "thorax-breath", "torso-tactile"]);
+  for (const [plane, sign, count] of [["anterior", 1, 20], ["posterior", -1, 11]] as const) {
+    fireEvent.click(screen.getByRole("button", { name: plane }));
+    const figure = screen.getByRole("group", { name: new RegExp("Anatomical " + plane) });
+    const skin = figure.querySelector<SVGPathElement>("clipPath path")!;
+    const points = figure.querySelectorAll<SVGCircleElement>("[data-site-id] > circle:first-child");
+    expect(points).toHaveLength(count);
+    const ids = new Set<string>();
+    for (const marker of points) {
+      const id = marker.parentElement!.dataset.siteId!;
+      ids.add(id);
+      const x = marker.cx.baseVal.value;
+      const y = marker.cy.baseVal.value;
+      expect(skin.isPointInFill(new DOMPoint(x, y)), plane + " " + id).toBe(true);
+      if (!middle.has(id)) {
+        expect(Math.sign(x - 140), plane + " " + id).toBe(sign * Math.sign(landmark(id)[0]));
+      }
+    }
+    expect(ids.size).toBe(count);
+    for (const id of ["face-body-expression", "wrist-autonomic", "wrist-wearables", "wrist-apollo"]) {
+      expect(ids.has(id), id).toBe(true);
+    }
+  }
+});
 
 it.each(FEEDBACK_LOOP_SPECS)("keeps $label clear of other sites and its own branches", (loop) => {
   render(

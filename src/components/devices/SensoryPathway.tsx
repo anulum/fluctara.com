@@ -109,7 +109,7 @@ interface RouteProps {
 // The 280 × 520 atlas has two controller positions. Separate the ports so
 // signals can reach the face and chest without passing under another marker.
 function measurementCurve(id: string, lower: boolean) {
-  if (lower) return "C113 190 112 219 59 219";
+  if (lower) return "C113 190 112 216 59 216";
   switch (id) {
     case "scalp-eeg": return "C63 34 18 24 18 111";
     case "thorax-breath": return "C86 212 32 216 32 133";
@@ -120,11 +120,12 @@ function measurementCurve(id: string, lower: boolean) {
 
 function outputCurve(id: string, lower: boolean) {
   if (lower) {
-    return id === "torso-tactile" ? "M59 229 C82 229 100 231" : "M28 213 C28 131 27 66";
+    return id === "torso-tactile" ? "M59 226 C82 226 100 231" : "M28 213 C28 131 27 66";
   }
   // Approach the eye from the cheek, clear of the gaze and ear interfaces.
   if (id === "eyes-visual") return "M59 122 C108 122 214 140 208 101 C205 77 152 71";
-  return "M46 111 C46 85 70 66";
+  // Approach either ear from below to clear the head motion marker.
+  return "M46 111 C46 92 85 88";
 }
 
 interface SignalStrokeProps {
