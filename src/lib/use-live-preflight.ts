@@ -8,7 +8,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { assessPreflight } from "@/lib/session-projection";
+import { assessPreflight, type PreflightAssessment } from "@/lib/session-projection";
 
 type Evidence = Omit<Parameters<typeof assessPreflight>[0], "now">;
 
@@ -21,8 +21,16 @@ function earliestExpiry({ readiness, qualification }: Evidence): number {
   return deadline;
 }
 
+/** The verdict on the present evidence, and the one way to compile with it. */
+export interface LivePreflight {
+  /** Verdict on the evidence at the last render or expiry. */
+  preflight: PreflightAssessment;
+  /** Start the compilation only when the evidence still allows it now. */
+  compileIfCurrent: (compile: () => Promise<void>) => void;
+}
+
 /** Refresh the visible verdict at expiry and recheck before invoking the compile action. */
-export function useLivePreflight(evidence: Evidence) {
+export function useLivePreflight(evidence: Evidence): LivePreflight {
   const [, refresh] = useState(0);
   const preflight = assessPreflight(evidence);
   const expiry = earliestExpiry(evidence);

@@ -9,7 +9,9 @@ import type { CapabilityDescriptor, ConstraintCandidateSummary, QualificationCla
 
 /** Two display labels from the request. Raw observations stay outside the delivery record. */
 export interface RequestEvidence {
+  /** Quality of the sensor reading, or `Unavailable` or `Expired`. */
   readonly sensorConfidence: string;
+  /** Status of the device qualification, or `Unavailable`. */
   readonly qualification: string;
 }
 
@@ -32,6 +34,16 @@ export function summariseRequestEvidence(
   };
 }
 
+/** Authorities that still belong to a compiled setup. */
+export interface CompiledAuthorities {
+  /** Whether the selected candidate is the one that compiled. */
+  hasCandidate: boolean;
+  /** Descriptor of its device, or `null` for another candidate. */
+  capability: CapabilityDescriptor | null;
+  /** Qualification of its device, or `null` for another candidate. */
+  qualification: QualificationClaim | null;
+}
+
 /**
  * Restore a recorded setup only when the selected candidate is still the one that compiled.
  * The visual runtime separately checks the exact descriptor, claim versions and calibration.
@@ -41,7 +53,7 @@ export function compiledAuthorities(
   candidate: ConstraintCandidateSummary | null,
   capability: CapabilityDescriptor | null,
   qualification: QualificationClaim | null,
-) {
+): CompiledAuthorities {
   const hasCandidate = candidate?.candidate_id === compiled.selected_candidate_id;
   return {
     hasCandidate,
