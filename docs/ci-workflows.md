@@ -28,7 +28,7 @@ and succeeds only when all five categories report success.
 | Static analysis | `ci-static-analysis.yml` | `static-analysis` | lint and its calibration with the type check (a known violation of each must be refused), workflow modularity audit, command parity audit and API consumption snapshot, each with its calibration; ambient fixture and suite runner calibrations, live header verifier calibration |
 | Documentation | `ci-documentation.yml` | `native-documentation` | changed-contract docs check, documentation ratchet and their self-tests |
 | Unit quality | `ci-unit-quality.yml` | `unit-coverage` | fixture check and two parallel coverage jobs, each with the original suite thresholds |
-| Unit quality | `ci-unit-quality.yml` | `development-container` | the shipped development container is built from its pinned images, installs the locked environment and passes the check that CONTRIBUTING.md names |
+| Unit quality | `ci-unit-quality.yml` | `development-container` | the shipped development container is built from its pinned images, installs the locked environment and passes the check that `CONTRIBUTING.md` names |
 | Product validation | `ci-product-validation.yml` | `web-export` | compiler configuration, production build, web baseline and its negative control |
 | Product validation | `ci-product-validation.yml` | `browser-regression` | cross-origin isolation in Chromium, Firefox and WebKit and Playwright regression with the existing fork and Dependabot fallback |
 | Product validation | `ci-product-validation.yml` | `browser-native` | four parallel browser jobs on push and non-Dependabot same-repository pull requests |
@@ -148,7 +148,7 @@ secret scanning covers the repository only while it is public). The manual scrip
 the development servers, the live header check after a deployment, the suites that need a
 sibling backend checkout and the on-demand benchmarks. The Python gates run through package
 scripts too (`pnpm reuse:lint`, `pnpm audit:python`), so preflight needs those tools installed
-(see CONTRIBUTING.md). `pnpm ci:commands:test` breaks each rule in a temporary copy and pins the
+(see `CONTRIBUTING.md`). `pnpm ci:commands:test` breaks each rule in a temporary copy and pins the
 audit at 100 % line, branch and function coverage.
 
 ## Nightly browser smoke
