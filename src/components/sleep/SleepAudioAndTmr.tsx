@@ -6,8 +6,9 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Wired continuous sleep audio synthesis and gated 24-hour TMR workspace
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ListeningClient, type ListeningLease } from "@/lib/listening-client";
+import { BiometricChoiceRequired } from "@/lib/privacy-choice";
 import { SleepClient } from "@/lib/sleep/client";
 import { SLEEP_AUDIO_MODES, TMR_CUES, TMR_MODES } from "@/lib/sleep/contracts";
 import type {
@@ -18,6 +19,7 @@ import type {
   TmrOverview,
 } from "@/lib/sleep/contracts";
 import type { Messages } from "@/lib/sleep/messages";
+import { MorningRecall } from "./MorningRecall";
 
 const DEFAULT_SLICE_SECONDS = 30;
 
@@ -51,6 +53,15 @@ interface ActivePlaybackSession {
   prefetchedPromise: Promise<RenderedSleepAudio> | null;
 }
 
+/** Describe the slice actually playing and cap its displayed end at the programme length. */
+function progressText(playback: PlaybackProgress, m: Messages): string {
+  const { completed, slicesRendered, totalSeconds, playedOffsetSeconds, currentSliceSeconds } = playback;
+  if (completed) return `${m.audioCompleted} (${slicesRendered} · ${totalSeconds} s)`;
+  const end = Math.min(totalSeconds, Number((playedOffsetSeconds + currentSliceSeconds).toFixed(3)));
+  const next = playback.prefetchedNext ? ` · ${m.audioPrefetching}` : "";
+  return `${m.audioProgress} #${slicesRendered} · ${playedOffsetSeconds}–${end} s / ${totalSeconds} s${next}`;
+}
+
 function swallow(): void {
   // Intentionally ignore best-effort cleanup or browser autoplay rejections.
 }
@@ -60,16 +71,18 @@ function triggerPlay(el: HTMLAudioElement): void {
 }
 
 /** Wired continuous sleep-audio player (listening-lease metered) and stateful 24-hour TMR workflow. */
-export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECONDS }: {
+export function SleepAudioAndTmr({ account, m, reportsAllowed, onReportRefused, sliceSeconds = DEFAULT_SLICE_SECONDS }: {
   /** Authenticated account owning TMR plans and listening leases. */ account: string;
   /** Current translated labels. */ m: Messages;
+  /** Whether the loaded journal admits morning reports. */ reportsAllowed: boolean;
+  /** Clear the journal if the server refuses a previously admitted report. */ onReportRefused: () => void;
   /** Bounded per-slice synthesis length in seconds (0.25..60, default 30 s). */ sliceSeconds?: number;
 }) {
   const client = useMemo(() => new SleepClient(account), [account]);
   const listening = useMemo(() => new ListeningClient(account), [account]);
   const boundedSlice = Math.min(Math.max(0.25, sliceSeconds), 60);
 
-  const [loadedAccount, setLoadedAccount] = useState(account);
+  const [loaded, setLoaded] = useState({ account, reportsAllowed });
   const [tmr, setTmr] = useState<TmrOverview | null>(null);
   const [audioMode, setAudioMode] = useState<SleepAudioMode>("sleep_induction");
   const [durationMin, setDurationMin] = useState(20);
@@ -90,9 +103,6 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
   const [openLoopAck, setOpenLoopAck] = useState(false);
 
   const [selectedId, setSelectedId] = useState("");
-  const [recallNotes, setRecallNotes] = useState("");
-  const [confidence, setConfidence] = useState(3);
-  const [disrupted, setDisrupted] = useState(false);
 
   const activeUrl = useRef<string | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
@@ -167,27 +177,32 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
     }, swallow);
   }, [client]);
 
-  if (loadedAccount !== account) {
-    setLoadedAccount(account);
+  if (loaded.account !== account || loaded.reportsAllowed !== reportsAllowed) {
+    setLoaded({ account, reportsAllowed });
     setTmr(null);
     setSelectedId("");
     setError(false);
   }
 
-  const loadTmrPlans = useCallback(() => {
+  /** Keep plan responses scoped to one account and one choice, independently of playback. */
+  const planRequest = useCallback(() => {
     tmrControllerRef.current?.abort();
     const controller = new AbortController();
     tmrControllerRef.current = controller;
+    return controller;
+  }, []);
+
+  const loadTmrPlans = useCallback(() => {
+    const controller = planRequest();
     setError(false);
     void client.loadTmr(controller.signal).then(setTmr, () => {
       if (!controller.signal.aborted) setError(true);
     });
-  }, [client]);
+  }, [client, planRequest]);
 
-  useEffect(() => () => {
-    tmrControllerRef.current?.abort();
-    stopPlayback(null);
-  }, [account, stopPlayback]);
+  // Cancel the old request before the next choice can start a fresh plan read.
+  useLayoutEffect(() => () => tmrControllerRef.current?.abort(), [account, reportsAllowed]);
+  useEffect(() => () => stopPlayback(null), [account, stopPlayback]);
 
   const selectedPlan = tmr?.plans.find((plan) => plan.plan_id === selectedId) ?? null;
   const openLoopBlocked = replayMode === "open_loop" && (!openLoopOptIn || !openLoopAck);
@@ -386,7 +401,7 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
   };
 
   const createPlan = async () => {
-    const controller = new AbortController();
+    const controller = planRequest();
     setBusy(true); setError(false);
     try {
       const created = await client.createTmrPlan({
@@ -399,7 +414,7 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
       const next = await client.loadTmr(controller.signal);
       setTmr(next);
       setSelectedId(created.plan_id);
-        setCreating(false);
+      setCreating(false);
       setTopic("");
       setReplayMode("gated_eeg");
       setOpenLoopOptIn(false);
@@ -411,30 +426,30 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
     }
   };
 
-  const saveRecall = async (planId: string) => {
-    const controller = new AbortController();
+  const saveRecall = async (planId: string, notes: string, confidence: number, disrupted: boolean) => {
+    const controller = planRequest();
     setBusy(true); setError(false);
     try {
-      await client.logTmrRecall(planId, recallNotes, confidence, disrupted, controller.signal);
+      await client.logTmrRecall(planId, notes, confidence, disrupted, controller.signal);
       setTmr(await client.loadTmr(controller.signal));
-      setRecallNotes("");
-      setConfidence(3);
-      setDisrupted(false);
-    } catch {
-      setError(true);
+      return true;
+    } catch (cause) {
+      if (cause instanceof BiometricChoiceRequired) onReportRefused();
+      else setError(true);
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
   const removePlan = async (planId: string) => {
-    const controller = new AbortController();
+    const controller = planRequest();
     setBusy(true); setError(false);
     try {
       await client.deleteTmrPlan(planId, controller.signal);
       setTmr(await client.loadTmr(controller.signal));
       setSelectedId("");
-      } catch {
+    } catch {
       setError(true);
     } finally {
       setBusy(false);
@@ -494,9 +509,7 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
     </div>
 
     {playback && <p role="status" className="text-xs text-muted">
-      {playback.completed
-        ? `${m.audioCompleted} (${playback.slicesRendered} · ${playback.totalSeconds} s)`
-        : `${m.audioProgress} #${playback.slicesRendered} · ${playback.playedOffsetSeconds}–${Math.min(playback.totalSeconds, Number((playback.playedOffsetSeconds + playback.currentSliceSeconds).toFixed(3)))} s / ${playback.totalSeconds} s${playback.prefetchedNext ? ` · ${m.audioPrefetching}` : ""}`}
+      {progressText(playback, m)}
     </p>}
 
     {statusNote && <p role="status" className="text-xs text-amber-300">{statusNote}</p>}
@@ -642,34 +655,7 @@ export function SleepAudioAndTmr({ account, m, sliceSeconds = DEFAULT_SLICE_SECO
           <span lang="en" translate="no">{m.tmrGatedRequiresLiveEeg}</span>
         </p>}
         {selectedPlan.open_loop_warning && <p role="status" className="text-xs text-amber-300"><span lang="en" translate="no">{selectedPlan.open_loop_warning}</span></p>}
-        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void saveRecall(selectedPlan.plan_id); }}>
-          <label className="block">
-            {m.tmrRecallNotes}
-            <textarea
-              rows={3}
-              value={recallNotes}
-              maxLength={8000}
-              disabled={busy}
-              onChange={(event) => setRecallNotes(event.target.value)}
-              className="mt-1 block w-full rounded border border-border p-2"
-            />
-          </label>
-          <div className="flex flex-wrap items-center gap-3">
-            <label>
-              {m.tmrConfidence}
-              <select className="ml-2 min-h-11 rounded border border-border p-2" value={confidence} disabled={busy} onChange={(event) => setConfidence(Number(event.target.value))}>
-                {[1, 2, 3, 4, 5].map((rating) => <option key={rating} value={rating}>{rating}</option>)}
-              </select>
-            </label>
-            <label className="flex min-h-11 items-center gap-2">
-              <input type="checkbox" checked={disrupted} disabled={busy} onChange={(event) => setDisrupted(event.target.checked)} />
-              {m.tmrDisrupted}
-            </label>
-            <button type="submit" className="min-h-11 rounded border border-border px-4" disabled={busy}>{m.tmrLogRecall}</button>
-          </div>
-        </form>
-        {selectedPlan.recall_logs.length === 0 ? <p className="text-sm text-muted">{m.tmrRecallEmpty}</p>
-          : <ul className="space-y-1 text-sm">{selectedPlan.recall_logs.map((entry) => <li key={entry.log_id}>{entry.confidence_rating}/5 · {entry.recall_notes}</li>)}</ul>}
+        {reportsAllowed && <MorningRecall key={selectedPlan.plan_id} plan={selectedPlan} m={m} busy={busy} save={saveRecall} />}
       </article>}
     </div>
   </section>;

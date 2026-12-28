@@ -24,6 +24,10 @@ const m = sleepMessages("en");
 beforeAll(async () => {
   Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
   await startRuntime();
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }));
+  selectAccount(1);
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }));
+  selectAccount(0);
 });
 afterAll(stopRuntime); afterEach(cleanup);
 /** Change actual cookie identity and notify the shared session generation owner. */

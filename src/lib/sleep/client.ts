@@ -8,7 +8,8 @@
 
 import { boundedAbortSignal, combineAbortSignals } from "../abort-signals";
 import { API_REQUEST_TIMEOUT_MS } from "../api-request-deadline";
-import { authenticatedFetch, authenticatedJson } from "../api";
+import { api, authenticatedFetch, authenticatedJson } from "../api";
+import { BiometricChoiceRequired, rethrowBiometricRefusal } from "../privacy-choice";
 import { refusalText } from "../failure-text";
 import { LISTENING_ADMISSION_HEADER } from "../ambient/api";
 import { sessionEpoch } from "../session-transition";
@@ -22,14 +23,33 @@ import type {
   SleepRecord, Stage, TmrGateDecision, TmrGateEvaluateOptions, TmrOverview, TmrPlanCreateInput, TmrPlanRecord,
 } from "./contracts";
 
-/** Use the shared cookie/CSRF transport with the request lifetime and account generation. */
-async function request(path: string, signal: AbortSignal, method = "GET", value?: unknown): Promise<unknown> {
-    signal.throwIfAborted();
-    const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
-    const result = await authenticatedJson<unknown>(path, { method, signal: bounded, body: value === undefined ? undefined : JSON.stringify(value) });
-    bounded.throwIfAborted();
-    if (sessionEpoch() !== epoch) throw new Error("Sleep journal account changed");
-    return result;
+/** Discard answers from a closed form or an account that has changed. */
+function requireCurrent(signal: AbortSignal, epoch: string): void {
+  signal.throwIfAborted();
+  if (sessionEpoch() !== epoch) throw new Error("Sleep journal account changed");
+}
+
+/** Ask about the signed-in account without sending any journal data. */
+async function mayReport(signal: AbortSignal): Promise<boolean> {
+  signal.throwIfAborted();
+  const epoch = sessionEpoch();
+  const choice = await api.checkBiometricCollection();
+  requireCurrent(signal, epoch);
+  return choice.allowed === true;
+}
+
+/** Recheck the choice before sending a report and respect the server's final decision. */
+async function request(
+  path: string, signal: AbortSignal, method = "GET", value?: unknown, purpose?: "PUR-BIOMETRIC",
+): Promise<unknown> {
+  const epoch = sessionEpoch(), bounded = boundedAbortSignal(signal, API_REQUEST_TIMEOUT_MS);
+  if (purpose && !await mayReport(bounded)) throw new BiometricChoiceRequired();
+  requireCurrent(bounded, epoch);
+  const result = await authenticatedJson<unknown>(path, {
+    method, signal: bounded, body: value === undefined ? undefined : JSON.stringify(value),
+  }).catch(rethrowBiometricRefusal);
+  requireCurrent(bounded, epoch);
+  return result;
 }
 
 /** Consume all 19 real sleep journal, audio synthesis, and TMR operations without fabricated success. */
@@ -41,17 +61,24 @@ export class SleepClient {
    * @param account Actual cookie-session account; responses must preserve its identity.
    */
   constructor(account: string) { this.account = account; }
-  /** Read four actual owner/catalogue operations; null profile stays unsaved. */
+  /** Keep the clock and stage catalogue available when the reports are private. */
   async load(signal: AbortSignal): Promise<Overview> {
+    const reportsAllowed = await mayReport(signal);
     const controller = new AbortController();
     const { signal: bounded, disconnect } = combineAbortSignals(signal, controller.signal);
     const pending = [
-      request("/api/v1/sleep/sessions?limit=100", bounded), request("/api/v1/sleep/dreams?limit=100", bounded),
+      reportsAllowed && request("/api/v1/sleep/sessions?limit=100", bounded),
+      reportsAllowed && request("/api/v1/sleep/dreams?limit=100", bounded),
       request("/api/v1/sleep/circadian", bounded), request("/api/v1/sleep/stages", bounded),
     ];
     try {
       const [s, d, p, c] = await Promise.all(pending);
-      return { sleep: records(s, sleepRecord), dreams: records(d, dreamRecord), profile: profile(p, this.account), catalogue: catalogue(c) };
+      return {
+        reportsAllowed,
+        sleep: reportsAllowed ? records(s, sleepRecord) : [],
+        dreams: reportsAllowed ? records(d, dreamRecord) : [],
+        profile: profile(p, this.account), catalogue: catalogue(c),
+      };
     } catch (error) {
       controller.abort(); await Promise.allSettled(pending); throw error;
     } finally {
@@ -60,7 +87,7 @@ export class SleepClient {
   }
   /** Open a caller-reported stage document; this creates no audio player. */
   async startSleep(stage: Stage, signal: AbortSignal): Promise<SleepRecord> {
-    const result = sleepRecord(await request(`/api/v1/sleep/sessions/start?target_stage=${stageInput(stage)}`, signal, "POST"));
+    const result = sleepRecord(await request(`/api/v1/sleep/sessions/start?target_stage=${stageInput(stage)}`, signal, "POST", undefined, "PUR-BIOMETRIC"));
     if (result.target_stage !== stage || result.ended_at !== null || result.measurement_source !== "user_report") throw new Error("Sleep creation unconfirmed");
     return result;
   }
@@ -73,14 +100,14 @@ export class SleepClient {
   /** Append only explicit finite minutes; uncertain acknowledgement must be read back. */
   async stage(id: string, stage: Stage, minutes: number, signal: AbortSignal): Promise<SleepRecord> {
     const value = { stage: stageInput(stage), duration_min: numeric(minutes, 0, 1440) };
-    const result = sleepRecord(await request(`/api/v1/sleep/sessions/${recordId(id)}/stage`, signal, "POST", value));
+    const result = sleepRecord(await request(`/api/v1/sleep/sessions/${recordId(id)}/stage`, signal, "POST", value, "PUR-BIOMETRIC"));
     const last = result.stages_history.at(-1);
     if (result.session_id !== id || result.ended_at !== null || result.current_stage !== stage || last?.stage !== stage || last.duration_min !== minutes) throw new Error("Stage report unconfirmed");
     return result;
   }
   /** Complete the clicked reported document; identical repeat stop stays stable. */
   async stopSleep(id: string, signal: AbortSignal): Promise<SleepRecord> {
-    const result = sleepRecord(await request(`/api/v1/sleep/sessions/${recordId(id)}/stop`, signal, "POST"));
+    const result = sleepRecord(await request(`/api/v1/sleep/sessions/${recordId(id)}/stop`, signal, "POST", undefined, "PUR-BIOMETRIC"));
     if (result.session_id !== id || result.ended_at === null) throw new Error("Sleep completion unconfirmed");
     return result;
   }
@@ -97,18 +124,18 @@ export class SleepClient {
   }
   /** Open a caller journal intent, preserving the historical catalogue identifier. */
   async startDream(intent: Intent, signal: AbortSignal): Promise<DreamRecord> {
-    const result = dreamRecord(await request(`/api/v1/sleep/dreams/start?protocol=${intentInput(intent)}`, signal, "POST"));
+    const result = dreamRecord(await request(`/api/v1/sleep/dreams/start?protocol=${intentInput(intent)}`, signal, "POST", undefined, "PUR-BIOMETRIC"));
     if (result.protocol !== intent || result.ended_at !== null || result.measurement_source !== "user_report") throw new Error("Dream creation unconfirmed");
     return result;
   }
   /** Record an explicit intention with an actual non-delivery receipt. */
   async cue(id: string, signal: AbortSignal) {
-    return cue(await request(`/api/v1/sleep/dreams/${recordId(id)}/cue`, signal, "POST"), id);
+    return cue(await request(`/api/v1/sleep/dreams/${recordId(id)}/cue`, signal, "POST", undefined, "PUR-BIOMETRIC"), id);
   }
   /** Freeze the exact clicked narrative; completed reports cannot be replaced. */
   async stopDream(id: string, narrative: string, signal: AbortSignal): Promise<DreamRecord> {
     text(narrative);
-    const result = dreamRecord(await request(`/api/v1/sleep/dreams/${recordId(id)}/stop`, signal, "POST", { dream_report: narrative }));
+    const result = dreamRecord(await request(`/api/v1/sleep/dreams/${recordId(id)}/stop`, signal, "POST", { dream_report: narrative }, "PUR-BIOMETRIC"));
     if (result.session_id !== id || result.ended_at === null || result.dream_report !== narrative) throw new Error("Dream report unconfirmed");
     return result;
   }
@@ -166,7 +193,7 @@ export class SleepClient {
         recall_notes: recallNotes,
         confidence_rating: confidenceRating,
         sleep_disrupted: sleepDisrupted,
-      }),
+      }, "PUR-BIOMETRIC"),
     );
     if (updated.plan_id !== planId) throw new Error("TMR recall unconfirmed");
     return updated;

@@ -15,6 +15,7 @@ let account = "", client: SleepClient;
 const signal = () => new AbortController().signal;
 beforeAll(async () => {
   await startRuntime();
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }));
   account = (await actualJson("/api/v1/auth/me") as { id: string }).id; client = new SleepClient(account);
   const row = await client.startSleep("n3", signal()); await client.stage(row.session_id,"n3",0,signal());
   await client.startDream("dream_recall",signal()); await client.saveClock({chronotype:"evening",wake_time:"08:30",sleep_time:"00:30"},signal());

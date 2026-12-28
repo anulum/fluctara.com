@@ -17,6 +17,7 @@ let account = "", client: SleepClient;
 const signal = () => new AbortController().signal;
 beforeAll(async () => {
   await startRuntime();
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }));
   account = (await actualJson("/api/v1/auth/me") as { id: string }).id; client = new SleepClient(account);
 });
 afterAll(stopRuntime);
@@ -40,7 +41,20 @@ it("starts with genuinely empty owner data and then exercises all13 actual opera
   const next = await client.load(signal());
   expect(next.sleep[0].stages_history).toHaveLength(1); expect(next.dreams[0].dream_report).toBe("A lake. 🌙");
   expect(sleepMessages("sk").title).toBe("Spánkový a snový denník"); expect(sleepMessages("unknown").title).toBe("Sleep and dream journal");
-  selectAccount(1); expect(await new SleepClient("no-saved-profile").load(signal())).toMatchObject({ sleep: [], dreams: [], profile: null });
+  selectAccount(1);
+  const other = new SleepClient((await actualJson("/api/v1/auth/me") as { id: string }).id);
+  const requests: string[] = [];
+  globalThis.fetch = (input, init) => {
+    requests.push(String(input));
+    return runtimeFetch(input, init);
+  };
+  expect(await other.load(signal())).toMatchObject({ reportsAllowed: false, sleep: [], dreams: [], profile: null });
+  expect(requests.some(path => /sleep\/(sessions|dreams)/.test(path))).toBe(false);
+  requests.length = 0;
+  await expect(other.startDream("dream_recall", signal())).rejects.toThrow("biometric choice");
+  await expect(other.logTmrRecall("missing", "private notes", 3, true, signal())).rejects.toThrow("biometric choice");
+  expect(requests).toHaveLength(2);
+  expect(requests.every(path => path.endsWith("/privacy/processing/check"))).toBe(true);
 });
 it("keeps explicit zero and all declared stage/intent identities as reported data", async () => {
   const record = await client.startSleep("awake", signal());

@@ -115,6 +115,7 @@ export type Catalogue = Record<Stage, {
 }>;
 /** Latest admitted owner data, with explicitly bounded record lists. */
 export interface Overview {
+  /** Whether the owner can read and record personal reports. */ reportsAllowed: boolean;
   /** Newest at most 100 reported-stage documents. */ sleep: SleepRecord[];
   /** Newest at most 100 journal documents. */ dreams: DreamRecord[];
   /** Null indicates no saved clock preferences. */ profile: ClockProfile | null;

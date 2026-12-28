@@ -13,7 +13,11 @@ import { actualJson, startRuntime, stopRuntime } from "../../../tests/neuron-mod
 import { Workspace } from "@/components/sleep/Workspace";
 import { sleepMessages } from "./messages";
 let account = "";
-beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; });
+beforeAll(async () => {
+  await startRuntime();
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }));
+  account = (await actualJson("/api/v1/auth/me") as { id: string }).id;
+});
 afterAll(stopRuntime); afterEach(cleanup);
 it("presents reported REM and unavailable values in Slovak through the actual journal", async () => {
   const m = sleepMessages("sk"); render(createElement(Workspace, { account, m }));

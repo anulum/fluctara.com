@@ -17,7 +17,10 @@ import { SleepAudioAndTmr } from "./SleepAudioAndTmr";
 
 const m = sleepMessages("en");
 let account = "";
-let csrfToken = "";
+/** Every standalone workflow below uses an account with an active choice. */
+function unexpectedRefusal(): never {
+  throw new Error("The journal refused a report for the consenting account");
+}
 
 function makeValidWavBytes(sampleCount = 64): Uint8Array {
   const dataSize = sampleCount * 4;
@@ -46,7 +49,14 @@ beforeAll(async () => {
   await startRuntime();
   account = (await actualJson("/api/v1/auth/me") as { id: string }).id;
   const match = document.cookie.match(/(?:^|;\s*)fl_csrf=([^;]+)/);
-  csrfToken = match ? match[1] : "";
+  const csrfToken = match ? match[1] : "";
+  // Grant PUR-BIOMETRIC via real privacy consent endpoint for this disposable account.
+  const consentRes = await runtimeFetch("/api/v1/privacy/consent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }),
+  });
+  expect(consentRes.ok).toBe(true);
 });
 afterAll(stopRuntime);
 afterEach(() => {
@@ -81,7 +91,7 @@ it("streams continuous bounded-buffer slices across >= 3 slices, revokes URLs, c
     return runtimeFetch(input, init);
   };
 
-  const view = render(<SleepAudioAndTmr account={account} m={m} sliceSeconds={2} />);
+  const view = render(<SleepAudioAndTmr reportsAllowed onReportRefused={unexpectedRefusal} account={account} m={m} sliceSeconds={2} />);
   fireEvent.click(screen.getByRole("button", { name: m.tmrLoadPlans }));
   await screen.findByText(m.tmrEmpty);
   expect(screen.getByText(m.evidenceContested)).toBeVisible();
@@ -160,14 +170,6 @@ it("wires stateful N2/N3 gate overnight delivery & arousal veto halt while keepi
   vi.spyOn(URL, "createObjectURL").mockImplementation(() => `blob:tmr-cue-${++urlCounter}`);
   const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
 
-  // Grant PUR-BIOMETRIC via real privacy consent endpoint for this disposable account.
-  const consentRes = await runtimeFetch("/api/v1/privacy/consent", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-    body: JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }),
-  });
-  expect(consentRes.ok).toBe(true);
-
   const gateCalls: string[] = [];
   const renderCalls: Array<Record<string, unknown>> = [];
   globalThis.fetch = async (input, init) => {
@@ -179,7 +181,7 @@ it("wires stateful N2/N3 gate overnight delivery & arousal veto halt while keepi
     return runtimeFetch(input, init);
   };
 
-  const view = render(<SleepAudioAndTmr account={account} m={m} />);
+  const view = render(<SleepAudioAndTmr reportsAllowed onReportRefused={unexpectedRefusal} account={account} m={m} />);
   fireEvent.click(screen.getByRole("button", { name: m.tmrLoadPlans }));
   await screen.findByText(m.tmrEmpty);
 
@@ -447,7 +449,9 @@ it("covers every admission validator and client edge branch without fabricating 
     open_loop_opt_in: false, open_loop_warning_acknowledged: false,
   }, signal)).rejects.toThrow(/unconfirmed/);
 
-  globalThis.fetch = async () => new Response(JSON.stringify({ ...validPlan, plan_id: "fedcba9876543210fedcba9876543210" }), {
+  globalThis.fetch = async (input, init) => String(input).endsWith("/privacy/processing/check")
+    ? runtimeFetch(input, init)
+    : new Response(JSON.stringify({ ...validPlan, plan_id: "fedcba9876543210fedcba9876543210" }), {
     status: 200, headers: { "content-type": "application/json" },
   });
   await expect(client.logTmrRecall(validPlan.plan_id, "notes", 4, false, signal)).rejects.toThrow(/unconfirmed/);
@@ -512,7 +516,7 @@ it("completes full admitted span, handles account remount, UI controls, abort/er
     if (url.includes("/api/v1/sleep/tmr/plans")) return new Response("fail", { status: 500 });
     return runtimeFetch(input, init);
   };
-  const { rerender, unmount } = render(<SleepAudioAndTmr account={account} m={m} sliceSeconds={60} />);
+  const { rerender, unmount } = render(<SleepAudioAndTmr reportsAllowed onReportRefused={unexpectedRefusal} account={account} m={m} sliceSeconds={60} />);
   fireEvent.click(screen.getByRole("button", { name: m.tmrLoadPlans }));
   await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(m.audioError));
   fireEvent.click(screen.getByRole("button", { name: m.tmrNewPlan }));
@@ -523,7 +527,7 @@ it("completes full admitted span, handles account remount, UI controls, abort/er
 
   // Switch account prop to trigger render-phase reset, now with live runtime fetch!
   globalThis.fetch = runtimeFetch;
-  rerender(<SleepAudioAndTmr account="account-switch-test" m={m} sliceSeconds={60} />);
+  rerender(<SleepAudioAndTmr reportsAllowed onReportRefused={unexpectedRefusal} account="account-switch-test" m={m} sliceSeconds={60} />);
   fireEvent.click(screen.getByRole("button", { name: m.tmrLoadPlans }));
   await waitFor(() => expect(screen.getByText(m.tmrEmpty)).toBeInTheDocument());
 
@@ -722,7 +726,7 @@ it("discards stale async continuations cleanly after unmount or stop across load
   // A. Unmount before loadTmr resolves AND before loadTmr rejects (lines 193 & 195 false branches).
   let resolveLoad: ((r: Response) => void) | null = null;
   globalThis.fetch = async () => new Promise<Response>((res) => { resolveLoad = res; });
-  const u1 = render(<SleepAudioAndTmr account={account} m={m} sliceSeconds={60} />);
+  const u1 = render(<SleepAudioAndTmr reportsAllowed onReportRefused={unexpectedRefusal} account={account} m={m} sliceSeconds={60} />);
   fireEvent.click(screen.getByRole("button", { name: m.tmrLoadPlans }));
   await waitFor(() => expect(resolveLoad).not.toBeNull());
   u1.unmount();
@@ -730,7 +734,7 @@ it("discards stale async continuations cleanly after unmount or stop across load
 
   let rejectLoad: ((e: unknown) => void) | null = null;
   globalThis.fetch = async () => new Promise<Response>((_res, rej) => { rejectLoad = rej; });
-  const u2 = render(<SleepAudioAndTmr account={account} m={m} sliceSeconds={60} />);
+  const u2 = render(<SleepAudioAndTmr reportsAllowed onReportRefused={unexpectedRefusal} account={account} m={m} sliceSeconds={60} />);
   fireEvent.click(screen.getByRole("button", { name: m.tmrLoadPlans }));
   await waitFor(() => expect(rejectLoad).not.toBeNull());
   u2.unmount();
@@ -744,7 +748,7 @@ it("discards stale async continuations cleanly after unmount or stop across load
     if (url.includes("/api/v1/sleep/audio/render")) return new Response("err", { status: 500 });
     return runtimeFetch(input, init);
   };
-  const { unmount } = render(<SleepAudioAndTmr account={account} m={m} sliceSeconds={60} />);
+  const { unmount } = render(<SleepAudioAndTmr reportsAllowed onReportRefused={unexpectedRefusal} account={account} m={m} sliceSeconds={60} />);
   fireEvent.click(screen.getByRole("button", { name: m.tmrLoadPlans }));
   await waitFor(() => expect(screen.getByText(m.tmrEmpty)).toBeInTheDocument());
   fireEvent.click(screen.getByRole("button", { name: m.audioRender }));

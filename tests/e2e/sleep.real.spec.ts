@@ -23,6 +23,11 @@ async function install(page: Page, index: number) {
   const s = sessions()[index];
   await page.context().addCookies([{ name: "fl_access", value: s.token, domain: "127.0.0.1", path: "/", httpOnly: true, sameSite: "Strict" },
     { name: "fl_csrf", value: s.csrf, domain: "127.0.0.1", path: "/", sameSite: "Strict" }]);
+  const consent = await page.request.post("/api/v1/privacy/consent", {
+    headers: { "X-CSRF-Token": s.csrf },
+    data: { purpose: "PUR-BIOMETRIC", granted: true },
+  });
+  expect(consent.ok()).toBe(true);
 }
 /** Await the admitted actual journal within the existing 15-second request contract, then its idle control. */
 async function ready(page: Page) {

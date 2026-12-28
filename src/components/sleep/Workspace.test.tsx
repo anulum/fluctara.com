@@ -13,7 +13,11 @@ import { Workspace } from "./Workspace";
 
 const m = sleepMessages("en");
 let account = "";
-beforeAll(async () => { await startRuntime(); account = (await actualJson("/api/v1/auth/me") as { id: string }).id; });
+beforeAll(async () => {
+  await startRuntime();
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }));
+  account = (await actualJson("/api/v1/auth/me") as { id: string }).id;
+});
 afterAll(stopRuntime);
 afterEach(() => { cleanup(); globalThis.fetch = runtimeFetch; selectAccount(0); });
 /** Wait for the actual four-route read or confirmed-write refresh to settle. */
@@ -35,7 +39,9 @@ it("discards private selections on an account remount and aborts owned read life
   const view = render(<Workspace key={account} account={account} m={m} />); await ready();
   fireEvent.click(screen.getByRole("button", { name: m.startDream })); await ready();
   fireEvent.change(screen.getByLabelText(m.narrative), { target: { value: "Old private draft" } });
-  selectAccount(1); const other = (await actualJson("/api/v1/auth/me") as { id: string }).id;
+  selectAccount(1);
+  await actualJson("/api/v1/privacy/consent", JSON.stringify({ purpose: "PUR-BIOMETRIC", granted: true }));
+  const other = (await actualJson("/api/v1/auth/me") as { id: string }).id;
   view.rerender(<Workspace key={other} account={other} m={m} />); await ready();
   expect(screen.queryByRole("textbox")).toBeNull(); expect(screen.getByText(m.emptyDreams)).toBeVisible();
   selectAccount(0);

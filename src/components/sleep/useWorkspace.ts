@@ -7,6 +7,7 @@
 // Fluctara — Reported journal
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BiometricChoiceRequired, onWithdrawal } from "@/lib/privacy-choice";
 import { SleepClient } from "@/lib/sleep/client";
 import type { ClockInput, ClockProfile, ClockSuggestion, CueReceipt, DreamRecord, Intent, Overview, SleepRecord, Stage } from "@/lib/sleep/contracts";
 
@@ -98,12 +99,38 @@ export function useWorkspace(account: string) {
   const [notice, setNotice] = useState<"saved" | "refreshed" | "cancelled" | null>(null);
   const [error, setError] = useState<"failed" | "refreshFailed" | null>(null);
   const [uncertain, setUncertain] = useState(false), [readReady, setReadReady] = useState(false), [reviewed, setReviewed] = useState(false);
+  /** Forget the selected records and any receipt that still identifies a dream. */
+  const forgetSelection = useCallback(() => {
+    selected.current = { sleep: null, dream: null };
+    setSleep(null); setDream(null); setReceipt(null);
+  }, []);
+  /** Invalidate any outstanding report read before hiding the last admitted list and its drafts. */
+  const clearReports = useCallback(() => {
+    active.current?.controller.abort();
+    active.current = null;
+    forgetSelection();
+    setData(previous => previous && { ...previous, reportsAllowed: false, sleep: [], dreams: [] });
+    setBusy(null); setNotice(null); setError(null);
+    setUncertain(false); setReadReady(false); setReviewed(false);
+  }, [forgetSelection]);
   /** Replace only an admitted overview while retaining actual selected IDs. */
   const apply = useCallback((next: Overview) => {
     setData(next); setProfile(next.profile);
+    if (!next.reportsAllowed) return forgetSelection();
     setSleep(next.sleep.find((row) => row.session_id === selected.current.sleep) ?? null);
     setDream(next.dreams.find((row) => row.session_id === selected.current.dream) ?? null);
-  }, []);
+  }, [forgetSelection]);
+  /** A refused report was never accepted. A lost acknowledgement needs readback. */
+  const handleFailure = useCallback((cause: unknown, write: boolean, confirmed: boolean) => {
+    if (cause instanceof BiometricChoiceRequired) {
+      clearReports();
+      return;
+    }
+    setError(confirmed ? "refreshFailed" : "failed");
+    if (write && !confirmed) {
+      setUncertain(true); setReadReady(false); setReviewed(false);
+    }
+  }, [clearReports]);
   /** Serialise one frozen intent; preserve confirmation separately from its later read lifetime. */
   const run = useCallback(async (action: Action) => {
     if (active.current) return;
@@ -138,15 +165,16 @@ export function useWorkspace(account: string) {
         pending.confirmed = true; setNotice("saved"); setUncertain(false); setReviewed(false);
         const next = await client.load(controller.signal); controller.signal.throwIfAborted(); apply(next);
       }
-    } catch {
-      if (!controller.signal.aborted) {
-        setError(pending.confirmed ? "refreshFailed" : "failed");
-        if (write && !pending.confirmed) { setUncertain(true); setReadReady(false); setReviewed(false); }
-      }
+    } catch (cause) {
+      if (!controller.signal.aborted) handleFailure(cause, write, pending.confirmed);
     } finally {
       if (active.current?.controller === controller) { active.current = null; setBusy(null); }
     }
-  }, [client, apply]);
+  }, [client, apply, handleFailure]);
+  useEffect(() => onWithdrawal("PUR-BIOMETRIC", () => {
+    clearReports();
+    void run({ kind: "load" });
+  }), [clearReports, run]);
   useEffect(() => {
     let mounted = true;
     queueMicrotask(() => { if (mounted) void run({ kind: "load" }); });
@@ -178,7 +206,9 @@ export function useWorkspace(account: string) {
     /** Successful readback since the latest uncertain write. */ readReady,
     /** The caller explicitly acknowledged the uncertain write after readback. */ reviewed,
     /** Set deliberate acknowledgement; write admission also requires successful readback. */ setReviewed,
-    run, cancel, chooseDream,
+    run, cancel, chooseDream, clearReports,
+    /** Export only a complete and confirmed read of this account. */
+    downloadDisabled: !!busy || !!error || uncertain,
     /** Prevent writes during a request or before uncertainty readback and acknowledgement. */
     writeDisabled: !!busy || uncertain && !(readReady && reviewed),
   };

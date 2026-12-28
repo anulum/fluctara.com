@@ -55,7 +55,7 @@ Python orchestration, and it is served at **[app.fluctara.com](https://app.fluct
 |-----------|-------|--------------|
 | **Closed-loop sessions** | `/closedloop` | Server-adapted entrainment over `/ws/closedloop`, or a local WebAssembly `AudioWorklet` engine; every runtime module is checked against its SHA-256 before it runs |
 | **Studio** | `/studio` | Six audio generators with the backend's own request constraints, saved revisions, carrier timelines, audio export, signal visuals and signal inspection |
-| **Sleep and dream journal** | `/sleep` | Reported sleep stages, dream narratives and civil-clock records with their sources and timestamps; unavailable physiology stays unknown |
+| **Sleep and dream journal** | `/sleep` | With biometric consent you can save sleep stages, dreams and morning notes. You can manage clock settings and learning plans separately. |
 | **ARSIS editorial listening** | `/arsis` | A declared goal and protocol catalogue, source-labelled suggestions, binaural and isochronic playback and separately submitted ratings |
 | **Geometry lab** | `/ssgf` | Experimental compiled SSGF geometry with bounded runs; results stay simulation observables |
 | **Single-neuron workspace** | `/neuron-model` | Synthetic single-neuron (LIF) simulation, frequency grids and fixed-input comparisons; no brain signal is measured |
