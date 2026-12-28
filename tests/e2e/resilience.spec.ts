@@ -8,6 +8,7 @@
 
 import { readFileSync } from "node:fs";
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { HANGING_TEST_MS } from "../../config/test/limits";
 import { capabilityProjection } from "./capability-projection";
 
 const policy = JSON.parse(readFileSync("config/web-baseline.json", "utf8"));
@@ -225,14 +226,14 @@ test.describe("production web baseline", () => {
       return json(route, { detail: "Not found" }, 404);
     });
     await page.goto("/session");
-    await page.evaluate(async () => {
-      await navigator.serviceWorker.ready;
-      if (!navigator.serviceWorker.controller) {
-        await new Promise<void>((resolve) => {
-          navigator.serviceWorker.addEventListener("controllerchange", () => resolve(), { once: true });
-        });
-      }
+    // The files arrive in small groups after the page has loaded; the start page is the last of them.
+    await expect.poll(() => page.evaluate(async () => (await caches.match("/"))?.ok), { timeout: HANGING_TEST_MS }).toBe(true);
+    const stored = await page.evaluate(async () => {
+      const [name] = await caches.keys();
+      return (await (await caches.open(name)).keys()).map((request) => new URL(request.url).pathname);
     });
+    const listed = await page.evaluate(async () => (await (await fetch("/sw.js")).text()).match(/const PRECACHE_ASSETS = (\[.*?\]);/)?.[1]);
+    expect(stored.toSorted()).toEqual((JSON.parse(listed!) as string[]).toSorted());
 
     const failedBuildRequests: string[] = [];
     page.on("requestfailed", (request) => {

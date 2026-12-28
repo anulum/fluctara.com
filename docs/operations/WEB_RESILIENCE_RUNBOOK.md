@@ -33,7 +33,9 @@ deployment, provider change, DNS change, payment operation, or publication.
   `_next/static` files immutable for one year. The build finalizer gives each
   complete export a content-derived `fluctara-shell-<build-id>` cache and an
   exact precache manifest that includes its routes, route data, and Next build
-  assets. The mutable runtime manifest, WASM and worklet URLs revalidate
+  assets, with the start of the SHA-256 digest of each file. `pnpm web:gate`
+  refuses an export whose files differ from these digests or whose list does
+  not end with the start page. The mutable runtime manifest, WASM and worklet URLs revalidate
   against the origin. The cache can contain their content-hashed copies,
   including WASM. Use the current `/runtime-module-integrity.json` route so a
   worker from before the migration cannot satisfy the request from its old
@@ -175,10 +177,23 @@ credentials into commands or evidence.
 
 ## Browser and service-worker update recovery
 
-- A new worker uses the `fluctara-shell-` namespace and deletes only obsolete
-  caches in that namespace. It must leave other application caches untouched.
-- A failed install does not replace the active worker because the complete shell
-  must cache first. Failed or cross-origin responses are never cached.
+- A page registers the worker after it has loaded and is idle. The install
+  stores only the offline page and its icon. The page then asks the worker for
+  the rest in groups of six files with low priority: build files first, then
+  pages and route data, the start page last. The work ends with the page; the
+  next page, a new worker or a returned connection goes on with what is missing.
+  With a data saver the page asks for nothing more than the offline page.
+- The start page in a cache proves that this copy is whole. Until then an
+  offline visit gets what has arrived, and the offline page for the rest.
+- Every file is compared with its digest from the build before it is stored, so
+  a deployment during the download brings no file of another build into the
+  copy. A file that fails is asked for again at the next visit.
+- After an update the worker keeps the last whole copy of a former build and
+  answers offline visits from it until the new copy is whole. It takes files
+  that did not change from there. Then it deletes the former copy. It touches
+  only caches in the `fluctara-shell-` namespace.
+- A failed install does not replace the active worker. Failed or cross-origin
+  responses are never cached.
 - Registration uses `updateViaCache: none`, so a revalidating `sw.js` cannot be
   paired with stale imported worker code. Runtime requests never append entries
   to the build manifest, keeping cache growth bounded.

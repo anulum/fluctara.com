@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { collectPrecacheAssets } from "./finalize-service-worker.mjs";
+import { collectPrecacheAssets, precacheDigests } from "./finalize-service-worker.mjs";
 import { INTERNAL_CSP_FILES, scriptSrcAllowsUnsafeInline, verifyCspArtifacts } from "./generate-csp-hashes.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -116,17 +116,28 @@ export function validateSecurityPolicy(config) {
   return errors;
 }
 
-/** Return the cache name and precache list a built service worker declares; fail when either is missing. */
+/** Return the cache name, precache list and file digests a built service worker declares; fail when one is missing. */
 export function parseServiceWorkerManifest(worker) {
   const cacheName = worker.match(/const CACHE_NAME = "([^"]+)";/)?.[1];
   const manifest = worker.match(/const PRECACHE_ASSETS = (\[[\s\S]*?\]);/)?.[1];
-  if (!cacheName || !manifest) throw new Error("service-worker build manifest is missing");
+  const digests = worker.match(/const PRECACHE_DIGESTS = "([^"]+)";/)?.[1];
+  if (![cacheName, manifest, digests].every(Boolean)) throw new Error("service-worker build manifest is missing");
   return {
     /** Build-specific Cache Storage identifier extracted from `CACHE_NAME`. */
     cacheName,
     /** Parsed `PRECACHE_ASSETS` URL array declared by the finalised worker. */
     assets: JSON.parse(manifest),
+    /** Six characters of the SHA-256 of each of these files, in the same order. */
+    digests,
   };
+}
+
+/** Name what would keep the worker from ever completing its copy: a wrong order or a digest of other bytes. */
+function precacheErrors(root, { assets, digests }) {
+  const errors = [];
+  if (assets.at(-1) !== "/") errors.push("service-worker precache must end with the start page");
+  if (digests !== precacheDigests(root, assets)) errors.push("service-worker digests differ from the exported files");
+  return errors;
 }
 
 /**
@@ -189,6 +200,7 @@ export function assessBuild(root = join(projectRoot, "out"), config = loadConfig
     if (manifestAssets.size !== workerManifest.assets.length) {
       errors.push("service-worker precache contains duplicate assets");
     }
+    errors.push(...precacheErrors(root, workerManifest));
   } catch (error) {
     errors.push(error instanceof Error ? error.message : String(error));
   }

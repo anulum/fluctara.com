@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { assessBuild, loadConfig, validateSecurityPolicy } from "./web-baseline-gate.mjs";
+import { assessBuild, loadConfig, parseServiceWorkerManifest, validateSecurityPolicy } from "./web-baseline-gate.mjs";
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -27,6 +27,28 @@ test("a partial deploy with a missing hashed asset fails closed", () => {
     assert.ok(asset, "fixture must reference a JavaScript asset");
     unlinkSync(join(candidate, asset.replace(/^\//, "")));
     assert.throws(() => assessBuild(candidate), /HTML references missing asset/);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+test("a worker that could never complete the offline copy fails the build gate", () => {
+  const temporary = mkdtempSync(join(tmpdir(), "fluctara-web-gate-worker-"));
+  const candidate = join(temporary, "out");
+  try {
+    cpSync(join(projectRoot, "out"), candidate, { recursive: true });
+    const path = join(candidate, "sw.js");
+    const worker = readFileSync(path, "utf8");
+    const { assets, digests } = parseServiceWorkerManifest(worker);
+    assert.equal(digests.length, assets.length * 6);
+
+    // A page that changed after the worker was finished would be refused by every browser.
+    writeFileSync(path, worker.replace(digests, `${digests[0] === "A" ? "B" : "A"}${digests.slice(1)}`));
+    assert.throws(() => assessBuild(candidate), /^Error: service-worker digests differ from the exported files$/);
+    writeFileSync(path, worker.replace(JSON.stringify(assets), JSON.stringify(["/", ...assets.slice(0, -1)])));
+    assert.throws(() => assessBuild(candidate), /service-worker precache must end with the start page/);
+    writeFileSync(path, worker.replace(`const PRECACHE_DIGESTS = "${digests}";`, ""));
+    assert.throws(() => assessBuild(candidate), /service-worker build manifest is missing/);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }

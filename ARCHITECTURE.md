@@ -23,6 +23,9 @@ the backend, the native engine and the deployment is mapped in the backend repos
 - **Build:** `next build --webpack` produces `out/`; `postbuild` compacts the audio worklets and finalises the
   service-worker manifest from the built bytes. `pnpm web:gate` enforces byte budgets and PCM parity of the packaged
   worklets.
+- **Offline copy:** `src/lib/offline-copy.ts` registers `public/sw.js` once a page has loaded and is idle, and asks it
+  for one small group of files after another. The worker checks each file against its digest from the build. See the
+  [resilience runbook](docs/operations/WEB_RESILIENCE_RUNBOOK.md#browser-and-service-worker-update-recovery).
 - **Runtime:** static files behind Caddy (`operations/caddy/fluctara.caddy`), which sets the security headers and
   Content-Security-Policy and proxies `/api` and WebSockets to the backend on the same origin.
 - **API:** every request goes through the typed client modules in `src/lib/`; session cookies, CSRF state and the

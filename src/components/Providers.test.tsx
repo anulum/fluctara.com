@@ -240,60 +240,6 @@ describe("Providers", () => {
     expect(screen.queryByRole("region", { name: "Now playing" })).not.toBeInTheDocument();
   });
 
-  it("registers the production service worker on secure origins", async () => {
-    const register = vi.fn().mockResolvedValue(undefined);
-    const originalServiceWorker = navigator.serviceWorker;
-    const originalIsSecureContext = window.isSecureContext;
-
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { register },
-    });
-    Object.defineProperty(window, "isSecureContext", {
-      configurable: true,
-      value: true,
-    });
-
-    render(
-      <Providers>
-        <span>pwa shell</span>
-      </Providers>,
-    );
-
-    expect(await screen.findByText("pwa shell")).toBeInTheDocument();
-    expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/", updateViaCache: "none" });
-
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: originalServiceWorker,
-    });
-    Object.defineProperty(window, "isSecureContext", {
-      configurable: true,
-      value: originalIsSecureContext,
-    });
-  });
-
-  it("keeps rendering when service-worker registration is rejected", async () => {
-    const register = vi.fn().mockRejectedValue(new TypeError("registration unavailable"));
-    const originalServiceWorker = navigator.serviceWorker;
-    const originalIsSecureContext = window.isSecureContext;
-    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { register } });
-    Object.defineProperty(window, "isSecureContext", { configurable: true, value: true });
-
-    render(<Providers>registration fallback</Providers>);
-    expect(await screen.findByText("registration fallback")).toBeInTheDocument();
-    await waitFor(() => expect(register).toHaveBeenCalledOnce());
-
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: originalServiceWorker,
-    });
-    Object.defineProperty(window, "isSecureContext", {
-      configurable: true,
-      value: originalIsSecureContext,
-    });
-  });
-
   it("hydrates the persisted presentation lens from the account profile", async () => {
     authState.user = { id: "lens-user" };
     apiMock.getPreferenceProfile.mockResolvedValue({

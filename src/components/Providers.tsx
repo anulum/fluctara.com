@@ -18,6 +18,7 @@ import {
 } from "@/lib/offline-vault";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { keepOfflineCopy } from "@/lib/offline-copy";
 import { ensureAccountTimeZone } from "@/lib/account-time-zone";
 import {
   accessibilityPreferencesFromProfile,
@@ -98,15 +99,7 @@ function AccountProviders({ children, pathname }: { children: React.ReactNode; p
     void ensureAccountTimeZone(user);
   }, [hydrated, pathname, user]);
 
-  useEffect(() => {
-    if (!("serviceWorker" in navigator) || !window.isSecureContext) {
-      return;
-    }
-
-    void navigator.serviceWorker
-      .register("/sw.js", { scope: "/", updateViaCache: "none" })
-      .catch(() => undefined);
-  }, []);
+  useEffect(() => keepOfflineCopy(), []);
 
   const vaultCleanupPending = useSyncExternalStore(
     subscribeVaultCleanup,
