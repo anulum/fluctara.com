@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Unit tests for Studio export local runtime selection, preflight, and cleanup
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { TestProject } from "vitest/node";
 import setupStudioExportBrowser, {
@@ -136,10 +136,12 @@ describe("Studio export local runtime asks the backend harness for its checks", 
             selectScratch,
           }),
         ).rejects.toThrow("did not become ready");
-        const cymaticsState = provided.get("cymaticsBrowserState");
-        if (typeof cymaticsState === "string") {
-          rmSync(`${cymaticsState}.log`, { force: true });
-        }
+        // The databases of the backend lie beside its state file, so both are on the chosen disk.
+        const cymaticsState = String(provided.get("cymaticsBrowserState"));
+        expect(dirname(cymaticsState)).toBe(provided.get("studioExportRuntimeRoot"));
+        const log = join("output/playwright", `${basename(cymaticsState)}.log`);
+        expect(existsSync(log)).toBe(true);
+        rmSync(log);
 
         delete process.env.FLUCTARA_E2E_BACKEND_ROOT;
         await expect(
@@ -164,8 +166,9 @@ describe("Studio export local runtime asks the backend harness for its checks", 
         const teardown = await setupStudioExportBrowser(fakeProject, 8817, {
           preflight: () => {},
           selectScratch,
-          startBackend: async () => {
+          startBackend: async (_project, _port, stateFolder) => {
             const activeRoot = String(provided.get("studioExportRuntimeRoot"));
+            expect(stateFolder).toBe(activeRoot);
             expect(activeRoot.startsWith(explicitDir)).toBe(true);
             expect(statSync(explicitDir).mode & 0o777).toBe(0o700);
             expect(statSync(activeRoot).mode & 0o777).toBe(0o700);

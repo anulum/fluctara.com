@@ -101,8 +101,8 @@ export interface StudioExportHarnessDeps {
   selectScratch?: (backendRoot: string, candidates: readonly string[]) => string;
   /** Backend readiness check; the backend harness preflight by default. */
   preflight?: (backendRoot: string) => void;
-  /** Backend start; the shared real-browser runtime by default. */
-  startBackend?: (project: TestProject, port: number) => Promise<() => Promise<void>>;
+  /** Backend start with its state folder; the shared real-browser runtime by default. */
+  startBackend?: (project: TestProject, port: number, stateFolder: string) => Promise<() => Promise<void>>;
 }
 
 /** Reuse actual authenticated HTTP ownership with explicitly isolated export storage. */
@@ -150,7 +150,8 @@ export default async function setupStudioExportBrowser(
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    const stop = await (deps.startBackend ?? setup)(project, port);
+    // Exports refuse a payment database on the system disk, and it lies beside the state file.
+    const stop = await (deps.startBackend ?? setup)(project, port, root);
     teardownArmed = true;
     return async () => {
       try {

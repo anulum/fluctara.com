@@ -227,16 +227,22 @@ async function recordCymaticsTimings({ project }: BrowserCommandContext, value: 
 /** Node-only commands keep the disposable authentication token out of browser test code. */
 export const cymaticsBrowserCommands = { selectCymaticsAccount, failCymaticsSpectrum, failCymaticsWorkspaceRead, holdCymaticsResponse, waitCymaticsResponse, releaseCymaticsResponse, failCymaticsCancellation, recordCymaticsTimings, openedSockets };
 
-/** Start and reap one actual backend for the native browser project, with a bounded lifetime. */
-export default async function setup(project: TestProject, port = 8817): Promise<() => Promise<void>> {
+/**
+ * Start and reap one actual backend for the native browser project, with a bounded lifetime.
+ *
+ * The backend keeps its databases beside its state file, so `stateFolder` decides their disk.
+ * Its log stays in `output/playwright`, where the hosted checks collect it after a failure.
+ */
+export default async function setup(project: TestProject, port = 8817, stateFolder = "output/playwright"): Promise<() => Promise<void>> {
   const backend = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
-  const state = resolve(`output/playwright/cymatics-browser-${randomUUID()}.json`);
-  mkdirSync(dirname(state), { recursive: true, mode: 0o700 });
+  const name = `cymatics-browser-${randomUUID()}.json`, state = resolve(stateFolder, name);
+  const logFile = resolve("output/playwright", `${name}.log`);
+  for (const file of [state, logFile]) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   project.provide("cymaticsBrowserState", state);
   const child = spawn(resolve(backend, ".venv/bin/python"), [resolve(backend, "tests/e2e/serve_lif_runtime.py"), "--state", state, "--port", String(port)], {
     detached: true, stdio: ["ignore", "pipe", "pipe"],
   });
-  const log = createWriteStream(`${state}.log`, { mode: 0o600 });
+  const log = createWriteStream(logFile, { mode: 0o600 });
   child.stdout.pipe(log, { end: false }); child.stderr.pipe(log, { end: false });
   child.once("close", () => log.end());
   let launchError = false;
