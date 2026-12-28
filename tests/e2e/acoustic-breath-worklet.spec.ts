@@ -137,6 +137,9 @@ async function installSyntheticMicTracker(page: Page, rateHz: number): Promise<v
 }
 
 test.describe("Zero-hardware local acoustic breath-phase AudioWorklet", () => {
+  // The offline worker answers from its verified copy, so a route could neither delay nor alter the module.
+  test.use({ serviceWorkers: "block" });
+
   test("extracts 6 bpm and 12 bpm airflow cadences via verified immutable worklet, rejects noise/clipping, and emits zero speaker echo", async ({
     page,
   }) => {
