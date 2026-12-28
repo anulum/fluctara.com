@@ -86,7 +86,7 @@ function group(name: string | RegExp) {
 }
 
 function checkMarkerSpacing(view: BodyView) {
-  const map = screen.getByRole("group", { name: new RegExp("Anatomical " + view) });
+  const map = screen.getByRole("group", { name: (name) => name.startsWith(`Anatomical ${view} `) });
   const sites = SENSORY_SITE_SPECS.filter((site) => site.views.includes(view));
   const markers = sites.map((spec) => {
     const point = spec.coords[view]!;
