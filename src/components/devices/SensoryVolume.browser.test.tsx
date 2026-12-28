@@ -105,6 +105,51 @@ it("uploads the original skin, airway, circulation and neural channels", async (
     .toBe("b92db05f656516cd85dbb106ad49f4b7fe96f18db5d5cfb5499a915f228292ee");
 });
 
+it("uses the chosen breathing source in the volume and keeps refusal across both views", async () => {
+  const { container, rerender } = render(<SensoryBodyMap {...props} />);
+  const pause = screen.queryByRole("button", { name: "Pause motion" });
+  if (pause) fireEvent.click(pause);
+  click(/Breath Pacer/);
+  const input = screen.getByLabelText("Illustrative measurement input");
+  fireEvent.change(input, { target: { value: "mouth-nose-breath" } });
+  click("3D volume");
+  const sites = await screen.findByLabelText("Inspect sensory site", {}, { timeout: 120_000 });
+  expect(sites).toHaveValue("mouth-nose-breath");
+  click("Expand 3D");
+  const flow = screen.getByLabelText("Illustrative feedback path");
+  const measure = flow.querySelector("button")!;
+  expect(flow).toBeVisible();
+  expect(measure).toHaveTextContent("Acoustic Breath Phase");
+  expect(measure).not.toHaveTextContent("Respiration Belt");
+  fireEvent.click(measure);
+  expect(measure).toHaveAttribute("aria-pressed", "true");
+  click("Close view");
+  fireEvent.change(sites, { target: { value: "thorax-breath" } });
+  expect(input).toHaveValue("thorax-breath");
+  click("Expand 3D");
+  expect(measure).toHaveTextContent("Respiration Belt");
+  expect(measure).not.toHaveTextContent("Acoustic Breath Phase");
+  rerender(
+    <SensoryBodyMap
+      {...props}
+      busSnapshot={{ sessions: [], projections: {}, busError: "Consent required" }}
+    />,
+  );
+  expect(flow).toBeVisible();
+  expect(flow).toHaveTextContent("Output blocked");
+  const controls = flow.querySelectorAll("button");
+  expect(controls).toHaveLength(3);
+  for (const control of controls) expect(control).toBeDisabled();
+  expect(controls[1]).toHaveAttribute("aria-pressed", "true");
+  fireEvent.click(measure);
+  expect(controls[1]).toHaveAttribute("aria-pressed", "true");
+  click("Close view");
+  click("2D atlas");
+  expect(input).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Act" })).toBeDisabled();
+  expect(container.querySelector("animateMotion")).toBeNull();
+});
+
 it("restores the atlas after actual GPU loss and survives a cancelled lazy mount", async () => {
   const { container, unmount } = render(<SensoryBodyMap {...props} />);
   click("3D volume");

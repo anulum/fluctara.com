@@ -6,8 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Anatomical relief and guided device pathway diagram
 import { useId } from "react";
-import type { BodyView, FeedbackLoopSpec } from "@/lib/sensory-body-map-data";
-import type { DerivedSensorySite } from "@/lib/sensory-body-map";
+import type { BodyPoint, BodyView, FeedbackLoopSpec, SensorySiteSpec } from "@/lib/sensory-body-map-data";
 import styles from "./Atlas.module.css";
 
 /** Show a schematic of the organs beneath the sensor anchors, independent of telemetry. */
@@ -100,44 +99,89 @@ export function SensoryRelief({
 
 interface RouteProps {
   loop: FeedbackLoopSpec;
-  sites: readonly DerivedSensorySite[];
-  view: BodyView;
+  inputId: string | undefined;
+  endpoints: readonly { spec: SensorySiteSpec; point: BodyPoint }[];
   phase: number;
   playing: boolean;
   gated: boolean;
 }
 
+// The 280 × 520 atlas has two controller positions. Separate the ports so
+// signals can reach the face and chest without passing under another marker.
+function measurementCurve(id: string, lower: boolean) {
+  if (lower) return "C113 190 112 219 59 219";
+  switch (id) {
+    case "scalp-eeg": return "C63 34 18 24 18 111";
+    case "thorax-breath": return "C86 212 32 216 32 133";
+    case "mouth-nose-breath": return "C100 81 46 89 46 111";
+    default: return "C126 196 32 144 32 133";
+  }
+}
+
+function outputCurve(id: string, lower: boolean) {
+  if (lower) {
+    return id === "torso-tactile" ? "M59 229 C82 229 100 231" : "M28 213 C28 131 27 66";
+  }
+  // Approach the eye from the cheek, clear of the gaze and ear interfaces.
+  if (id === "eyes-visual") return "M59 122 C108 122 214 140 208 101 C205 77 152 71";
+  return "M46 111 C46 85 70 66";
+}
+
+interface SignalStrokeProps {
+  path: string;
+  colour: string;
+  selected: boolean;
+  active: boolean;
+  moving: boolean;
+  gated: boolean;
+}
+
+function SignalStroke({ path, colour, selected, active, moving, gated }: SignalStrokeProps) {
+  return (
+    <>
+      <path d={path} stroke="#05141e" strokeWidth="5" />
+      <path
+        d={path}
+        stroke={gated ? "#ff8892" : colour}
+        strokeWidth={active ? 2.5 : 1.5}
+        strokeDasharray={active ? undefined : "4 3"}
+        data-testid={selected ? "active-loop-path" : undefined}
+        className={moving && selected ? "animate-pulse" : "fill-none"}
+      />
+      {moving && (
+        <circle r="3.5" stroke="#061622" fill={colour}>
+          <animateMotion path={path} dur="1.8s" repeatCount="indefinite" />
+        </circle>
+      )}
+    </>
+  );
+}
+
 /** Connect the actual marker centres to the controller without inventing hidden endpoints. */
-export function SensoryPathway({ loop, sites, view, phase, playing, gated }: RouteProps) {
-  const nodeY = loop.id === "rsa-01hz" ? 228 : 122;
+export function SensoryPathway({ loop, inputId, endpoints, phase, playing, gated }: RouteProps) {
+  const lower = loop.id === "rsa-01hz";
+  const nodeY = lower ? 224 : 122;
   return (
     <g aria-hidden="true" pointerEvents="none" className={styles.route}>
-      {[loop.sourceSiteId, loop.targetSiteId, loop.companionSiteId].map((siteId) => {
-        const site = sites.find((s) => s.spec.id === siteId);
-        const point = site?.spec.coords[view];
-        if (!site || !point) return null;
-        const input = site.spec.direction === "measures";
-        const active = phase === (input ? 0 : 2) && !gated;
+      {endpoints.map(({ spec, point }) => {
+        const input = spec.direction === "measures";
+        const selected = spec.id === inputId;
+        const active = !gated && (input ? selected && phase === 0 : phase === 2);
         const colour = input ? "#69edff" : "#ffbd72";
+        const anchor = `${point.x} ${point.y}`;
         const path = input
-          ? `M${point.x} ${point.y} C56 ${point.y} 32 ${point.y} 32 ${nodeY - 11}`
-          : `M32 ${nodeY + 11} C32 ${nodeY + 60} 64 ${point.y} ${point.x} ${point.y}`;
+          ? `M${anchor} ${measurementCurve(spec.id, lower)}`
+          : `${outputCurve(spec.id, lower)} ${anchor}`;
         return (
-          <g key={siteId} data-direction={site.spec.direction}>
-            <path d={path} stroke="#05141e" strokeWidth="5" />
-            <path
-              d={path}
-              stroke={gated ? "#ff8892" : colour}
-              strokeWidth={active ? 2.5 : 1.5}
-              strokeDasharray={active ? undefined : "4 3"}
-              data-testid={siteId === loop.sourceSiteId ? "active-loop-path" : undefined}
-              className={playing && input ? "animate-pulse" : "fill-none"}
+          <g key={spec.id} data-direction={spec.direction}>
+            <SignalStroke
+              path={path}
+              colour={colour}
+              selected={selected}
+              active={active}
+              moving={active && playing}
+              gated={gated}
             />
-            {active && playing && (
-              <circle r="3.5" stroke="#061622" fill={colour}>
-                <animateMotion path={path} dur="1.8s" repeatCount="indefinite" />
-              </circle>
-            )}
           </g>
         );
       })}

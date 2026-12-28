@@ -1040,7 +1040,8 @@ export function mountVolume(root, select, fallback) {
 		return { button, detail };
 	});
 	function syncFlow() {
-		flow.hidden = !stage.open || !model?.controller || !model.onPhase || atlas?.regional === true;
+		// A refused route still explains the block, even with no phase command.
+		flow.hidden = !stage.open || !model?.controller || (!model.blocked && !model.onPhase) || atlas?.regional === true;
 		if (flow.hidden) return;
 		const endpoints = output => model.sites.filter(site => site.route && site.output === output)
 			.map(site => site.label).join(' + ');
