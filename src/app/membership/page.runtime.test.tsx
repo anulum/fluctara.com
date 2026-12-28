@@ -6,14 +6,14 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Changing and cancelling a paid membership against the real billing routes
 import { locks } from "node:worker_threads";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MembershipAccessProvider } from "@/components/MembershipAccessProvider";
 import { api } from "@/lib/api";
 import { SESSION_EPOCH_KEY } from "@/lib/session-transition";
-import { selectAccount, startRuntime, stopRuntime, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
+import { runtimeFetch, selectAccount, startRuntime, stopRuntime, waitForRuntimeRequests } from "../../../tests/neuron-model-runtime";
 import { recordingRouter } from "../../../tests/recording-router";
 import MembershipPage from "./page";
 
@@ -40,6 +40,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup();
   await act(waitForRuntimeRequests);
+  globalThis.fetch = runtimeFetch;
   Object.defineProperty(window, "location", { value: here, writable: true });
 });
 
@@ -117,9 +118,20 @@ describe("a server with the payment provider", () => {
     const button = await screen.findByRole("button", { name: "Upgrade to premium" });
     await waitFor(() => expect(button).toBeEnabled());
     expect(screen.queryByRole("button", { name: "Open your page at Polar" })).not.toBeInTheDocument();
-    fireEvent.click(button);
+    let orders = 0;
+    globalThis.fetch = async (input, init) => {
+      const answer = await runtimeFetch(input, init);
+      if (new URL(answer.url).pathname === "/api/v1/billing/checkout/session") orders += 1;
+      return answer;
+    };
+    // The second click comes before the page is drawn again with its buttons disabled.
+    act(() => {
+      button.click();
+      button.click();
+    });
     await act(waitForRuntimeRequests);
     expect(window.location.href).toBe("https://polar.sh/checkout/polar_c_1");
+    expect(orders).toBe(1);
   });
 
   it("leads a member to the page at the provider while the rights of the account are unknown", async () => {
@@ -130,15 +142,34 @@ describe("a server with the payment provider", () => {
   });
 
   it("shows the membership that the account bought elsewhere meanwhile", async () => {
-    open(BUYER);
-    const button = await screen.findByRole("button", { name: "Upgrade to premium" });
-    await waitFor(() => expect(button).toBeEnabled());
-    expect(screen.getByText("free", { selector: "p.uppercase" })).toBeVisible();
+    const [offline, online] = [open(BUYER), open(BUYER)].map(({ container }) => within(container));
+    for (const tab of [offline, online]) {
+      await waitFor(() => expect(tab.getByRole("button", { name: "Upgrade to premium" })).toBeEnabled());
+      expect(tab.getByText("free", { selector: "p.uppercase" })).toBeVisible();
+    }
     await api.createCheckout("PREMIUM", "monthly");
-    fireEvent.click(button);
-    expect(await screen.findByRole("alert")).toHaveTextContent("You already have a membership.");
-    expect(await screen.findByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Change to pro" })).toBeEnabled();
+
+    // The connection of one tab ends after the refusal, which stays in view until the member tries again.
+    let refused = false;
+    globalThis.fetch = async (input, init) => {
+      if (refused) throw new TypeError("Failed to fetch");
+      const answer = await runtimeFetch(input, init);
+      refused = answer.status === 409;
+      return answer;
+    };
+    fireEvent.click(offline.getByRole("button", { name: "Upgrade to premium" }));
+    const retry = await offline.findByRole("button", { name: "Retry" });
+    await waitFor(() => expect(retry).toBeEnabled());
+    expect(offline.getByRole("alert")).toHaveTextContent("You already have a membership.");
+    globalThis.fetch = runtimeFetch;
+    fireEvent.click(retry);
+    expect(await offline.findByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
+    expect(offline.queryByRole("alert")).not.toBeInTheDocument();
+
+    fireEvent.click(online.getByRole("button", { name: "Upgrade to premium" }));
+    expect(await online.findByRole("alert")).toHaveTextContent("You already have a membership.");
+    expect(await online.findByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
+    expect(online.getByRole("button", { name: "Change to pro" })).toBeEnabled();
     expect(window.location.href).toBe(here.href);
   });
 

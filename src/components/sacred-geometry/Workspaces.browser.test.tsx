@@ -16,6 +16,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
 import { api } from "@/lib/api";
+import { authenticatedJson } from "@/lib/api-client/transport";
 import { noticeVersionFor } from "@/lib/privacy-choice";
 import CoherencePage from "@/app/coherence/page";
 import AtlasPage from "@/app/body-atlas/page";
@@ -40,7 +41,10 @@ beforeEach(async () => {
   // The server keeps a run of this account when an earlier test ended without its cookies.
   await stopCoherenceSession();
 });
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  await commands.releaseCymaticsResponse();
+});
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
 /** Publish a real consent decision for this disposable account. */
@@ -48,6 +52,11 @@ async function choose(granted: boolean) {
   const purpose = "PUR-BIOMETRIC";
   const notice_version = noticeVersionFor(await api.privacyRegistry(), purpose);
   await api.recordPrivacyConsent({ purpose, granted, notice_version, policy_region: "ch" });
+}
+
+/** Withdraw the choice as on another device: no open tab of this browser hears of it. */
+async function withdrawElsewhere() {
+  await authenticatedJson("/api/v1/privacy/consent/withdraw/PUR-BIOMETRIC", { method: "POST" });
 }
 
 /** Remove cookies and announce a new session lineage to every mounted page. */
@@ -209,6 +218,25 @@ it("asks for the choice before a typed value opens the live connection", async (
   fireEvent.click(screen.getByText("Step over WebSocket"));
   view.unmount();
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("shows a refusal that the live connection brings and disconnects on request", async () => {
+  await choose(true);
+  await startCoherenceSession("longevity");
+  render(<CoherenceWorkspace />);
+  await screen.findByText("Step phase evolution");
+  await page.getByRole("checkbox", { name: /manual coherence/ }).click();
+  await commands.holdCymaticsResponse("privacy-check");
+  await button("Step over WebSocket").click();
+  // The page still learns that the choice stands, but the server no longer takes the value.
+  expect(await commands.waitCymaticsResponse()).toBe(200);
+  await withdrawElsewhere();
+  await commands.releaseCymaticsResponse();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Optional manual input needs your consent");
+  expect(document.querySelector('[data-provenance="manual"]')).toBeNull();
+  await button("Disconnect WebSocket").click();
+  expect(await screen.findByText("Step over WebSocket")).toBeEnabled();
+  expect(screen.queryByText("The live connection ended. Connect again to continue.")).toBeNull();
 });
 
 it("keeps the image still while the application reduces motion", async () => {

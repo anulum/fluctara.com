@@ -115,7 +115,7 @@ async function reapReleasedResponse(page: BrowserCommandContext["page"], id: str
 }
 
 /** Delay one unchanged, actual backend response to exercise native in-flight cancellation. */
-async function holdCymaticsResponse({ page, context }: BrowserCommandContext, stage: "spectrum" | "images" | "activation" | "stream" | "experience-auth" | "experience-capabilities" | "experience-import" | "experience-export" | "experience-references", id = "default"): Promise<void> {
+async function holdCymaticsResponse({ page, context }: BrowserCommandContext, stage: "spectrum" | "images" | "activation" | "stream" | "experience-auth" | "experience-capabilities" | "experience-import" | "experience-export" | "experience-references" | "privacy-check", id = "default"): Promise<void> {
   const holds = responseHolds.get(page) ?? new Map<string, ResponseHold>();
   if (holds.has(id)) throw new Error("This browser already owns this in-flight response hold");
   await reapReleasedResponse(page, id);
@@ -125,7 +125,7 @@ async function holdCymaticsResponse({ page, context }: BrowserCommandContext, st
   let completed!: () => void;
   const released = new Promise<void>((done) => { release = done; });
   const hold: ResponseHold = {
-    route: stage === "experience-auth" ? "**/api/v1/auth/me" : stage === "experience-capabilities" ? "**/api/v1/studio/experience-bundles/capabilities" : stage === "experience-import" ? "**/api/v1/studio/experience-bundles/import" : stage === "experience-export" ? "**/api/v1/studio/experience-bundles/export" : stage === "experience-references" ? "**/api/v1/studio/experience-bundles/references*" : stage === "activation" ? "**/api/v1/stream/activate" : stage === "stream" ? "**/api/v1/stream/audio?*" : `**/api/v1/cymatics/${stage}`, started: false, released: false, status: null, delivered: false, release, accept: (status) => ready(status), flush: null, complete: () => completed(),
+    route: stage === "experience-auth" ? "**/api/v1/auth/me" : stage === "experience-capabilities" ? "**/api/v1/studio/experience-bundles/capabilities" : stage === "experience-import" ? "**/api/v1/studio/experience-bundles/import" : stage === "experience-export" ? "**/api/v1/studio/experience-bundles/export" : stage === "experience-references" ? "**/api/v1/studio/experience-bundles/references*" : stage === "privacy-check" ? "**/api/v1/privacy/processing/check" : stage === "activation" ? "**/api/v1/stream/activate" : stage === "stream" ? "**/api/v1/stream/audio?*" : `**/api/v1/cymatics/${stage}`, started: false, released: false, status: null, delivered: false, release, accept: (status) => ready(status), flush: null, complete: () => completed(),
     ready: new Promise<number>((done, failed) => { ready = done; refused = failed; }),
     completed: new Promise<void>((done) => { completed = done; }),
     deadline: setTimeout(() => { release(); hold.flush?.(); }, HANGING_STEP_MS),
@@ -249,7 +249,7 @@ declare module "vitest/browser" {
     selectCymaticsAccount(index: number): Promise<LocalSession["user"]>;
     failCymaticsSpectrum(fail: boolean): Promise<void>;
     failCymaticsWorkspaceRead(fail: boolean): Promise<void>;
-    holdCymaticsResponse(stage: "spectrum" | "images" | "activation" | "stream" | "experience-auth" | "experience-capabilities" | "experience-import" | "experience-export" | "experience-references", id?: string): Promise<void>;
+    holdCymaticsResponse(stage: "spectrum" | "images" | "activation" | "stream" | "experience-auth" | "experience-capabilities" | "experience-import" | "experience-export" | "experience-references" | "privacy-check", id?: string): Promise<void>;
     waitCymaticsResponse(id?: string): Promise<number>;
     releaseCymaticsResponse(id?: string): Promise<{ status: number | null; delivered: boolean } | null>;
     failCymaticsCancellation(fail: boolean): Promise<void>;
