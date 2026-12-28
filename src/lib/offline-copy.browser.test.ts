@@ -49,6 +49,12 @@ async function loadingPage(): Promise<{ page: Window; loaded: () => void }> {
 const observe = () => new Promise((done) => setTimeout(done, 1_000));
 const offlinePage = () => caches.match("/offline.html");
 
+/** Wait for the last step of the start. A worker that installs stores the offline page itself, so none may be at it. */
+const registered = () => expect.poll(async () => {
+  const registration = await workers.getRegistration("/");
+  return registration?.active?.state === "activated" && !registration.installing && !registration.waiting;
+}).toBe(true);
+
 /** Take the offline page out of the copy, so that the next question of a page brings it back. */
 async function loseOfflinePage(): Promise<void> {
   for (const name of await caches.keys()) await (await caches.open(name)).delete("/offline.html");
@@ -91,9 +97,11 @@ it("asks again for a new worker, for the next group and for a returned connectio
 });
 
 it("asks for nothing more with a data saver", async () => {
-  stop = keepOfflineCopy();
-  await expect.poll(() => workers.controller?.state).toBe("activated");
+  // The saver comes first: a question asked before it may bring the page after it was taken out.
   await cdp().send("Emulation.setDataSaverOverride", { dataSaverEnabled: true });
+  stop = keepOfflineCopy();
+  await registered();
+  expect(workers.controller?.state).toBe("activated");
   await loseOfflinePage();
   window.dispatchEvent(new Event("online"));
   await observe();
