@@ -52,6 +52,19 @@ async function request(
   return result;
 }
 
+/** Marks reports that the server keeps private; no answer of the server can equal it. */
+const PRIVATE = Symbol("private reports");
+
+/** Let the server decide on a read, which sends no report and so needs no question before it. */
+async function unlessPrivate(reading: Promise<unknown>): Promise<unknown> {
+  try {
+    return await reading;
+  } catch (error) {
+    if (error instanceof BiometricChoiceRequired) return PRIVATE;
+    throw error;
+  }
+}
+
 /** Consume all 19 real sleep journal, audio synthesis, and TMR operations without fabricated success. */
 export class SleepClient {
   /** Actual cookie-session account supplied by the mounted authenticated page. */
@@ -63,16 +76,17 @@ export class SleepClient {
   constructor(account: string) { this.account = account; }
   /** Keep the clock and stage catalogue available when the reports are private. */
   async load(signal: AbortSignal): Promise<Overview> {
-    const reportsAllowed = await mayReport(signal);
     const controller = new AbortController();
     const { signal: bounded, disconnect } = combineAbortSignals(signal, controller.signal);
     const pending = [
-      reportsAllowed && request("/api/v1/sleep/sessions?limit=100", bounded),
-      reportsAllowed && request("/api/v1/sleep/dreams?limit=100", bounded),
+      unlessPrivate(request("/api/v1/sleep/sessions?limit=100", bounded)),
+      unlessPrivate(request("/api/v1/sleep/dreams?limit=100", bounded)),
       request("/api/v1/sleep/circadian", bounded), request("/api/v1/sleep/stages", bounded),
     ];
     try {
       const [s, d, p, c] = await Promise.all(pending);
+      // The choice can end between the two reads: one refusal hides both.
+      const reportsAllowed = s !== PRIVATE && d !== PRIVATE;
       return {
         reportsAllowed,
         sleep: reportsAllowed ? records(s, sleepRecord) : [],
