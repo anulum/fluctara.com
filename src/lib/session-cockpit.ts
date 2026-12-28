@@ -160,11 +160,13 @@ export function useSessionCockpit(
         }));
       } catch (cause) {
         if (signal.aborted) return;
-        setSnapshot({
+        // Withdraw every authority, but remember which setup the person had chosen.
+        setSnapshot((current) => ({
           ...emptySnapshot(),
+          selectedCandidateId: current.selectedCandidateId,
           loading: false,
           error: failureText(cause, "Preflight is unavailable"),
-        });
+        }));
       }
     }
     void Promise.resolve().then(load);

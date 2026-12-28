@@ -322,6 +322,23 @@ it("uses the first observation expiry even when the claim has no end date", asyn
   expect(result.current.preflight.canCompile).toBe(false);
 });
 
+it("keeps the chosen setup when one refresh is refused", async () => {
+  const { result } = renderHook(() => useSessionCockpit(true, null, listener));
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  const chosen = result.current.selectedCandidateId;
+  expect(chosen).toBe(setup.candidate.candidate_id);
+  selectAccount(null);
+  act(() => result.current.refresh());
+  await waitFor(() => expect(result.current.error).toBeTruthy());
+  expect(result.current.candidates).toEqual([]);
+  expect(result.current.readiness).toBeNull();
+  expect(result.current.selectedCandidateId).toBe(chosen);
+  selectAccount(0);
+  act(() => result.current.refresh());
+  await waitFor(() => expect(result.current.readiness).not.toBeNull());
+  expect(result.current.selectedCandidateId).toBe(chosen);
+});
+
 it("makes no requests on a signed-out refresh", async () => {
   selectAccount(null);
   const { result } = renderHook(() => useSessionCockpit(false));
