@@ -6,24 +6,33 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — The copy of the application that opens without a connection.
 
+/** Start of the name of every copy that this application stores. */
 const CACHE_PREFIX = "fluctara-shell-";
+/** Name of the copy of this build. The build writes its own name here. */
 const CACHE_NAME = "fluctara-shell-build-placeholder";
+/** Addresses of the copy in the order in which they are stored, written by the build. */
 const PRECACHE_ASSETS = ["/offline.html"];
+/** Six characters of the SHA-256 of each address, one after another, written by the build. */
 const PRECACHE_DIGESTS = "";
+/** Place of each address in the list. */
 const PLACES = new Map(PRECACHE_ASSETS.map((asset, place) => [asset, place]));
+/** Page that answers when a page is not in the copy. */
 const OFFLINE_URL = "/offline.html";
-const START_URL = "/"; // The end of the list. It is stored only when nothing else is missing.
+/** Start page and end of the list. It is stored only when nothing else is missing. */
+const START_URL = "/";
+/** Files that are brought at the same time. */
 const GROUP_SIZE = 6;
+/** End of the work on the copy so far; the next group waits for it. */
 let turn = Promise.resolve();
 
-// The build wrote down six characters of the SHA-256 of each file: no file of another build gets in.
+/** Say whether a response has the bytes of this build: no file of another build gets in. */
 async function belongs(asset, response) {
   const digest = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
   const at = PLACES.get(asset) * 6;
   return btoa(String.fromCharCode(...new Uint8Array(digest))).startsWith(PRECACHE_DIGESTS.slice(at, at + 6));
 }
 
-// Store one file and say whether it arrived. Only a full storage is an error.
+/** Store one file and say whether it arrived. Only a full storage is an error. */
 async function bring(cache, asset) {
   // First a former copy, then what the browser kept for the pages, and the network when both are out of date.
   const load = (mode) => fetch(new Request(asset, { cache: mode, priority: "low" }));
@@ -37,11 +46,12 @@ async function bring(cache, asset) {
   return false;
 }
 
+/** List the names of all stored copies, the oldest first. */
 async function copyNames() {
   return (await caches.keys()).filter((name) => name.startsWith(CACHE_PREFIX));
 }
 
-// This build's copy when it is whole, else the newest whole one of a former build, else what there is of this one.
+/** Choose this build's copy when it is whole, else the newest whole one of a former build, else what there is of it. */
 async function copyInUse() {
   for (const cacheName of [CACHE_NAME, ...(await copyNames()).reverse()]) {
     if (await caches.match(START_URL, { cacheName })) return cacheName;
@@ -49,12 +59,13 @@ async function copyInUse() {
   return CACHE_NAME;
 }
 
+/** Delete every copy but the one of this build and the one in use. */
 async function removeOtherCopies() {
   const kept = [CACHE_NAME, await copyInUse()];
   await Promise.all((await copyNames()).map((name) => kept.includes(name) || caches.delete(name)));
 }
 
-// Store the next few missing files and say where to go on, or nothing at the end.
+/** Store the next few missing files and say where to go on, or nothing at the end. */
 async function bringGroup(from) {
   // Whoever clears the copy does not get it back before the next visit.
   if (!(await caches.has(CACHE_NAME))) return undefined;
@@ -97,6 +108,7 @@ self.addEventListener("message", (event) => {
   event.waitUntil(turn);
 });
 
+/** Answer a page from the network, without a connection from the copy, else with the offline page. */
 async function answerPage(request, path) {
   try {
     return await fetch(request);
@@ -107,8 +119,11 @@ async function answerPage(request, path) {
   }
 }
 
-// A page from the network gets the files of its own build; the copy stands in without a connection. Route data comes
-// from this build's copy at once: it names its build, and the application loads the page anew when that is another one.
+/**
+ * Answer a file of the application. A page from the network gets the files of its own build; the copy stands in without
+ * a connection. Route data comes from this build's copy at once: it names its build, and the application loads the page
+ * anew when that is another one.
+ */
 async function answerFile(request, isRouteData) {
   const cacheName = await copyInUse();
   const kept = await caches.match(request, { cacheName, ignoreSearch: true });
