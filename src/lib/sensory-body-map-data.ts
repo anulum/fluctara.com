@@ -56,10 +56,9 @@ export interface SensorySiteSpec {
   /** Whether this site measures biosignals or delivers sensory output. */
   readonly direction: SensoryDirection;
   /**
-   * Static status used exclusively for non-catalogue interfaces
-   * (those with an empty `catalogueDeviceTypes` list) once the server
-   * device catalogue has loaded. Server-catalogued interfaces never fall
-   * back to a static adapter claim.
+   * Fallback after the catalogue loads. An independent browser interface
+   * can share a site with a planned device. This fallback never claims
+   * that a server adapter is available.
    */
   readonly unmatchedClaim: "browser_surface_unqualified" | "not_integrated";
   /** Anatomical planes on which this site marker appears. */
@@ -400,7 +399,8 @@ export const SENSORY_SITE_SPECS: readonly SensorySiteSpec[] = [
     unmatchedClaim: "browser_surface_unqualified",
     views: ["anterior"],
     coords: { anterior: { x: 140, y: 204 } },
-    summary: "Continuous respiratory effort and phase streamed over WebSerial NDJSON.",
+    summary:
+      "Web Serial reads belt effort from NDJSON frames. This local input is independent of the Spire catalogue entry.",
     modalities: ["Respiration", "Breath phase"],
     catalogueDeviceTypes: ["spire"],
     connectionDeviceTypes: [],

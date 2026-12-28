@@ -533,7 +533,7 @@ describe("sensory body map data and pure state derivation", () => {
     expect(sites({ "ble.muse.gyro": active })).toEqual([["head-motion", "live"]]);
     expect(sites({ "ble.polar_verity.ppi": active })).toEqual([["chest-hr", "live"]]);
     expect(sites({ "ble.polar_verity.ppg": active })).toEqual([["wrist-autonomic", "live"]]);
-    expect(sites({ "serial.biosignal": active })).toEqual([["thorax-breath", "live"]]);
+    expect(sites({ "serial.biosignal": active })).toEqual([]);
     expect(sites({})).toEqual([]);
   });
 

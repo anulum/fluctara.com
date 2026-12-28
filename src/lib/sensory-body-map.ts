@@ -7,6 +7,7 @@
 // Fluctara — Pure runtime state derivation and filtering for the in-app sensory body map
 
 import { SHARED_EXG_SELECTORS } from "@/lib/brainflow-exg";
+import { channelQuantity } from "@/lib/signal-quantity";
 import type { DeviceCatalogEntry, DeviceConnection, DeviceData } from "@/lib/api";
 import type { BrowserSensorSession, ProjectedChannelSummary } from "@/lib/sensor-bus";
 import {
@@ -151,7 +152,8 @@ function resolveCatalogStatus(
   if (integrations.includes("operator_access_required")) {
     return "operator_access_required";
   }
-  return "not_integrated";
+  // A planned catalogue device such as Spire cannot replace a separate browser input.
+  return spec.unmatchedClaim;
 }
 
 /** Resolve the streams that belong to this site, including child sensors. */
@@ -163,9 +165,27 @@ function siteStreams(
   return ids.filter(id => spec.browserStreamPrefixes.some(prefix => id.startsWith(prefix)));
 }
 
+/** The USB stream can carry unrelated channels alongside a physical effort measurement. */
+function beltReading(id: string, channels: readonly ProjectedChannelSummary[]) {
+  if (!/^serial\.biosignal(?:\.|$)/.test(id)) return "pending";
+  const effort = channels.filter((channel) =>
+    channel.stream_id === id &&
+    typeof channel.measure_id === "string" &&
+    /^respiration\.(belt|effort)$/i.test(channel.measure_id) &&
+    typeof channel.unit_ucum === "string" &&
+    channel.unit_ucum.trim().length > 0 &&
+    channelQuantity(channel.measure_id, channel.unit_ucum.trim())?.quantity === "respiration",
+  );
+  if (!effort.length) return "pending";
+  return effort.every(({ tier }) =>
+    tier === "tier1_sub_cycle_phase_lock" || tier === "tier2_macro_control",
+  ) ? "live" : "gated";
+}
+
 /** Browser OpenBCI adapters send cortical EEG, unlike configurable BrainFlow rows. */
-function streamReading(id: string, projections: BrowserSensorBusSnapshot["projections"]) {
+function streamReading(id: string, projections: BrowserSensorBusSnapshot["projections"], site: string) {
   const channels = projections[id] ?? [];
+  if (site === "thorax-breath") return beltReading(id, channels);
   const openBCI = id.startsWith("openbci.");
   const relevant = openBCI ? channels.filter(channel => channel.measure_id === "eeg.cortical") : channels;
   if (!relevant.length) return "pending";
@@ -326,7 +346,7 @@ export function deriveSensorySiteStates(
     }
 
     for (const session of spec.browserStreamPrefixes.length ? busSessions : []) {
-      const readings = siteStreams(session, spec).map(id => streamReading(id, busProjections));
+      const readings = siteStreams(session, spec).map(id => streamReading(id, busProjections, spec.id));
       if (readings.every(reading => reading === "pending")) continue;
       if (readings.includes("gated")) {
         hasRefused = true;
