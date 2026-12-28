@@ -9,7 +9,7 @@
 import { expect, test, type Download, type Page } from "@playwright/test";
 import { spawnSync } from "node:child_process";
 import { createHash, createHmac } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { verifyLibraryTransition } from "./library-transition";
@@ -247,7 +247,8 @@ async function signInViaUi(page: Page, account: SeededAccount): Promise<void> {
 
 test.describe("Chain C4 — Real purchase to download", () => {
   test("negative control: leftover runtime state file is refused without overwriting", async () => {
-    const tempDir = mkdtempSync(join(tmpdir(), "fluctara-c4-leftover-"));
+    // The server names the resolved path, also when the temporary folder is a link.
+    const tempDir = realpathSync(mkdtempSync(join(tmpdir(), "fluctara-c4-leftover-")));
     const stateFile = join(tempDir, "leftover-state.json");
     const sentinel = "leftover-c4-sentinel-bytes\n";
     writeFileSync(stateFile, sentinel, "utf8");
