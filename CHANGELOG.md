@@ -20,7 +20,8 @@ A release about memberships and measuring devices. The pages say which plan a to
 members change a running plan on their own page at Polar. The interface links to the withdrawal form
 and to the terms of sale. The device map shows the sites of more headsets, with controls for more
 EEG boards, and the 3D body turns more smoothly. Three new pages explore geometry, body traditions
-and coherence. None of the newly added devices has been verified on hardware yet.
+and coherence. A first visit loads the page before the copy for use without a connection. None of the
+newly added devices has been verified on hardware yet.
 
 ### Before you upgrade
 
@@ -28,6 +29,88 @@ and coherence. None of the newly added devices has been verified on hardware yet
   page at Polar, and the footer links to its withdrawal form.
 - Tools of a plan show the plan they need instead of an error. Stored entries stay readable, and can be
   exported and deleted, on every plan.
+- `deploy.sh` stops before the build until `FLUCTARA_FRONTEND_HOST` and `FLUCTARA_SSH_KEY` name the web
+  server and its key file.
+
+### Fixed (2026-12-27 — Breath Pacer input in the device map)
+
+- Trace either the respiration belt or the microphone through the 2D and 3D
+  views. Keep both choices visible in the diagram and stop the whole
+  demonstration if either input is refused.
+- Separate the paths on the five feedback diagrams so the signal stays
+  clear of other sensor markers and enters the controller at its edge.
+- Keep nearby markers separate, distinguish simulated pulses from live
+  signals, and let readers select a site from the interface inventory.
+
+### Changed (2026-12-27 — tests with connections that really break)
+
+- The tests of sign-in, sign-out and downloads over a lost connection use a real
+  server that breaks the connection, before an answer and in the middle of one.
+
+### Changed (2026-12-27 — the deployment asks for the server and its key)
+
+- `deploy.sh` has no built-in web server or key file any more. It takes both from
+  `FLUCTARA_FRONTEND_HOST` and `FLUCTARA_SSH_KEY`, and stops before the build with
+  a sentence that names the missing one.
+
+### Fixed (2026-12-27 — the language of a page for screen readers)
+
+- Pages and parts that exist in English only are marked as English. With another
+  interface language a screen reader read them with the sounds of that language.
+
+### Changed (2026-12-27 — tests of the live coherence connection)
+
+- A test now counts the connections that the browser opens and proves that the
+  coherence page opens none before you have allowed the processing of readings,
+  and none when you leave the page while your choice is checked.
+
+### Fixed (2026-12-27 — the payment follows the plan)
+
+- The membership page shows a payment made in another tab together with the new
+  plan, without a click or a reload.
+- The payment and its buttons stay in place while the plan is read again.
+- After an action that succeeded, a membership that cannot be read is reported
+  as such, not as a failure of the action.
+
+### Changed (2026-12-27 — the offline copy waits for the page)
+
+- The first visit loads the page before the copy for use without a connection.
+  The browser used to ask for all files of the copy while the page was still
+  loading. It now stores them in small groups once the page has loaded.
+- A visit that ends early keeps what has arrived, and the next one goes on from
+  there. Until the copy is whole, some pages do not open without a connection.
+- After an update the former copy answers without a connection until the new one
+  is whole, so one page never mixes two versions.
+- The browser stores only the offline page when it saves data.
+
+### Fixed (2026-12-27 — a refused request says what helps)
+
+- When the server refuses a request without a reason, every page says what a
+  person can do, such as signing in again or trying again in a few minutes. It
+  no longer shows a line such as "Request failed (503)".
+- An answer that carries only a code or a list for the program is no longer
+  shown as raw JSON; the page uses its own sentence.
+- Starting to listen while a gateway answers without JSON no longer shows the
+  error of the JSON parser.
+
+### Fixed (2026-12-27 — the page says when a session has to be started again)
+
+- When a running session stops taking readings from a sensor for good, the
+  sensor panel says so beside the sensor and asks for a new start. Until now it
+  showed "Awaiting first admitted SignalFrame…" without an end.
+
+### Fixed (2026-12-27 — Devices anatomy guide)
+
+- List the layers, sensor sites and calibration identifier for each whole-body
+  reference. Explain how to restore profiles saved before surface EMG.
+- Include the nerves pack in the download size and distinguish its credits
+  and licence from the other packs.
+
+### Changed (2026-12-27 — version rules that no package needs)
+
+- Three rules that raised old versions of js-yaml and undici are gone. No
+  package asks for those versions any more, and the installed versions stay the
+  same.
 
 ### Security (2026-12-27 — documentation tool)
 
