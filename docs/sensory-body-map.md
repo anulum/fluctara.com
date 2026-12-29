@@ -58,6 +58,12 @@ When connecting a discovered device through BrainFlow, use **ExG montage** to as
 
 Assignments apply to the current connection. Connecting requires the device and optional biometric processing grants for the signed-in account. The server validates the assignments against its installed BrainFlow descriptor before opening the board.
 
+## Front and back views
+
+In the 2D map, choose **Anterior** to see the front or **Posterior** to
+see the back. Each view has its own surface drawing. The markers follow
+the positions defined for that view. The shading carries no sensor data.
+
 ## Interactive volume
 
 Choose **3D volume** on Devices to load the local WebGL 2 viewer. Drag or use
@@ -135,6 +141,14 @@ digests. Keep the source archives outside the client bundle.
 
 ### Peripheral nerves
 
+On **Devices**, choose **3D volume** and **Body atlas**. The four peripheral
+presets show the source beside **Body outline**. Use this button to hide or
+show the reference surface behind the nerves. The layer count stays the same.
+The outline disappears during **Inspect depth** and returns to your previous
+setting when you close the probe. To include skin in the probe readings,
+enable it in **Anatomical layers**. Each layer has a colour
+swatch and a source description for screen readers.
+
 Choose **BodyParts3D → Body structures → Peripheral nerves · left**.
 Eight layers show 40 selected [BodyParts3D 4.3](https://lifesciencedb.jp/bp3d/?lng=en)
 objects, including the brachial plexus, median, ulnar and radial nerves and
@@ -144,7 +158,9 @@ share the BodyParts3D coordinate frame. **Right arm · Z-Anatomy** and **Leg ner
 named objects from [Z-Anatomy](https://github.com/Z-Anatomy/Models-of-human-anatomy).
 The source uses symmetric pairs. The build tessellates the curves and fits
 them to this reference. It omits the deep fibular branch because the two
-reference surfaces do not align there. Both groups are optional. The
+reference surfaces do not align there. Both groups are optional. Choose
+**All peripheral nerves** to see all 20 layers together. The six right arm
+layers and six leg layers cannot show individual asymmetry. The
 `nerves` pack is an adaptation under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 Credits go to Kousaku Okubo, Gauthier Kervyn, Marcin Zielinski, Lluis Vinent
 and The Database Center for Life Science. See `scripts/build_sensory_nerves.py`
@@ -153,6 +169,20 @@ for the input digest and transformations. Older packs remain for earlier clients
 The HRA specimens have independent geometry. The build script
 `scripts/build_sensory_peripheral.py` in FLUCTARA lists the source object
 IDs and checks the export before simplification.
+
+### Comparing the two reference bodies
+
+Open the **Human Holonomic Atlas** overview to compare the references at
+the same scale. Point to an organ or use Tab to focus its name. A matching
+outline lights up on each body that includes the structure. Press Enter to
+open its card. The icon beside each name comes from the outline on the
+reference that the card opens. The links under the bodies lead to the source
+records. Shading comes from the skin sections at 10 mm intervals. Tissue
+measurements appear separately on the cards.
+
+The saved overview uses the same sections, outlines and key. It works
+offline. External source records need a connection. If the browser cannot
+decode the shading, the vector drawing and card links remain available.
 
 ## Surface landmarks and sections
 

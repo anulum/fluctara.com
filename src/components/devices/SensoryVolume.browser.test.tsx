@@ -362,6 +362,68 @@ it("uses both open references offline across links and controls, then releases t
   }
 }, 600_000);
 
+it("keeps the nerve outline independent of depth and identifies the source of each layer", async () => {
+  const store = await caches.open("fluctara-anatomy-v1");
+  const base = API_BASE + "/api/v1/catalogue/anatomy/";
+  const models = ["thorax", "head", "nerves", "body"];
+  const previous = await Promise.all(models.map((name) => store.match(base + name)));
+  const step = { timeout: 120_000 };
+  try {
+    for (const name of models) {
+      const response = await fetch("/tests/fixtures/sensory/" + name + ".bin");
+      expect(response.ok).toBe(true);
+      await store.put(base + name, response);
+    }
+    const { container } = render(<SensoryBodyMap {...props} />);
+    click("3D volume");
+    await screen.findByRole("button", { name: "Body atlas" }, step);
+    click("Body atlas");
+    const structures = await screen.findByLabelText("Body structures", {}, step);
+    const scene = container.querySelector<HTMLCanvasElement>(".volume-scene canvas")!;
+    scene.scrollIntoView();
+    const gl = scene.getContext("webgl2")!;
+    expect(screen.queryByRole("button", { name: "Body outline" })).toBeNull();
+    for (const [value, count, source] of [
+      ["peripheral", 8, "BodyParts3D"], ["arm", 6, "Z-Anatomy"],
+      ["legs", 6, "symmetric reference"], ["limbs", 20, "BodyParts3D"],
+    ] as const) {
+      fireEvent.change(structures, { target: { value } });
+      expect(container.querySelectorAll(".thorax-layers input:checked")).toHaveLength(count);
+      expect(container.querySelector(".nerve-guide")).toHaveTextContent(source);
+    }
+    await waitFor(() => expect(gl.getParameter(gl.CURRENT_PROGRAM)).toBeTruthy(), step);
+    const outline = screen.getByRole("button", { name: "Body outline" });
+    expect(outline).toHaveAttribute("aria-pressed", "true");
+    click("Inspect depth");
+    expect(outline).toBeDisabled();
+    expect(outline).toHaveAttribute("aria-pressed", "false");
+    click("Inspect depth");
+    expect(outline).toBeEnabled();
+    expect(outline).toHaveAttribute("aria-pressed", "true");
+    click("Body outline");
+    expect(outline).toHaveAttribute("aria-pressed", "false");
+    expect(container.querySelectorAll(".thorax-layers input:checked")).toHaveLength(20);
+    fireEvent.click(container.querySelector(".thorax-layers summary")!);
+    const right = screen.getByRole("checkbox", { name: "Right median" });
+    expect(right).toHaveAccessibleDescription(/Symmetric reference · Z-Anatomy/);
+    expect(right.closest("label")?.querySelector("circle")).toHaveAttribute("fill", "#ffaf52");
+    expect(screen.getByRole("checkbox", { name: "Left brachial plexus" }))
+      .toHaveAccessibleDescription(/BodyParts3D · FMA65364/);
+    fireEvent.click(right);
+    expect(structures).toHaveValue("custom");
+    expect(outline).not.toBeVisible();
+    expect(gl.getError()).toBe(gl.NO_ERROR);
+    click("2D atlas");
+    expect(container.querySelector(".nerve-guide")).toBeNull();
+  } finally {
+    for (const [index, name] of models.entries()) {
+      const saved = previous[index];
+      if (saved) await store.put(base + name, saved);
+      else await store.delete(base + name);
+    }
+  }
+}, 180_000);
+
 it("keeps the full camera scale when trimming the reference anatomy", async () => {
   serveReferenceFiles();
   const { container } = render(<SensoryBodyMap {...props} />);

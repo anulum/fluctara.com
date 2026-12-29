@@ -46,6 +46,37 @@
 .sv canvas:last-child { touch-action: none; cursor: grab; }
 .sv [aria-pressed="true"] { background: #17615e; }
 .sv summary, .sv a { color: #9df4ed; }
+.thorax-layers label svg {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+}
+.sv .nerve-guide:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  margin: 0;
+  padding: 4px 14px 12px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.sv .nerve-guide span { flex: 1 1 17rem; }
+.sv .nerve-guide button { flex: 0 1 auto; }
+.sv .nerve-guide button:disabled { opacity: .65; }
+.sv .nerve-guide button::before {
+  content: "";
+  display: inline-block;
+  width: .7em;
+  height: .7em;
+  margin-right: .5em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.sv .nerve-guide button[aria-pressed="true"]::before {
+  background: #73efdc;
+  box-shadow: 0 0 7px #68e4d477;
+}
 .thorax-layers > div {
   max-height: min(38vh, 320px);
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 156px), 1fr));

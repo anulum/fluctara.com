@@ -5,7 +5,7 @@
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Device pathway clearance in the rendered SVG atlas
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { FEEDBACK_LOOP_SPECS, type FeedbackLoopSpec } from "@/lib/sensory-body-map-data";
 import { SensoryBodyMap } from "./SensoryBodyMap";
@@ -30,7 +30,7 @@ function separation(a: readonly DOMPoint[], b: readonly DOMPoint[]) {
   return shortest;
 }
 
-it("keeps all marker centres on the silhouette and on the same side as the 3D atlas", () => {
+it("keeps all marker centres on the silhouette and on the same side as the 3D atlas", async () => {
   render(
     <SensoryBodyMap
       catalog={[]}
@@ -46,6 +46,15 @@ it("keeps all marker centres on the silhouette and on the same side as the 3D at
     fireEvent.click(screen.getByRole("button", { name: plane }));
     const figure = screen.getByRole("group", { name: new RegExp("Anatomical " + plane) });
     const skin = figure.querySelector<SVGPathElement>("clipPath path")!;
+    const face = figure.querySelector('image[href="/sensory-relief.svg"]');
+    const back = figure.querySelector<SVGUseElement>('use[href="/sensory-relief.svg#posterior"]');
+    if (plane === "anterior") {
+      expect(face).toBeVisible();
+      expect(back).toBeNull();
+    } else {
+      expect(face).toBeNull();
+      await waitFor(() => expect(back?.getBBox().height).toBeCloseTo(528));
+    }
     const points = figure.querySelectorAll<SVGCircleElement>("[data-site-id] > circle:first-child");
     expect(points).toHaveLength(count);
     const ids = new Set<string>();

@@ -29,15 +29,20 @@ export function SensoryRelief({
       </defs>
       <path d={outline} fill="#0e2e42" stroke="#70afbf" strokeWidth="1.2" />
       <g clipPath={`url(#${clip})`}>
-        <image
-          href="/sensory-relief.svg"
-          x="-14"
-          y="-6"
-          width="308"
-          height="528"
-          preserveAspectRatio="none"
-          opacity=".86"
-        />
+        <g opacity=".86">
+          {view === "anterior" ? (
+            <image
+              href="/sensory-relief.svg"
+              x="-14"
+              y="-6"
+              width="308"
+              height="528"
+              preserveAspectRatio="none"
+            />
+          ) : (
+            <use href="/sensory-relief.svg#posterior" x="-14" y="-6" width="308" height="528" />
+          )}
+        </g>
         {internal && (
           <g>
             <path
