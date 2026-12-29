@@ -21,6 +21,7 @@ Fluctara — Web application README
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara.com)](https://api.reuse.software/info/github.com/anulum/fluctara.com)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/anulum/fluctara.com/badge)](https://scorecard.dev/viewer/?uri=github.com/anulum/fluctara.com)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17889/badge)](https://www.bestpractices.dev/projects/17889)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24985464.svg)](https://doi.org/10.5281/zenodo.24985464)
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=nextdotjs)](https://nextjs.org/)
 [![Node 26+](https://img.shields.io/badge/node-26%2B-green?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
