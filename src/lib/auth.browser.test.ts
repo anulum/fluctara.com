@@ -6,7 +6,7 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Test of a passkey that the browser refuses, on the real server
 
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { cdp } from "vitest/browser";
 import { api } from "./api";
@@ -15,8 +15,10 @@ import { PasskeyAbortError, PasskeyError } from "./webauthn";
 
 let authenticatorId = "";
 
+// Nobody is signed in, though the suites share one browser and another one may have left its account.
 // The authenticator answers at once and cannot verify its user, so the browser refuses each ceremony.
 beforeEach(async () => {
+  for (const name of ["fl_access", "fl_csrf"]) await cdp().send("Network.deleteCookies", { name, url: location.origin });
   await cdp().send("WebAuthn.enable", { enableUI: false });
   ({ authenticatorId } = await cdp().send("WebAuthn.addVirtualAuthenticator", {
     options: {
@@ -34,6 +36,8 @@ afterEach(async () => {
 /** Ask the real server for options, let the browser refuse them, and return what the caller learns. */
 async function refused(mediation?: "conditional"): Promise<unknown> {
   const { result, unmount } = renderHook(() => useAuth());
+  await waitFor(() => expect(result.current.hydrated).toBe(true));
+  expect(result.current.user).toBeNull();
   let reason: unknown;
   await act(async () => {
     reason = await result.current.signInWithPasskey(undefined, mediation && { mediation }).catch((error: unknown) => error);
