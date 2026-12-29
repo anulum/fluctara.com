@@ -241,6 +241,9 @@ export default async function setup(project: TestProject, port = 8817, stateFold
   project.provide("cymaticsBrowserState", state);
   const child = spawn(resolve(backend, ".venv/bin/python"), [resolve(backend, "tests/e2e/serve_lif_runtime.py"), "--state", state, "--port", String(port)], {
     detached: true, stdio: ["ignore", "pipe", "pipe"],
+    // One address asks for all suites of the browser. The ten sign-in requests that the server allows
+    // it in five minutes would end in the middle of them.
+    env: { ...process.env, FLUCTARA_AUTH_RATE_LIMIT_REQUESTS: "100" },
   });
   const log = createWriteStream(logFile, { mode: 0o600 });
   child.stdout.pipe(log, { end: false }); child.stderr.pipe(log, { end: false });
