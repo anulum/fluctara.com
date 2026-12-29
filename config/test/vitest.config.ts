@@ -64,7 +64,7 @@ export default defineConfig({
           // the browser page origin matches the pinned backend's WebSocket CORS list.
           api: { port: 63315, strictPort: true },
           sequence: { groupOrder: 1 },
-          include: ["src/components/sacred-geometry/**/*.browser.test.{ts,tsx}", "src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx", "src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}", "src/{lib/ssgf,components/ssgf}/**/*.browser.test.{ts,tsx}", "tests/studio-timeline.browser.test.ts"],
+          include: ["src/components/sacred-geometry/**/*.browser.test.{ts,tsx}", "src/{lib/cymatics,components/cymatics}/**/*.browser.test.{ts,tsx}", "src/components/AudioPlayer.browser.test.tsx", "src/{lib/arsis,components/arsis,app/arsis}/**/*.browser.test.{ts,tsx}", "src/{lib/ssgf,components/ssgf}/**/*.browser.test.{ts,tsx}", "src/lib/auth.browser.test.ts", "tests/studio-timeline.browser.test.ts"],
           globalSetup: ["./tests/cymatics-browser-runtime.ts"],
           setupFiles: ["./vitest.setup.ts"],
           testTimeout: HANGING_TEST_MS, hookTimeout: HANGING_TEST_MS, expect: { poll: { timeout: HANGING_STEP_MS } },

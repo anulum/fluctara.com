@@ -354,6 +354,7 @@ export function useAuth(): AuthApi {
     signInWithPasskey: async (email, options) => {
       const isConditional = options?.mediation === "conditional";
       const attempt = beginAuthAttempt(isConditional ? "conditional" : "explicit", options?.signal);
+      let chosen = false;
       try {
         const accountEmail = email?.trim() ?? "";
         const ceremony = await api.passkeyAuthenticationOptions(
@@ -367,6 +368,7 @@ export function useAuth(): AuthApi {
           ...(options ?? {}),
           signal: attempt.controller.signal,
         });
+        chosen = true;
         if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
           throw new PasskeyAbortError();
         }
@@ -380,7 +382,9 @@ export function useAuth(): AuthApi {
         }
         setUser(res.user);
       } catch (err) {
-        if (isConditional && (attempt.controller.signal.aborted || isAbortLike(err))) {
+        // The page makes the background offer by itself. One that ends before anybody chose a
+        // passkey, because the browser or the server refused it, is nobody's failed sign-in.
+        if (isConditional && (!chosen || attempt.controller.signal.aborted || isAbortLike(err))) {
           throw new PasskeyAbortError();
         }
         throw err;
