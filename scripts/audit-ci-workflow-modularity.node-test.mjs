@@ -124,17 +124,25 @@ test("the unpatched advisory exceptions are specific, dated and removed when wit
 test("static release policy rejects changed ownership, triggers, elevated builds and signing without comparison", () => {
   const builder = ".github/workflows/static-release.yml";
   const caller = ".github/workflows/static-provenance.yml";
+  const signer = ".github/workflows/static-signatures.yml";
   expectViolation((root) => inventoryEdit(root, (policy) => policy.standalone_workflows.reverse()), /release ownership/);
   expectViolation((root) => inventoryEdit(root, (policy) => { policy.limits.reusable_max_lines = 100; }), /release workflow size/);
   expectViolation((root) => inventoryEdit(root, (policy) => { policy.limits.reusable_max_bytes = 1024; }), /release workflow size/);
   expectViolation((root) => edit(root, caller, "  push:", "  pull_request:"), /unexpected release triggers/);
   expectViolation((root) => edit(root, builder, "jobs:", "disabled:"), /unexpected release triggers or jobs/);
   expectViolation((root) => edit(root, builder, "permissions:\n  contents: read", "permissions:\n  contents: write"), /release permission default/);
-  expectViolation((root) => edit(root, caller, "github.ref_type == 'tag'", "github.ref_type == 'branch'"), /only public version tags/);
+  for (const job of ["  static-provenance:\n", "    needs: static-provenance\n"]) {
+    const guard = `${job}    if: >-\n      github.event_name == 'push' && github.ref_type == `;
+    expectViolation((root) => edit(root, caller, `${guard}'tag'`, `${guard}'branch'`), /only public version tags/);
+  }
   expectViolation((root) => edit(root, builder, "    needs: static-export", "    permissions: write-all\n    needs: static-export"), /two read-only builds/);
-  expectViolation((root) => edit(root, builder, "    needs: compare-static", "    needs: static-export"), /signing must require/);
-  expectViolation((root) => edit(root, builder, "sigstore/gh-action-sigstore-python@", "actions/checkout@"), /unexpected actions/);
-  expectViolation((root) => edit(root, builder, "      attestations: write\n    steps:", "      attestations: write\n    disabled:"), /unexpected actions/);
+  expectViolation((root) => edit(root, builder, "    needs: compare-static", "    needs: static-export"), /attestation must require/);
+  expectViolation((root) => edit(root, builder, "actions/attest@", "actions/checkout@"), /attestation job has unexpected actions/);
+  expectViolation((root) => edit(root, builder, "      attestations: write\n    outputs:", "      attestations: write\n      actions: write\n    outputs:"), /attestation must require/);
+  expectViolation((root) => edit(root, caller, "    needs: static-provenance\n", ""), /only public version tags/);
+  expectViolation((root) => edit(root, signer, "      id-token: write\n", "      id-token: write\n      attestations: write\n"), /no permission to attest/);
+  expectViolation((root) => edit(root, signer, "sigstore/gh-action-sigstore-python@", "actions/checkout@"), /signing job has unexpected actions/);
+  expectViolation((root) => edit(root, signer, "    steps:", "    disabled:"), /signing job has unexpected actions/);
 });
 
 test("nightly smoke keeps its own schedule, read-only job and browser pair", () => {
@@ -147,11 +155,11 @@ test("nightly smoke keeps its own schedule, read-only job and browser pair", () 
   expectViolation((root) => edit(root, path, "    steps:", "    disabled:"), /nightly browsers/);
   expectViolation((root) => {
     edit(root, path, "  browser-smoke:", "  replacement:");
-    inventoryEdit(root, (policy) => { policy.standalone_workflows[2].jobs = ["replacement"]; });
+    inventoryEdit(root, (policy) => { policy.standalone_workflows[3].jobs = ["replacement"]; });
   }, /nightly browsers/);
   expectViolation((root) => {
     edit(root, path, "27 3 * * *", "27 3 * * 1");
-    inventoryEdit(root, (policy) => { policy.standalone_workflows[2].triggers.schedule[0].cron = "27 3 * * 1"; });
+    inventoryEdit(root, (policy) => { policy.standalone_workflows[3].triggers.schedule[0].cron = "27 3 * * 1"; });
   }, /nightly browsers/);
 });
 
@@ -174,13 +182,24 @@ test("the scorecard job holds only its own permissions, runs no shell and always
   expectViolation((root) => edit(root, path, "53 5 * * 1", "53 5 1 * *"), /unexpected release triggers or jobs/);
 });
 
-test("the static signer verifies the isolated handoff and attests the same files it signs", () => {
-  const workflow = parse(readFileSync(join(projectRoot, ".github/workflows/static-release.yml"), "utf8"));
-  const steps = workflow.jobs["sign-static"].steps;
-  const actions = Object.fromEntries(steps.filter((step) => step.uses).map((step) => [step.uses.split("@")[0], step.with]));
-  assert.equal(actions["actions/download-artifact"]["artifact-ids"], "${{ needs.compare-static.outputs.artifact-id }}");
-  const signing = actions["sigstore/gh-action-sigstore-python"];
-  assert.equal(signing["verify-cert-identity"], "https://github.com/anulum/fluctara.com/.github/workflows/static-release.yml@${{ github.ref }}");
+/** Read one release workflow of the project. */
+function releaseWorkflow(name) {
+  return parse(readFileSync(join(projectRoot, ".github/workflows", name), "utf8"));
+}
+
+/** Return the inputs of each action in a job, keyed by the action without its version. */
+function actionInputs(job) {
+  return Object.fromEntries(job.steps.filter((step) => step.uses).map((step) => [step.uses.split("@")[0], step.with]));
+}
+
+test("the attested files are the compared ones and the signer signs exactly what was attested", () => {
+  const workflow = releaseWorkflow("static-release.yml");
+  const attested = actionInputs(workflow.jobs["attest-static"]);
+  assert.equal(attested["actions/download-artifact"]["artifact-ids"], "${{ needs.compare-static.outputs.artifact-id }}");
+  const signed = actionInputs(releaseWorkflow("static-signatures.yml").jobs["sign-static"]);
+  assert.equal(signed["actions/download-artifact"]["artifact-ids"], "${{ inputs.artifact-id }}");
+  const signing = signed["sigstore/gh-action-sigstore-python"];
+  assert.equal(signing["verify-cert-identity"], "https://github.com/anulum/fluctara.com/.github/workflows/static-signatures.yml@${{ github.ref }}");
   assert.equal(signing["verify-oidc-issuer"], "https://token.actions.githubusercontent.com");
   assert.equal(signing.verify, true);
   assert.equal(signing["release-signing-artifacts"], false);
@@ -190,7 +209,7 @@ test("the static signer verifies the isolated handoff and attests the same files
   assert.ok(binding.includes("sha256sum -- SBOM.sha256 >> SHA256SUMS"));
   const subjects = ["release/fluctara-app-static.tar.gz", "release/SBOM.sha256", "release/SHA256SUMS"];
   assert.deepEqual(signing.inputs.split(" "), subjects);
-  assert.deepEqual(actions["actions/attest"]["subject-path"].trim().split("\n"), subjects);
+  assert.deepEqual(attested["actions/attest"]["subject-path"].trim().split("\n"), subjects);
 });
 
 test("the repository and an unmodified copy satisfy the contract", () => {

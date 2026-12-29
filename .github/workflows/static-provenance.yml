@@ -24,3 +24,15 @@ jobs:
       id-token: write
       attestations: write
     uses: ./.github/workflows/static-release.yml
+
+  static-signatures:
+    needs: static-provenance
+    if: >-
+      github.event_name == 'push' && github.ref_type == 'tag' &&
+      github.repository == 'anulum/fluctara.com' && github.event.repository.visibility == 'public'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/static-signatures.yml
+    with:
+      artifact-id: ${{ needs.static-provenance.outputs.artifact-id }}

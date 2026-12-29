@@ -202,14 +202,17 @@ so the job must not gain a shell step. A refused publication fails the run.
 
 ## Static release workflows
 
-The two standalone release workflows have separate ownership from the five required
-CI categories. `static-provenance.yml` delegates public version tags to
-`static-release.yml`. The latter also supports manual rebuilds. Two
+The three standalone release workflows have separate ownership from the five required
+CI categories. `static-provenance.yml` delegates public version tags first to
+`static-release.yml` and then to `static-signatures.yml`. The first of them also
+supports manual rebuilds, which stop after the comparison. Two
 `static-export` runners use independent checkouts and run the web gate.
 `compare-static` compares the complete archives and returns a single artifact
-ID. Only `sign-static` can use the delegated signing permissions. It verifies
-the downloaded checksum, signs the archive and manifest with Sigstore and
-attests those exact subjects without checking out project code. See the
+ID. `attest-static` takes that artifact, checks its digests and attests the archive
+and both manifests. It has no checkout and starts no tool that a build produced.
+`sign-static` belongs to the separate signature workflow, takes the attested artifact,
+checks the same digests and signs the same files with Sigstore. It cannot write
+attestations. See the
 [web runbook](operations/WEB_RESILIENCE_RUNBOOK.md) for offline comparison
 and verification before deployment.
 

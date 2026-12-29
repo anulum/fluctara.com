@@ -123,20 +123,24 @@ tag name including `v` and the full commit SHA. Retain the matching
 ```bash
 set -euo pipefail
 repo=anulum/fluctara.com
-workflow="$repo/.github/workflows/static-release.yml"
+builder="$repo/.github/workflows/static-release.yml"
+signer="$repo/.github/workflows/static-signatures.yml"
 ref="refs/tags/${TAG:?}"
 for file in SHA256SUMS SBOM.sha256 fluctara-app-static.tar.gz; do
   gh attestation verify "$file" --bundle provenance.jsonl --repo "$repo" \
-    --signer-workflow "$workflow" --source-ref "$ref" \
+    --signer-workflow "$builder" --source-ref "$ref" \
     --source-digest "${COMMIT:?}" --deny-self-hosted-runners
   python -m sigstore verify identity "$file" \
-    --cert-identity "https://github.com/$workflow@$ref" \
+    --cert-identity "https://github.com/$signer@$ref" \
     --cert-oidc-issuer https://token.actions.githubusercontent.com
 done
 sha256sum --strict --check SHA256SUMS
 manifest="$PWD/SBOM.sha256"
 (cd "${SOURCE:?}" && sha256sum --strict --check "$manifest")
 ```
+
+Version 0.5.0 and the versions before it were signed in the builder workflow.
+Set `signer` to the value of `builder` for them.
 
 Retain the verified directory and checkout. Follow the backend repository's
 `docs/trust/release-evidence.md` with `PRODUCT=web` and this checkout as `SOURCE`.

@@ -137,7 +137,10 @@ function checkStandaloneWorkflows(root, inventory, errors) {
   const nightly = ".github/workflows/nightly-browsers.yml";
   const weekly = ".github/workflows/weekly-quality.yml";
   const scorecard = ".github/workflows/scorecard.yml";
-  const expected = [".github/workflows/static-release.yml", ".github/workflows/static-provenance.yml", nightly, weekly, scorecard];
+  const expected = [
+    ".github/workflows/static-release.yml", ".github/workflows/static-provenance.yml", ".github/workflows/static-signatures.yml",
+    nightly, weekly, scorecard,
+  ];
   if (!isDeepStrictEqual(inventory.standalone_workflows.map((item) => item.workflow), expected)) {
     errors.push("static release ownership is incomplete");
     return;
@@ -168,32 +171,50 @@ function checkStandaloneWorkflows(root, inventory, errors) {
   }
   checkWeeklyQuality(workflows.get(weekly), errors);
   checkScorecard(workflows.get(scorecard), errors);
-  const caller = workflows.get(expected[1]);
+  checkStaticRelease(expected, workflows, errors);
+}
+
+/** Require two compared builds, one job that only attests them and a separate workflow for the signatures. */
+function checkStaticRelease([builderPath, callerPath, signerPath], workflows, errors) {
+  const builder = workflows.get(builderPath);
+  const caller = workflows.get(callerPath);
   const jobs = builder.jobs;
   const compare = jobs["compare-static"];
-  const signer = jobs["sign-static"];
-  const delegate = caller.jobs["static-provenance"];
   const guard = "github.event_name == 'push' && github.ref_type == 'tag' && " +
     "github.repository == 'anulum/fluctara.com' && github.event.repository.visibility == 'public'";
-  const permissions = { contents: "read", "id-token": "write", attestations: "write" };
-  if (!isDeepStrictEqual(caller.on, { push: { tags: ["v*.*.*"] } }) ||
-      !isDeepStrictEqual(delegate, { if: guard, permissions, uses: `./${expected[0]}` })) {
+  const signing = { contents: "read", "id-token": "write" };
+  const attesting = { ...signing, attestations: "write" };
+  if (!isDeepStrictEqual(caller.on, { push: { tags: ["v*.*.*"] } }) || !isDeepStrictEqual(caller.jobs, {
+    "static-provenance": { if: guard, permissions: attesting, uses: `./${builderPath}` },
+    "static-signatures": {
+      needs: "static-provenance", if: guard, permissions: signing, uses: `./${signerPath}`,
+      with: { "artifact-id": "${{ needs.static-provenance.outputs.artifact-id }}" },
+    },
+  })) {
     errors.push("only public version tags may call the static release signer");
   }
-  if (!isDeepStrictEqual(builder.on, { workflow_call: null, workflow_dispatch: null }) ||
-      !isDeepStrictEqual(jobs["static-export"]?.strategy?.matrix, { build: ["candidate", "rebuild"] }) ||
+  if (!isDeepStrictEqual(jobs["static-export"]?.strategy?.matrix, { build: ["candidate", "rebuild"] }) ||
       [jobs["static-export"], compare].some((job) => Object.hasOwn(job, "permissions")) ||
       compare.needs !== "static-export" || compare.outputs?.["artifact-id"] !== "${{ steps.verified.outputs.artifact-id }}") {
     errors.push("static releases require two read-only builds followed by comparison");
   }
-  if (signer?.needs !== "compare-static" || signer.if !== guard || !isDeepStrictEqual(signer.permissions, permissions)) {
-    errors.push("static signing must require a successful comparison and public version tag");
-    return;
+  const attest = jobs["attest-static"];
+  if (attest.needs !== "compare-static" || attest.if !== guard || !isDeepStrictEqual(attest.permissions, attesting)) {
+    errors.push("static attestation must require a successful comparison and public version tag");
   }
-  const actions = (signer.steps ?? []).filter((step) => step.uses).map((step) => step.uses.split("@")[0]);
-  if (!isDeepStrictEqual(actions, ["step-security/harden-runner", "actions/download-artifact",
-    "sigstore/gh-action-sigstore-python", "actions/attest", "actions/upload-artifact"])) {
-    errors.push("static signing job has unexpected actions");
+  const sign = workflows.get(signerPath).jobs["sign-static"];
+  if (sign.if !== guard || !isDeepStrictEqual(sign.permissions, signing)) {
+    errors.push("static signing must require a public version tag and no permission to attest");
+  }
+  checkSigningActions("attestation", attest, "actions/attest", errors);
+  checkSigningActions("signing", sign, "sigstore/gh-action-sigstore-python", errors);
+}
+
+/** Allow a job with an identity token its one signing action between the download and the upload. */
+function checkSigningActions(name, job, action, errors) {
+  const actions = (job.steps ?? []).filter((step) => step.uses).map((step) => step.uses.split("@")[0]);
+  if (!isDeepStrictEqual(actions, ["step-security/harden-runner", "actions/download-artifact", action, "actions/upload-artifact"])) {
+    errors.push(`static ${name} job has unexpected actions`);
   }
 }
 
