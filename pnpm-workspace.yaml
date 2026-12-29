@@ -57,5 +57,3 @@ audit:
     # typedoc 0.28.20 still needs ^10.2.5, the advisory is still active); review by 2027-01-31; remove
     # immediately when a typedoc release accepts minimatch 11.
     - GHSA-c859-jr93-m5j4
-minimumReleaseAgeExclude:
-  - markdown-it@14.4.1
