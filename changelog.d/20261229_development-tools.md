@@ -12,4 +12,6 @@ Fluctara — Development tools of the end of December
 
 - Raised knip to 6.59.0 and Stryker to 10.3.0. Neither is part of the
   application.
+- Raised hadolint to 2.19.0 and python-debian, which the licence check uses,
+  to 1.2.0.
 - Removed the exception that let markdown-it 14.4.1 in before it was a day old.
