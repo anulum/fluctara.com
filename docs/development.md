@@ -37,6 +37,18 @@ interpreter (`FLUCTARA_E2E_BACKEND_ROOT`, default `../FLUCTARA`; CI uses its pin
 and fails on any byte difference; `--write` replaces them after a deliberate engine change.
 `pnpm ambient:fixtures:test` proves the check.
 
+Python, Rust and the app use the same actuation intent and its compiled intervention.
+Edit the examples in the backend only. The app's contract test compares the local
+copy with that source byte for byte, including the digest that links the intervention
+to its intent. After a deliberate contract change, refresh and check the copy from
+the app root with the matching backend checkout.
+
+```bash
+cp "${FLUCTARA_E2E_BACKEND_ROOT:-../FLUCTARA}/tests/fixtures/actuation_contract_v1_examples.json" \
+  src/lib/fixtures/actuation-contract-v1-examples.json
+pnpm exec vitest run --project jsdom src/lib/actuation-contract.test.ts
+```
+
 `public/robots.txt` lets every agent fetch the app, so its noindex directives are
 read, and refuses the whole app to the named AI training crawlers and to the IETF
 `__usage_ai-training` preference. `pnpm robots:test` keeps that policy in CI.

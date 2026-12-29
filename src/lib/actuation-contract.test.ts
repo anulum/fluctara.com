@@ -6,8 +6,10 @@
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Actuation Intent and Intervention IR Contract Tests
 
-import fixtures from "./fixtures/actuation-contract-v1-examples.json";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import fixtures from "./fixtures/actuation-contract-v1-examples.json";
 import {
   ACTUATION_INTENT_SCHEMA_V1,
   INTERVENTION_IR_SCHEMA_V1,
@@ -31,6 +33,13 @@ function channel(value: Record<string, unknown>, modality: string): Record<strin
 }
 
 describe("actuation contract", () => {
+  it("matches the backend's Python and Rust examples byte for byte", () => {
+    const backend = resolve(process.env.FLUCTARA_E2E_BACKEND_ROOT ?? "../FLUCTARA");
+    const source = readFileSync(resolve(backend, "tests/fixtures/actuation_contract_v1_examples.json"));
+    const copy = readFileSync("src/lib/fixtures/actuation-contract-v1-examples.json");
+    expect(copy.equals(source), "Refresh the actuation examples from the backend as in docs/development.md").toBe(true);
+  });
+
   it("round-trips the shared multimodal fixtures", () => {
     const intent = parseActuationContract(copyFixture(0));
     const intervention = parseActuationContract(copyFixture(1));
