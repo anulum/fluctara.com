@@ -64,6 +64,20 @@ function show(rights = true) {
   );
 }
 
+/** The page reads the plan separately, so the payment can appear first. */
+async function expectPremiumPlan() {
+  expect(await screen.findByText("premium", { selector: "p.uppercase" })).toBeVisible();
+}
+
+/** A change of plan can appear before the page enables it. */
+function enabledButton(name: string, page: Pick<typeof screen, "getByRole"> = screen) {
+  return waitFor(() => {
+    const button = page.getByRole("button", { name });
+    expect(button).toBeEnabled();
+    return button;
+  });
+}
+
 /** Run a check in a time zone where an instant falls on another day than in UTC. */
 async function onAnotherDay(instant: string, check: (day: string) => Promise<void>) {
   const zone = process.env.TZ;
@@ -85,7 +99,7 @@ describe("a server with the payment provider", () => {
   it.each(["Change to pro", "Open your page at Polar"])("leads a member to the page at the provider: %s", async (name) => {
     open(MEMBER);
     expect(await screen.findByText(/Paid subscription: PREMIUM · active · renews /)).toBeVisible();
-    const button = await screen.findByRole("button", { name });
+    const button = await enabledButton(name);
     expect(screen.queryByRole("button", { name: /^Upgrade/ })).not.toBeInTheDocument();
     fireEvent.click(button);
     expect(button).toBeDisabled();
@@ -96,7 +110,9 @@ describe("a server with the payment provider", () => {
 
   it("stays on the page when the member has left before the address arrives", async () => {
     const { unmount } = open(MEMBER);
-    fireEvent.click(await screen.findByRole("button", { name: "Change to pro" }));
+    const button = await enabledButton("Change to pro");
+    fireEvent.click(button);
+    expect(button).toBeDisabled();
     unmount();
     await act(waitForRuntimeRequests);
     expect(window.location.href).toBe(here.href);
@@ -111,7 +127,7 @@ describe("a server with the payment provider", () => {
 
   it("says that the provider cannot be asked and lets the member try again", async () => {
     open(OUTAGE);
-    const button = await screen.findByRole("button", { name: "Change to pro" });
+    const button = await enabledButton("Change to pro");
     fireEvent.click(button);
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(button).toBeEnabled();
@@ -120,8 +136,7 @@ describe("a server with the payment provider", () => {
 
   it("opens a checkout for an account that never paid", async () => {
     open(NEWCOMER);
-    const button = await screen.findByRole("button", { name: "Upgrade to premium" });
-    await waitFor(() => expect(button).toBeEnabled());
+    const button = await enabledButton("Upgrade to premium");
     expect(screen.queryByRole("button", { name: "Open your page at Polar" })).not.toBeInTheDocument();
     let orders = 0;
     globalThis.fetch = async (input, init) => {
@@ -155,7 +170,7 @@ describe("a server with the payment provider", () => {
   it("shows the membership that the account bought elsewhere meanwhile", async () => {
     const [offline, online] = [open(BUYER), open(BUYER)].map(({ container }) => within(container));
     for (const tab of [offline, online]) {
-      await waitFor(() => expect(tab.getByRole("button", { name: "Upgrade to premium" })).toBeEnabled());
+      await enabledButton("Upgrade to premium", tab);
       expect(tab.getByText("free", { selector: "p.uppercase" })).toBeVisible();
     }
     await api.createCheckout("PREMIUM", "monthly");
@@ -175,32 +190,31 @@ describe("a server with the payment provider", () => {
     globalThis.fetch = runtimeFetch;
     fireEvent.click(retry);
     expect(await offline.findByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
+    await enabledButton("Change to pro", offline);
     expect(offline.queryByRole("alert")).not.toBeInTheDocument();
 
     fireEvent.click(online.getByRole("button", { name: "Upgrade to premium" }));
     expect(await online.findByRole("alert")).toHaveTextContent("You already have a membership.");
     expect(await online.findByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
-    expect(online.getByRole("button", { name: "Change to pro" })).toBeEnabled();
+    await enabledButton("Change to pro", online);
     expect(window.location.href).toBe(here.href);
   });
 
   it("can be used again when the member comes back from the provider", async () => {
     open(NEWCOMER);
-    const button = await screen.findByRole("button", { name: "Upgrade to premium" });
-    await waitFor(() => expect(button).toBeEnabled());
+    const button = await enabledButton("Upgrade to premium");
     fireEvent.click(button);
     await act(waitForRuntimeRequests);
     // The first show of a page brings nothing back; a page from the cache of the browser does.
     act(() => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })); });
     expect(button).toHaveTextContent("Starting…");
     act(() => { window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })); });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Upgrade to premium" })).toBeEnabled());
+    await enabledButton("Upgrade to premium");
   });
 
   it("shows the plan and the payment together when the member comes back from the checkout", async () => {
     open(RETURNER);
-    const button = await screen.findByRole("button", { name: "Upgrade to premium" });
-    await waitFor(() => expect(button).toBeEnabled());
+    const button = await enabledButton("Upgrade to premium");
     expect(screen.getByText("free", { selector: "p.uppercase" })).toBeVisible();
     fireEvent.click(button);
     await act(waitForRuntimeRequests);
@@ -208,17 +222,19 @@ describe("a server with the payment provider", () => {
     // The page asks at once. The plan would otherwise follow by itself about a minute later.
     expect(screen.getByText("Checking membership…")).toBeVisible();
     expect(await screen.findByText(/Paid subscription: PREMIUM · active · renews /)).toBeVisible();
-    expect(await screen.findByText("premium", { selector: "p.uppercase" })).toBeVisible();
+    await expectPremiumPlan();
   });
 
   it("names the end of the period by the day where the member is", async () => {
     open(MEMBER);
     await screen.findByText(/Paid subscription: PREMIUM · active · renews /);
+    await expectPremiumPlan();
     const { current_period_end } = await api.billingSubscription();
     cleanup();
     await onAnotherDay(current_period_end!, async (day) => {
       open(MEMBER);
       expect(await screen.findByText(/Paid subscription: PREMIUM · active · renews /)).toHaveTextContent(`renews ${day}`);
+      await expectPremiumPlan();
     });
   });
 
@@ -229,10 +245,10 @@ describe("a server with the payment provider", () => {
     // The second press of a double click comes before the button is disabled.
     act(() => { cancel.click(); cancel.click(); });
     const period = await screen.findByText(/active · cancelled, access until /);
+    await expectPremiumPlan();
     const { current_period_end } = await api.billingSubscription();
     expect(period).toHaveTextContent(`access until ${new Date(current_period_end!).toLocaleDateString("sv-SE")}`);
     expect(screen.queryByRole("button", { name: "Cancel subscription" })).not.toBeInTheDocument();
-    expect(screen.getByText("premium", { selector: "p.uppercase" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
   });
 });
@@ -245,11 +261,10 @@ describe("a page that stays open while something changes elsewhere", () => {
     "shows the payment with the new plan that was bought in another tab, on %s",
     async (event, account) => {
       open(account);
-      const button = await screen.findByRole("button", { name: "Upgrade to premium" });
-      await waitFor(() => expect(button).toBeEnabled());
+      await enabledButton("Upgrade to premium");
       await api.createCheckout("PREMIUM", "monthly");
       act(() => { window.dispatchEvent(new Event(event)); });
-      expect(await screen.findByText("premium", { selector: "p.uppercase" })).toBeVisible();
+      await expectPremiumPlan();
       expect(await screen.findByText(/Paid subscription: PREMIUM · active · renews /)).toBeVisible();
       expect(screen.getByRole("button", { name: "Open your page at Polar" })).toBeEnabled();
     },
@@ -259,13 +274,13 @@ describe("a page that stays open while something changes elsewhere", () => {
     open(MEMBER);
     const portal = await screen.findByRole("button", { name: "Open your page at Polar" });
     const cancel = screen.getByRole("button", { name: "Cancel subscription" });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Change to pro" })).toBeEnabled());
+    await enabledButton("Change to pro");
     portal.focus();
     act(() => { window.dispatchEvent(new Event("focus")); });
     expect(screen.getByText("Checking membership…")).toBeVisible();
     // A click that brings the window back has to reach the button it was made on.
     for (const button of [portal, cancel]) expect(button).toBeEnabled();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Change to pro" })).toBeEnabled());
+    await enabledButton("Change to pro");
     for (const button of [portal, cancel]) expect(button).toBeInTheDocument();
     expect(portal).toHaveFocus();
   });
@@ -309,7 +324,8 @@ describe("a page that stays open while something changes elsewhere", () => {
     await act(() => startRuntime("tests/e2e/serve_membership_runtime.py"));
     act(() => { window.dispatchEvent(new Event("focus")); });
     expect(await screen.findByText(/Paid subscription: PREMIUM · active · renews /)).toBeVisible();
-    expect(screen.getByText("premium")).toBeVisible();
+    // Restarting the server creates new accounts. This checks the return of the catalogue.
+    expect(screen.getByText("premium", { selector: "p.capitalize" })).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
@@ -320,11 +336,11 @@ describe("a server in demo mode", () => {
 
   it("keeps the plan of a cancelled membership until its period ends", async () => {
     open(FREE);
-    const button = await screen.findByRole("button", { name: "Upgrade to premium" });
-    await waitFor(() => expect(button).toBeEnabled());
+    const button = await enabledButton("Upgrade to premium");
     fireEvent.click(button);
     fireEvent.click(await screen.findByRole("button", { name: "Cancel subscription" }));
     expect(await screen.findByText(/Paid subscription: PREMIUM · canceled · period ends \d{4}-\d{2}-\d{2}$/)).toBeVisible();
+    await expectPremiumPlan();
     expect(screen.queryByRole("button", { name: "Open your page at Polar" })).not.toBeInTheDocument();
     expect(window.location.href).toBe(here.href);
     const form = screen.getByRole("link", { name: "Withdraw from contract here" });
@@ -334,6 +350,7 @@ describe("a server in demo mode", () => {
     await onAnotherDay(invoice.period_end, async (day) => {
       open(FREE);
       expect(await screen.findByText(day)).toBeVisible();
+      await expectPremiumPlan();
     });
   });
 });
