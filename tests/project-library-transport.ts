@@ -73,8 +73,8 @@ const ABORT_PROBE = "/api/v1/studio/projects?transport-probe=1";
  * Wait until this page's next project fetch is actually aborted by the handler.
  *
  * `context.route()` can resolve before Chromium is intercepting (vitest's own
- * probe exists for this, #8339). The catalogue poll is 5 s and would otherwise
- * cover that gap, or a Node compile still sitting ahead of the route handler.
+ * probe exists for this, #8339). The generous wait for the catalogue would
+ * otherwise cover that gap, or a Node compile still sitting ahead of the route handler.
  *
  * @param page Page that will issue the catalogue request.
  */

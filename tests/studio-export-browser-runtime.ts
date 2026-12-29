@@ -35,7 +35,7 @@ export type BackendProbeRunner = (
   env: NodeJS.ProcessEnv,
 ) => BackendProbeResult;
 
-/** Run one probe synchronously; it builds nothing and is bounded to 30 s. */
+/** Run one probe synchronously; it builds nothing, and one that hangs is ended after two minutes. */
 export function runDefaultBackendProbe(
   pythonBin: string,
   args: readonly string[],

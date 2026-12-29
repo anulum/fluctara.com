@@ -59,8 +59,7 @@ it("refuses malformed outer and hash-correct inner JSON without writing, then im
   await expect.element(page.getByRole("textbox", { name: "Project title" })).toHaveValue(saved.content.title);
   await commands.projectTransport("pass");
   await page.getByRole("button", { name: "Duplicate project", exact: true }).click();
-  // Same 5 s bound as the other real-backend round trips in this file. The
-  // default poll is 1 s, which the export-plus-import pair can outlast.
+  // A duplicate is an export and an import, so the list grows only after both round trips.
   await expect.poll(async () => (await studioProjects.list(signal)).length).toBe(before.length + 2);
 });
 it("preserves typed timeline and workspace refusals and actual signed-out HTTP status", async () => {
