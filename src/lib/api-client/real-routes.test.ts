@@ -138,12 +138,19 @@ describe("practice records", () => {
       rules: { quiet_hours: true, focus: true, wind_down: true, hrv_caution: true, rhr_caution: true, activity_caution: true },
     });
     expect((await api.schedulePreferences()).preferences).toEqual(saved);
-    const week = await api.scheduleWeek("2026-12-21", { includeBrac: false, latitude: 47.38, longitude: 9.57 });
-    expect(week).toMatchObject({ time_zone: "Europe/Zurich" });
+    // Use the account's Monday, then request a different week inside the one-year window.
+    const current = await api.scheduleWeek();
+    expect(current.time_zone).toBe("Europe/Zurich");
+    const next = new Date(`${current.week_start}T00:00:00Z`);
+    expect(next.getUTCDay()).toBe(1);
+    next.setUTCDate(next.getUTCDate() + 7);
+    const monday = next.toISOString().slice(0, 10);
+    const week = await api.scheduleWeek(monday, { includeBrac: false, latitude: 47.38, longitude: 9.57 });
+    expect(week).toMatchObject({ week_start: monday, time_zone: "Europe/Zurich" });
     // Half a position is no position: the week is the same as without one.
-    const placeless = await api.scheduleWeek("2026-12-21");
-    expect(await api.scheduleWeek("2026-12-21", { includeBrac: true, latitude: 47.38 })).toEqual(placeless);
-    expect(await api.scheduleWeek()).toMatchObject({ time_zone: "Europe/Zurich" });
+    const placeless = await api.scheduleWeek(monday);
+    expect(placeless.week_start).toBe(monday);
+    expect(await api.scheduleWeek(monday, { includeBrac: true, latitude: 47.38 })).toEqual(placeless);
     expect(await api.deleteSchedulePreferences()).toEqual({ deleted: true });
     expect(await api.schedulePreferences()).toEqual({ preferences: null });
   });
@@ -196,10 +203,15 @@ describe("evidence records", () => {
 
   it("reads one qualification claim of the account", async () => {
     const { create_request: claim } = example<{ create_request: { qualification_id: string } }>("qualification_claim_v1_examples.json");
-    await actualJson("/api/v1/qualification/claims", JSON.stringify(claim));
-    expect(await api.qualification(claim.qualification_id)).toMatchObject({
+    const expiresAt = Date.now() + 30 * 86_400_000;
+    await actualJson("/api/v1/qualification/claims", JSON.stringify({
+      ...claim, expires_at: new Date(expiresAt).toISOString(),
+    }));
+    const draft = await api.qualification(claim.qualification_id);
+    expect(draft).toMatchObject({
       qualification_id: claim.qualification_id, version: 1, status: "draft",
     });
+    expect(Date.parse(draft.expires_at ?? "")).toBe(expiresAt);
     await expect(api.qualification("absent")).rejects.toThrow("qualification not found");
   });
 });

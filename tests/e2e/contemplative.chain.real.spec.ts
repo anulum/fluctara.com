@@ -26,25 +26,31 @@ test("account meridian clock overrides browser time and labels every corresponde
   baseURL,
 }) => {
   const csrf = (await page.context().cookies()).find((c) => c.name === "fl_csrf")!;
+  const zone = "America/Los_Angeles";
   const response = await page.request.patch("/api/v1/auth/preferences", {
     headers: { "X-CSRF-Token": csrf.value, Origin: baseURL! },
-    data: { preferences: { time_zone: "America/Los_Angeles" } },
+    data: { preferences: { time_zone: zone } },
   });
   expect(response.status()).toBe(200);
-  const now = new Date();
-  const hour = Number(
-    new Intl.DateTimeFormat("en-GB", {
-      hour: "2-digit",
-      timeZone: "America/Los_Angeles",
-      hourCycle: "h23",
-    }).format(now),
-  );
-  const active = await page.request.get("/api/v1/atlas/active-meridian?hour=" + hour);
-  const { name } = (await active.json()) as { name: string };
+  const localHour = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    timeZone: zone,
+    hourCycle: "h23",
+  });
+  // Navigation can cross an hour boundary. Check one snapshot against the account clock
+  // on either side of the render and ask the server about that same hour.
+  const before = Number(localHour.format(new Date()));
   await page.goto("/body-atlas");
-  await expect(page.getByText("America/Los_Angeles · Local hour " + hour + ":00")).toContainText(
-    name,
+  const label = await page.getByText(`${zone} · Local hour`).innerText();
+  const after = Number(localHour.format(new Date()));
+  const hour = [before, after].find((value) =>
+    label.startsWith(`${zone} · Local hour ${value}:00 · `),
   );
+  expect(hour, label).toBeDefined();
+  const active = await page.request.get("/api/v1/atlas/active-meridian?hour=" + hour);
+  expect(active.status()).toBe(200);
+  const { name } = (await active.json()) as { name: string };
+  expect(label).toContain(`${zone} · Local hour ${hour}:00 · ${name}`);
   await expect(page.locator('main button [data-evidence="esoteric_tradition"]')).toHaveCount(7);
   await expect(page.locator('main button [data-evidence="cultural_tradition"]')).toHaveCount(12);
   await page.getByRole("button", { name: "L16", exact: true }).click();
