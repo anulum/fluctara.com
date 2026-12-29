@@ -1081,6 +1081,7 @@ export function mountAtlas(
 				region: region.value,
 				/** Selected layer preset. */
 				preset: preset.value,
+				/** Whether the body outline is selected, or undefined without peripheral nerves. */
 				outline: guide?.selected,
 				/** Magnification control value in percent. */
 				zoom: zoom.value,
