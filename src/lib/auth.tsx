@@ -245,6 +245,11 @@ function isAbortLike(err: unknown): boolean {
   );
 }
 
+/** Stop a sign-in that a newer attempt has replaced or that was cancelled. */
+function requireCurrentAttempt(attempt: { id: number; controller: AbortController }): void {
+  if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) throw new PasskeyAbortError();
+}
+
 function beginAuthAttempt(
   mode: "explicit" | "conditional",
   externalSignal?: AbortSignal,
@@ -317,9 +322,7 @@ export function useAuth(): AuthApi {
       const attempt = beginAuthAttempt("explicit");
       try {
         const res = await api.login(email, password, attempt.controller.signal);
-        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
-          throw new PasskeyAbortError();
-        }
+        requireCurrentAttempt(attempt);
         if (isMfaRequired(res)) return { mfaRequired: true };
         setUser(res.user);
         return { mfaRequired: false };
@@ -331,9 +334,7 @@ export function useAuth(): AuthApi {
       const attempt = beginAuthAttempt("explicit");
       try {
         const res = await api.mfaVerify(code, attempt.controller.signal);
-        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
-          throw new PasskeyAbortError();
-        }
+        requireCurrentAttempt(attempt);
         setUser(res.user);
       } finally {
         attempt.cleanup();
@@ -361,25 +362,19 @@ export function useAuth(): AuthApi {
           accountEmail || undefined,
           attempt.controller.signal,
         );
-        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
-          throw new PasskeyAbortError();
-        }
+        requireCurrentAttempt(attempt);
         const credential = await assertPasskey(ceremony.options, {
           ...(options ?? {}),
           signal: attempt.controller.signal,
         });
         chosen = true;
-        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
-          throw new PasskeyAbortError();
-        }
+        requireCurrentAttempt(attempt);
         const res = await api.passkeyAuthenticationVerify(
           ceremony.ceremony_token,
           credential,
           attempt.controller.signal,
         );
-        if (attempt.id !== authAttemptSeq || attempt.controller.signal.aborted) {
-          throw new PasskeyAbortError();
-        }
+        requireCurrentAttempt(attempt);
         setUser(res.user);
       } catch (err) {
         // The page makes the background offer by itself. One that ends before anybody chose a

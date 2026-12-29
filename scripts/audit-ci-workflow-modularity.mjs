@@ -29,6 +29,11 @@ const NATIVE_SUITES = {
   studio: ["studio-timeline", "studio-exports", "experience-bundles"],
   playback: ["audio", "learn", "visual"],
 };
+/** Condition and permissions of the two jobs that hold an identity token. */
+const PUBLIC_TAG = "github.event_name == 'push' && github.ref_type == 'tag' && " +
+  "github.repository == 'anulum/fluctara.com' && github.event.repository.visibility == 'public'";
+const SIGNING = { contents: "read", "id-token": "write" };
+const ATTESTING = { ...SIGNING, attestations: "write" };
 /** The only actions scorecard.dev accepts in a job that publishes a result; a shell step is refused. */
 const SCORECARD_STEPS = [
   "step-security/harden-runner", "actions/checkout", "ossf/scorecard-action", "github/codeql-action/upload-sarif",
@@ -174,36 +179,39 @@ function checkStandaloneWorkflows(root, inventory, errors) {
   checkStaticRelease(expected, workflows, errors);
 }
 
-/** Require two compared builds, one job that only attests them and a separate workflow for the signatures. */
-function checkStaticRelease([builderPath, callerPath, signerPath], workflows, errors) {
-  const builder = workflows.get(builderPath);
-  const caller = workflows.get(callerPath);
-  const jobs = builder.jobs;
-  const compare = jobs["compare-static"];
-  const guard = "github.event_name == 'push' && github.ref_type == 'tag' && " +
-    "github.repository == 'anulum/fluctara.com' && github.event.repository.visibility == 'public'";
-  const signing = { contents: "read", "id-token": "write" };
-  const attesting = { ...signing, attestations: "write" };
+/** Require a caller that starts the builder and then the signer for public version tags only. */
+function checkReleaseCaller(caller, builderPath, signerPath, errors) {
   if (!isDeepStrictEqual(caller.on, { push: { tags: ["v*.*.*"] } }) || !isDeepStrictEqual(caller.jobs, {
-    "static-provenance": { if: guard, permissions: attesting, uses: `./${builderPath}` },
+    "static-provenance": { if: PUBLIC_TAG, permissions: ATTESTING, uses: `./${builderPath}` },
     "static-signatures": {
-      needs: "static-provenance", if: guard, permissions: signing, uses: `./${signerPath}`,
+      needs: "static-provenance", if: PUBLIC_TAG, permissions: SIGNING, uses: `./${signerPath}`,
       with: { "artifact-id": "${{ needs.static-provenance.outputs.artifact-id }}" },
     },
   })) {
     errors.push("only public version tags may call the static release signer");
   }
-  if (!isDeepStrictEqual(jobs["static-export"]?.strategy?.matrix, { build: ["candidate", "rebuild"] }) ||
-      [jobs["static-export"], compare].some((job) => Object.hasOwn(job, "permissions")) ||
+}
+
+/** Require two builds without a permission of their own and the comparison that names the kept archive. */
+function checkComparedBuilds({ "static-export": build, "compare-static": compare }, errors) {
+  if (!isDeepStrictEqual(build?.strategy?.matrix, { build: ["candidate", "rebuild"] }) ||
+      [build, compare].some((job) => Object.hasOwn(job, "permissions")) ||
       compare.needs !== "static-export" || compare.outputs?.["artifact-id"] !== "${{ steps.verified.outputs.artifact-id }}") {
     errors.push("static releases require two read-only builds followed by comparison");
   }
+}
+
+/** Require two compared builds, one job that only attests them and a separate workflow for the signatures. */
+function checkStaticRelease([builderPath, callerPath, signerPath], workflows, errors) {
+  checkReleaseCaller(workflows.get(callerPath), builderPath, signerPath, errors);
+  const jobs = workflows.get(builderPath).jobs;
+  checkComparedBuilds(jobs, errors);
   const attest = jobs["attest-static"];
-  if (attest.needs !== "compare-static" || attest.if !== guard || !isDeepStrictEqual(attest.permissions, attesting)) {
+  if (attest.needs !== "compare-static" || attest.if !== PUBLIC_TAG || !isDeepStrictEqual(attest.permissions, ATTESTING)) {
     errors.push("static attestation must require a successful comparison and public version tag");
   }
   const sign = workflows.get(signerPath).jobs["sign-static"];
-  if (sign.if !== guard || !isDeepStrictEqual(sign.permissions, signing)) {
+  if (sign.if !== PUBLIC_TAG || !isDeepStrictEqual(sign.permissions, SIGNING)) {
     errors.push("static signing must require a public version tag and no permission to attest");
   }
   checkSigningActions("attestation", attest, "actions/attest", errors);
