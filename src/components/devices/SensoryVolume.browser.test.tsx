@@ -424,6 +424,106 @@ it("keeps the nerve outline independent of depth and identifies the source of ea
   }
 }, 180_000);
 
+/** Offer the small test packs as finished downloads during the steps, then put the former downloads back. */
+async function withAnatomy(models: string[], steps: () => Promise<void>) {
+  const store = await caches.open("fluctara-anatomy-v1");
+  const address = (name: string) => API_BASE + "/api/v1/catalogue/anatomy/" + name;
+  const previous = await Promise.all(models.map((name) => store.match(address(name))));
+  try {
+    for (const name of models) await store.put(address(name), await fetch("/tests/fixtures/sensory/" + name + ".bin"));
+    await steps();
+  } finally {
+    for (const [index, name] of models.entries()) {
+      const saved = previous[index];
+      if (saved) await store.put(address(name), saved);
+      else await store.delete(address(name));
+    }
+  }
+}
+
+it("draws one probed layer alone, without the rest of the body", async () => {
+  await withAnatomy(["thorax", "head", "nerves", "body"], async () => {
+    const { container } = render(<SensoryBodyMap {...props} />);
+    click("3D volume");
+    await screen.findByRole("button", { name: "Body atlas" });
+    click("Body atlas");
+    await screen.findByLabelText("Body structures");
+    const canvas = container.querySelector<HTMLCanvasElement>(".volume-scene canvas")!;
+    const gl = canvas.getContext("webgl2")!;
+    canvas.scrollIntoView();
+    click("Inspect depth");
+    const isolate = screen.getByLabelText<HTMLSelectElement>("Isolate probed layer");
+    await waitFor(() => expect(isolate.options.length).toBeGreaterThan(2));
+    /** Count the drawn pixels of a frame that was painted just before. */
+    const ink = async (key: string) => {
+      fireEvent.change(isolate, { target: { value: key } });
+      await new Promise(requestAnimationFrame);
+      const pixels = new Uint8Array(canvas.width * canvas.height * 4);
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      return pixels.filter((alpha, index) => index % 4 === 3 && alpha > 0).length;
+    };
+    const inner = [...isolate.options].find((option) => option.value && !option.text.includes("Skin"))!;
+    await waitFor(async () => expect(await ink("")).toBeGreaterThan(1000));
+    const all = await ink("");
+    const alone = await ink(inner.value);
+    expect(alone).toBeGreaterThan(0);
+    expect(alone).toBeLessThan(all / 2);
+    expect(isolate).toHaveValue(inner.value);
+  });
+});
+
+it("opens a local scan without a source key or a nerve outline", async () => {
+  // The distributed skin again, as a person's own OBJ in metres.
+  const pack = new Uint8Array(await (await fetch("/tests/fixtures/sensory/body.bin")).arrayBuffer());
+  const end = pack.indexOf(10);
+  const { layers } = JSON.parse(new TextDecoder().decode(pack.subarray(0, end)));
+  const skin = layers.at(-1);
+  expect(skin.title).toBe("Skin");
+  const body = new Blob([pack.slice(end + 1)]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const data = new DataView(await new Response(body).arrayBuffer());
+  const faces = data.byteLength - 2 * skin.indices;
+  const rows: string[] = [];
+  for (let i = faces - 6 * skin.vertices; i < faces; i += 6)
+    rows.push("v " + [0, 2, 4].map((k) => data.getInt16(i + k, true) / (k === 2 ? -16000 : 16000)).join(" "));
+  for (let i = faces; i < data.byteLength; i += 6)
+    rows.push("f " + [0, 2, 4].map((k) => data.getUint16(i + k, true) - skin.vertices).join(" "));
+
+  const { container } = render(<SensoryBodyMap {...props} />);
+  click("3D volume");
+  const file = await screen.findByLabelText("Body scan OBJ");
+  fireEvent.change(file, { target: { files: [new File([rows.join("\n")], "surface.obj")] } });
+  await waitFor(() => expect(screen.getByLabelText("Reference anatomy")).toHaveValue("scan"));
+  const own = container.querySelectorAll('.thorax-layers input[type="checkbox"]');
+  expect(own).toHaveLength(1);
+  expect(own[0]).not.toHaveAttribute("aria-description");
+  expect(own[0].closest("label")!.querySelector("svg")).toBeNull();
+  expect(container.querySelector(".nerve-guide")).toBeNull();
+});
+
+it("restores the chosen body outline from the snapshot of a view", async () => {
+  await withAnatomy(["thorax", "head", "nerves", "body"], async () => {
+    const atlas = await import("./sensory-thorax.js");
+    const geometry = await atlas.unpackAtlas(true, "bp3d", new Map());
+    const { container } = render(<div><canvas /><input type="range" /><select /></div>);
+    const canvas = container.querySelector("canvas")!;
+    const mount = (previous: ReturnType<ReturnType<typeof atlas.mountAtlas>["snapshot"]> | null) => atlas.mountAtlas(
+      canvas, geometry, canvas, () => {}, true, container.querySelector("input"), "bp3d", () => {}, new Map(),
+      previous, new Map(), container.querySelector("select"),
+    );
+    const first = mount(null);
+    fireEvent.change(first.preset, { target: { value: "limbs" } });
+    expect(first.snapshot().outline).toBe(true);
+    click("Body outline");
+    const snapshot = first.snapshot();
+    expect(snapshot.outline).toBe(false);
+    first.dispose();
+    expect(screen.queryByRole("button", { name: "Body outline" })).toBeNull();
+    const next = mount(snapshot);
+    expect(next.snapshot().outline).toBe(false);
+    next.dispose();
+  });
+});
+
 it("keeps the full camera scale when trimming the reference anatomy", async () => {
   serveReferenceFiles();
   const { container } = render(<SensoryBodyMap {...props} />);
