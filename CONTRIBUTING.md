@@ -55,6 +55,26 @@ Preflight and the specialised unit shard also run `pnpm test:python-types:contro
 It adds a new Python file to a temporary Git index and requires both a type
 mismatch and a missing function annotation to be reported.
 
+## Refresh the Python requirements
+
+After editing a `requirements-ci-*.in` file, use Python 3.14 and uv from the
+repository root. The first command keeps compatible pins. Add `--upgrade`
+to reconsider transitive dependencies too.
+
+```sh
+python scripts/refresh_python_locks.py
+git diff -- 'requirements-ci-*.txt'
+```
+
+The script generates hashes for all five locks. It resolves audit, licence
+and lint first so Bandit and Scriv read the new constraints. A failed
+compile leaves the previous set in place. Running `uv pip compile` directly
+on a lock would discard the licence above its generated command. The
+changelog lock carries its licence in `REUSE.toml`.
+
+Run `python tests/test_refresh_python_locks.py` to check this process with
+local wheels and uv offline.
+
 ## Dockerfile checks
 
 With Hadolint 2.19.0 on `PATH`, run `pnpm lint:dockerfiles` from the repository root.
