@@ -14,6 +14,91 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.5.1] — 2026-12-30
+
+A release of repairs beside version 0.5.1 of the backend. The Devices page says for each model how it
+connects, what its account needs and which terms apply, and it finds a board by its ID. The device map
+shows front and back relief of the body with a key for every layer, and the Human Holonomic Atlas shows
+both reference bodies at one scale. The sign-in page no longer reports a refused passkey when nobody
+tried to sign in. No device has been verified on hardware yet.
+
+### Before you upgrade
+
+- Install version 0.5.1 of the backend first. The access notes of the Devices page come from it; with an
+  older one the page works without them.
+- The signatures of the export come from the workflow `static-signatures.yml`. `docs/operations/WEB_RESILIENCE_RUNBOOK.md`
+  shows how to verify them.
+
+### Fixed (2026-12-30 — browser sensors)
+
+- The Devices page now clears the connection warning when a paired sensor
+  reconnects. Other messages from the server stay visible.
+
+### Added (2026-12-30 — device catalogue)
+
+- Search the Devices page by model, map label, signal, transport or BrainFlow
+  board ID. Check connection requirements and dated sources beside each model.
+- Separate labels show whether a board has a local adapter and whether its
+  recordings can be replayed. Layouts without a device have no pairing controls.
+- The two Polar and two Movesense cards name the signal sampled at the
+  displayed rate. The H10 card, for example, labels 130 Hz as ECG sampling.
+- Choosing a model from the body map clears the search and focuses its card.
+- Polar, Muse, OpenBCI and standard Bluetooth cards link to the matching
+  browser controls. Opening a link never starts pairing.
+
+### Security (2026-12-30 — development tools)
+
+- Raised minimatch behind the TypeScript linter to 11.0.31. It closes
+  GHSA-j45f-28x4-x885, where the time to read a pattern grows with the square
+  of its length. The application does not contain the package.
+
+### Fixed (2026-12-29 — shared actuation examples)
+
+- The app's contract tests now use the same policy name and intent digest as
+  Python and Rust. A byte comparison catches future differences in the examples.
+
+### Changed (2026-12-29 — anatomical reference views)
+
+- Devices shows distinct front and back relief. A colour key identifies
+  each reference layer. The optional body outline keeps the peripheral nerves
+  in context and switches off during depth inspection.
+- The Human Holonomic Atlas shows both HuBMAP references at the same scale,
+  with links to the source models. Pointing to a structure or focusing its name
+  highlights it in each reference that contains it.
+
+### Fixed (2026-12-29 — calendar checks)
+
+- Check the next week of the account's audio schedule and verify the hour shown
+  in the body atlas even when the hour changes while the page loads.
+- The API client test creates a qualification draft with a future expiry and
+  checks that the server returns the same instant.
+
+### Changed (2026-12-29 — development tools)
+
+- Raised knip to 6.59.0 and Stryker to 10.3.0. Neither is part of the
+  application.
+- Raised hadolint to 2.19.0 and python-debian, which the licence check uses,
+  to 1.2.0.
+- Removed the exception that let markdown-it 14.4.1 in before it was a day old.
+
+### Fixed (2026-12-29 — membership period check)
+
+- The membership tests wait for both the payment and the current plan.
+  They check the local date when the plan renews or ends and verify that
+  Premium access continues through the paid period after cancellation.
+- The same tests now wait for the page to enable a plan change before
+  clicking it, including when two tabs refresh at different times.
+
+### Fixed (2026-12-29 — sign-in page)
+
+- The sign-in page no longer says that a passkey was refused when nobody tried
+  to sign in. It offers saved passkeys in the background, and some browsers
+  refuse that offer. A refusal after a click is still shown.
+
+### Changed (2026-12-29 — release provenance)
+
+- The job that attests a release does only that. It takes the compared export, checks its digests and writes the provenance. The Sigstore signatures moved to the separate workflow `static-signatures.yml`, which has no permission to attest. A verification of the signatures names that workflow; the runbook says which name the releases up to 0.5.0 carry.
+
 ## [0.5.0] — 2026-12-28
 
 A release about memberships and measuring devices. The pages say which plan a tool needs, and
