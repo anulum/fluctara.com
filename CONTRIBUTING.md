@@ -30,7 +30,8 @@ origin. For a local setup outside the container, follow these steps.
 - Node.js 26 (the version CI uses) and pnpm 12.31.0 through Corepack (`corepack enable`); the `packageManager` field
   pins it.
 - `pnpm install --frozen-lockfile`
-- For the Python gates in preflight: Python 3.14 with `pip install --require-hashes -r requirements-ci-licence.txt`
+- For preflight, put uv on `PATH` (CI uses 0.14.0) and use Python 3.14 with
+  `pip install --require-hashes -r requirements-ci-licence.txt`
   (REUSE), `pip install --require-hashes -r requirements-ci-audit.txt` (the advisory auditor) and
   `pip install --require-hashes -r requirements-ci-bandit.txt` (Bandit).
 - `pnpm dev` starts the app; set `NEXT_PUBLIC_API_BASE` to reach a backend that is not on the same origin (see
@@ -72,8 +73,10 @@ compile leaves the previous set in place. Running `uv pip compile` directly
 on a lock would discard the licence above its generated command. The
 changelog lock carries its licence in `REUSE.toml`.
 
-Run `python tests/test_refresh_python_locks.py` to check this process with
-local wheels and uv offline.
+Run `pnpm test:python-locks` to check the refresh with local wheels and uv
+offline. Preflight and the specialised unit shard run the same command.
+The test writes only to a temporary directory and leaves the five locks
+in the checkout untouched.
 
 ## Dockerfile checks
 

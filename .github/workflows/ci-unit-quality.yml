@@ -92,6 +92,17 @@ jobs:
         with:
           python-version: "3.14.11"
 
+      - name: Install uv for Python lock tests
+        if: matrix.shard == 'specialised'
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          enable-cache: false
+
+      - name: Exercise the Python lock refresh with local wheels
+        if: matrix.shard == 'specialised'
+        run: pnpm test:python-locks
+
       - name: Record and install model integration runtime
         run: |
           git -C backend rev-parse HEAD

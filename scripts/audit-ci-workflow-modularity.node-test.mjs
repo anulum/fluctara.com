@@ -349,6 +349,29 @@ test("a gate that also checks out code still has its fail-closed step recognised
   }
 });
 
+test("the specialised shard and preflight exercise the Python lock refresh once", () => {
+  const { scripts } = JSON.parse(readFileSync(join(projectRoot, "package.json"), "utf8"));
+  const command = "pnpm test:python-locks";
+  assert.equal(scripts["test:python-locks"], "python tests/test_refresh_python_locks.py");
+  assert.equal(scripts.preflight.split(" && ").filter((part) => part === command).length, 1);
+
+  const unit = parse(readFileSync(join(projectRoot, UNIT), "utf8"));
+  const { steps } = unit.jobs["unit-coverage"];
+  const setups = steps.filter((step) => step.uses?.startsWith("astral-sh/setup-uv@"));
+  const checks = steps.filter((step) => step.run?.includes(command));
+  assert.equal(setups.length, 1);
+  assert.equal(checks.length, 1);
+  const python = steps.findIndex((step) => step.uses?.startsWith("actions/setup-python@"));
+  assert.ok(python >= 0 && python < steps.indexOf(setups[0]));
+  assert.ok(steps.indexOf(setups[0]) < steps.indexOf(checks[0]));
+  assert.match(setups[0].with.version, /^\d+\.\d+\.\d+$/);
+  assert.equal(setups[0].if, "matrix.shard == 'specialised'");
+  assert.equal(checks[0].if, setups[0].if);
+  assert.equal(checks[0].run.trim(), command);
+  expectViolation((root) => edit(root, UNIT, "run: pnpm test:python-locks", "run: uv --version"),
+    /unit-quality\/unit-coverage: step ownership differs from category 4/);
+});
+
 test("the specialised shard checks frontend Python against the installed backend exactly once", () => {
   const unit = parse(readFileSync(join(projectRoot, UNIT), "utf8"));
   const { steps } = unit.jobs["unit-coverage"];

@@ -164,6 +164,8 @@
         "actions/checkout",
         "shell Provision bounded private Studio qualification storage and codecs",
         "actions/setup-python",
+        "astral-sh/setup-uv",
+        "pnpm test:python-locks",
         "shell Record and install model integration runtime",
         "pnpm test:python-types + test:python-types:control",
         "dtolnay/rust-toolchain",

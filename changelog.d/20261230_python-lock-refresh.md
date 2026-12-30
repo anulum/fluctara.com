@@ -12,4 +12,5 @@ Fluctara — Python requirement locks
 
 - The refresh command now keeps the licence headers of the web checks.
   Bandit and Scriv read the new versions of their shared dependencies
-  in the same run.
+  in the same run. Preflight and the specialised CI shard check the
+  refresh offline using local wheels.
