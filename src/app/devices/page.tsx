@@ -12,14 +12,16 @@
 import { SHARED_EXG_SELECTORS, sharedModalities } from "@/lib/brainflow-exg";
 import { structureFragment } from "@/lib/structure-fragment";
 import { failureText } from "@/lib/failure-text";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { ConsumerOutputPanel } from "@/components/ConsumerOutputPanel";
+import { DeviceCatalogue, samplingLabel, transportLabel } from "@/components/devices/DeviceCatalogue";
 import { BrainFlowMontageEditor } from "@/components/devices/BrainFlowMontageEditor";
 import { BrowserSensorBusPanel } from "@/components/devices/BrowserSensorBusPanel";
-import { SENSORY_SITE_SPECS } from "@/lib/sensory-body-map-data";
+import { listSensorPlugins, sensorControlId, type SensorPluginDescriptor } from "@/lib/sensor-bus-plugins";
+import type { SensorySiteSpec } from "@/lib/sensory-body-map-data";
 import { SensoryBodyMap, type SensoryBodyMapProps } from "@/components/devices/SensoryBodyMap";
 import { MidiInteropPanel } from "@/components/MidiInteropPanel";
 import {
@@ -40,9 +42,11 @@ import {
   type DeviceConnection,
   type DeviceData,
   type DevicePathEntry,
+  type DeviceReference,
 } from "@/lib/api";
 
 const POLL_MS = 1500;
+const ALL_DEVICES = { query: "", support: "" };
 
 function isSynthetic(deviceType: string): boolean {
   return deviceType.startsWith("synthetic");
@@ -73,6 +77,16 @@ function supportsDiscovery(entry: DeviceCatalogEntry | null): boolean {
     !IMPORT_PROVIDERS.has(entry.device_type);
 }
 
+/** Link a model only to the browser transports that both the catalogue and this app support. */
+function pairingOptions(entry: DeviceCatalogEntry, plugins: SensorPluginDescriptor[]) {
+  if (entry.integration !== "adapter_implemented_unqualified") return [];
+  return plugins.filter(plugin =>
+    plugin.catalogueTypes?.includes(entry.device_type) && entry.paths?.some(path =>
+      path.transport === plugin.transport && path.status === "adapter_implemented_unqualified"
+    ),
+  );
+}
+
 function unavailableConnectionMessage(entry: DeviceCatalogEntry): string {
   const provider = importProvider(entry);
   if (provider) {
@@ -80,6 +94,9 @@ function unavailableConnectionMessage(entry: DeviceCatalogEntry): string {
   }
   if (entry.device_type === "emotibit" && entry.integration === "not_integrated") {
     return "Live EmotiBit connections are disabled. The backend can replay audited channels from existing files after a version check.";
+  }
+  if (entry.device_type === "movesense_hr2" || entry.device_type === "movesense_flash") {
+    return `FLUCTARA can decode ${entry.display_name} frames. Browser pairing for Movesense GSP is unavailable.`;
   }
   return `${entry.display_name} cannot be connected from this app yet.`;
 }
@@ -89,18 +106,6 @@ const STATUS_LABEL: Record<DevicePathEntry["status"], string> = {
   adapter_implemented_unqualified: honestStatusLabel("adapter_implemented_unqualified"),
   operator_access_required: "Needs operator access",
   not_integrated: "Not integrated",
-};
-
-const TRANSPORT_LABEL: Record<string, string> = {
-  synthetic: "Generated on the server",
-  brainflow_local: "Local installation (BrainFlow)",
-  web_bluetooth: "Browser Bluetooth",
-  web_serial: "Browser serial port",
-  emotiv_cortex_local: "Emotiv Cortex app",
-  cloud_oauth: "Vendor cloud account",
-  vendor_sdk: "Vendor SDK",
-  companion_app: "Companion app",
-  none: "No known path",
 };
 
 /** A descriptor can back a connection only while the device is present or degraded. */
@@ -232,7 +237,7 @@ function SourceInput({ field, busy, target, setTarget }: {
         disabled={busy}
         value={target}
         onChange={(event) => setTarget(event.target.value)}
-        className="mt-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
+        className="mt-1 w-full min-w-0 max-w-sm rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground placeholder:text-muted"
       />
     </label>
   );
@@ -279,7 +284,7 @@ function DeviceSourceConnection({
             disabled={busy}
             value={target}
             onChange={(event) => setTarget(event.target.value)}
-            className="mt-1 w-full max-w-sm rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
+            className="mt-1 w-full min-w-0 max-w-sm rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground placeholder:text-muted"
           />
           {invalidMac && (
             <p id="enophone-error" role="status">
@@ -387,6 +392,61 @@ export default function DevicesPage() {
   return <DeviceWorkspace key={user.id} accountId={user.id} />;
 }
 
+/** State the signal rate or import provider and the number of inputs shown on one card. */
+function modelSummary(device: DeviceCatalogEntry): string {
+  const provider = importProvider(device);
+  const mode = CALLIBRI_MODES.get(device.device_type);
+  const rate = samplingLabel(device);
+  const parts = [device.category];
+  if (provider) parts.push(`${provider} sync only`);
+  else if (rate) parts.push(rate);
+  if (mode) parts.push(`1 ${mode} channel`);
+  else if (device.eeg_channels?.length) parts.push(`${device.eeg_channels.length} ch`);
+  return parts.join(" · ");
+}
+
+/** Explain each path and link to matching browser controls without opening a device. */
+function DevicePaths({ entry, plugins, physicalConnectable }: {
+  entry: DeviceCatalogEntry;
+  plugins: SensorPluginDescriptor[];
+  physicalConnectable: boolean;
+}) {
+  const browserControls = pairingOptions(entry, plugins);
+  return (
+    <>
+      {entry.paths && entry.paths.length > 0 && (
+        <ul aria-label={`${entry.display_name} connection paths`} className="mt-4 space-y-1 text-sm">
+          {entry.paths.map((path) => (
+            <li key={path.transport} className="text-muted">
+              <span className="text-foreground">{transportLabel(path.transport)}</span>
+              {" · "}
+              {STATUS_LABEL[path.status]}. {path.requirement}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {browserControls.length > 0 && (
+        <div className="mt-4 text-sm">
+          <p>Check browser support below. Choose Pair when you are ready to connect.</p>
+          {browserControls.map(plugin => (
+            <a key={plugin.pluginId} href={`#${sensorControlId(plugin)}`}
+              className="flex min-h-11 items-center text-accent underline underline-offset-4">
+              Show pairing controls for {plugin.displayName}
+            </a>
+          ))}
+        </div>
+      )}
+
+      {!isSynthetic(entry.device_type) && !physicalConnectable && !browserControls.length && (
+        <p className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
+          {unavailableConnectionMessage(entry)}
+        </p>
+      )}
+    </>
+  );
+}
+
 /** Remount the device controls, streams and pending requests together on account changes. */
 function DeviceWorkspace({ accountId }: { accountId: string }) {
   const delivery = useSyncExternalStore(
@@ -401,6 +461,10 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
   const { activeMidiAudioSlot, activeAudioLevelCeiling } = midiAudioTarget(compiledAudioSlot, protocolAudioSlot);
 
   const [catalog, setCatalog] = useState<DeviceCatalogEntry[]>([]);
+  const [reference, setReference] = useState<DeviceReference>();
+  const [plugins] = useState(listSensorPlugins);
+  const [filters, setFilters] = useState(ALL_DEVICES);
+  const catalogue = useRef<HTMLElement>(null);
   const [catalogState, setCatalogState] = useState<CatalogLoadState>("loading");
   const [connections, showConnections, removeConnection] = useSignalExpiry();
   const [data, setData] = useState<DeviceData | null>(null);
@@ -446,12 +510,14 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
         setError(null);
         setBusy(false);
         setCatalog(c.devices);
+        setReference(c.reference);
         setCatalogState("loaded");
         return refresh();
       })
       .catch((e) => {
         if (accountEpochRef.current !== accountEpoch) return;
         setCatalog([]);
+        setReference(undefined);
         setCatalogState("error");
         setError(failureText(e, "Could not load devices"));
       });
@@ -482,13 +548,15 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
   const rate = Number(selectedEntry?.category === "hr" ? bpm : freq);
   const invalidRate = !Number.isFinite(rate) || rate <= 0;
 
-  const selectDevice = (type: string) => {
+  const selectDevice = useCallback((type: string | null) => {
+    // A new filter can remove the map's return target even with no device selected.
+    setInspection(undefined);
     if (selected === type) return;
     setSelected(type);
     setDescriptorId("");
     setApproved(null);
     setDescriptors([]);
-  };
+  }, [selected]);
 
   useEffect(() => {
     if (!physicalConnectable) return;
@@ -525,6 +593,28 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
     }
   };
 
+  // Each physical input belongs to the descriptor whose consent was checked.
+  // Synthetic rates never travel with device settings.
+  const connectSelected = (
+    entry: DeviceCatalogEntry,
+    settings: Pick<ConnectDeviceBody,
+      "serial_port" | "mac_address" | "lsl_stream_name" | "brainflow_exg_montage"> = {},
+  ) => {
+    const device_type = entry.device_type;
+    if (chosen) {
+      void connect({
+        ...settings,
+        device_type,
+        discovery_device_id: chosen.descriptor_id,
+        allow_unqualified_device: allowUnqualified,
+      });
+    } else if (entry.category === "hr") {
+      void connect({ device_type, hr_bpm: rate });
+    } else {
+      void connect({ device_type, eeg_frequency_hz: rate });
+    }
+  };
+
   const disconnect = useCallback(
     async (deviceId: string) => {
       const accountEpoch = accountEpochRef.current;
@@ -544,6 +634,54 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
     [refresh, removeConnection],
   );
 
+  const renderCard = useCallback((d: DeviceCatalogEntry, board: ReactNode, sites: readonly SensorySiteSpec[]) => {
+    const on = selected === d.device_type;
+    return (
+      <div key={d.device_type} className={`flex flex-col rounded-xl border transition-colors ${
+        on ? "border-accent bg-surface-2" : "border-border bg-surface hover:border-accent/50"
+      }`}>
+        <button
+          type="button"
+          aria-pressed={on}
+          onClick={() => selectDevice(d.device_type)}
+          className="flex-1 rounded-xl p-4 text-left"
+        >
+          <span className="block font-medium">{d.display_name}</span>
+          <span className="mt-1 block text-xs text-muted">{modelSummary(d)}</span>
+          {d.integration && (
+            <span className="mt-1 block text-xs text-muted">{STATUS_LABEL[d.integration]}</span>
+          )}
+          {board}
+        </button>
+        {catalogState === "loaded" && sites.length > 0 && (
+          <div role="group" aria-label={`Map sites for ${d.display_name}`}
+            className="px-4 flex flex-wrap items-center gap-x-3 border-t border-border text-xs">
+            <span className="font-semibold uppercase tracking-wide text-muted">Map</span>
+            {sites.map(site => (
+              <button key={site.id} type="button"
+                className="min-h-11 text-left font-medium text-accent underline underline-offset-4 hover:text-foreground"
+                onClick={event => {
+                  const origin = event.currentTarget;
+                  setInspection({
+                    owner: accountId,
+                    deviceType: d.device_type,
+                    siteId: site.id,
+                    returnToCard() {
+                      setInspection(undefined);
+                      origin.focus({ preventScroll: true });
+                      origin.scrollIntoView?.({ block: "center" });
+                    },
+                  });
+                }}>
+                {site.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }, [accountId, catalogState, selectDevice, selected]);
+
   return (
     <div className="flex-1">
       <AppHeader />
@@ -555,212 +693,128 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
         </p>
 
         {error && (
-          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 border-l-4 border-l-red-500 bg-red-500/10 px-4 py-2 text-sm text-foreground">
             {error}
           </p>
         )}
 
-        <section className="mt-6">
+        <section className="mt-6" ref={catalogue}>
           <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
             Catalogue
           </h3>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            {catalog.map((d) => {
-              const on = selected === d.device_type;
-              const provider = importProvider(d);
-              const mode = CALLIBRI_MODES.get(d.device_type);
-              const sites = SENSORY_SITE_SPECS.filter(site => site.catalogueDeviceTypes.includes(d.device_type));
-              return (
-                <div key={d.device_type} className={`flex flex-col rounded-xl border transition-colors ${
-                  on ? "border-accent bg-surface-2" : "border-border bg-surface hover:border-accent/50"
-                }`}>
-                  <button
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => selectDevice(d.device_type)}
-                    className="flex-1 rounded-xl p-4 text-left"
-                  >
-                    <p className="font-medium">{d.display_name}</p>
-                    <p className="mt-1 text-xs text-muted">
-                      {d.category}
-                      {provider ? ` · ${provider} sync only` : d.sample_rate > 0 ? ` · ${d.sample_rate} Hz` : ""}
-                      {mode ? ` · 1 ${mode} channel` : d.eeg_channels?.length ? ` · ${d.eeg_channels.length} ch` : ""}
-                    </p>
-                    {d.integration && (
-                      <p className="mt-1 text-xs text-muted">{STATUS_LABEL[d.integration]}</p>
-                    )}
-                  </button>
-                  {catalogState === "loaded" && sites.length > 0 && (
-                    <div role="group" aria-label={`Map sites for ${d.display_name}`}
-                      className="px-4 flex flex-wrap items-center gap-x-3 border-t border-border text-xs">
-                      <span className="font-semibold uppercase tracking-wide text-muted">Map</span>
-                      {sites.map(site => (
-                        <button key={site.id} type="button"
-                          className="min-h-11 text-left font-medium text-accent underline underline-offset-4 hover:text-foreground"
-                          onClick={event => {
-                            const origin = event.currentTarget;
-                            setInspection({
-                              owner: accountId,
-                              deviceType: d.device_type,
-                              siteId: site.id,
-                              returnToCard() {
-                                setInspection(undefined);
-                                origin.focus({ preventScroll: true });
-                                origin.scrollIntoView?.({ block: "center" });
-                              },
-                            });
-                          }}>
-                          {site.label}
-                        </button>
+          <DeviceCatalogue
+            devices={catalog}
+            reference={reference}
+            selected={selected}
+            filters={filters}
+            onChange={next => {
+              setFilters(next);
+              selectDevice(null);
+            }}
+            renderCard={renderCard}
+          >
+            {selectedEntry && (
+              <DevicePaths entry={selectedEntry} plugins={plugins} physicalConnectable={physicalConnectable} />
+            )}
+
+            {selectedEntry && physicalConnectable && !chosen && (
+              <p className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
+                No discovered {selectedEntry.display_name} is available on the server. For a server
+                connection, attach the device to the machine running FLUCTARA and run discovery.
+              </p>
+            )}
+
+            {selectedEntry && (isSynthetic(selectedEntry.device_type) || chosen) && (
+              <div className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4">
+                {chosen && (
+                  <label className="text-sm text-muted">
+                    <span className="block">Discovered device</span>
+                    <select
+                      value={chosen.descriptor_id}
+                      onChange={(e) => {
+                        setDescriptorId(e.target.value);
+                        setApproved(null);
+                      }}
+                      aria-label="Discovered device"
+                      className="mt-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-foreground"
+                    >
+                      {matching.map((descriptor) => (
+                        <option key={descriptor.descriptor_id} value={descriptor.descriptor_id}>
+                          {descriptor.identity.model_name ?? descriptor.identity.runtime_device_id} ({descriptor.state})
+                        </option>
                       ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {selectedEntry && selectedEntry.paths && selectedEntry.paths.length > 0 && (
-            <ul aria-label={`${selectedEntry.display_name} connection paths`} className="mt-4 space-y-1 text-sm">
-              {selectedEntry.paths.map((path) => (
-                <li key={path.transport} className="text-muted">
-                  <span className="text-foreground">{TRANSPORT_LABEL[path.transport] ?? path.transport}</span>
-                  {" · "}
-                  {STATUS_LABEL[path.status]}. {path.requirement}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {selectedEntry && !isSynthetic(selectedEntry.device_type) && !physicalConnectable && (
-            <p className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
-              {unavailableConnectionMessage(selectedEntry)}
-            </p>
-          )}
-
-          {selectedEntry && physicalConnectable && !chosen && (
-            <p className="mt-4 rounded-xl border border-border bg-surface p-4 text-sm text-muted">
-              No discovered {selectedEntry.display_name} is available. The device must be attached to the
-              installation running the FLUCTARA server and discovered before it can connect.
-            </p>
-          )}
-
-          {selectedEntry && (isSynthetic(selectedEntry.device_type) || chosen) && (
-            <div className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4">
-              {chosen && (
-                <label className="text-sm text-muted">
-                  <span className="block">Discovered device</span>
-                  <select
-                    value={chosen.descriptor_id}
-                    onChange={(e) => {
-                      setDescriptorId(e.target.value);
-                      setApproved(null);
-                    }}
-                    aria-label="Discovered device"
-                    className="mt-1 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-foreground"
-                  >
-                    {matching.map((descriptor) => (
-                      <option key={descriptor.descriptor_id} value={descriptor.descriptor_id}>
-                        {descriptor.identity.model_name ?? descriptor.identity.runtime_device_id} ({descriptor.state})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {chosen && chosen.identity.unknown_device && (
-                <label className="flex items-center gap-2 text-sm text-muted">
-                  <input
-                    type="checkbox"
-                    checked={allowUnqualified}
-                    onChange={(e) => setApproved(e.target.checked ? chosen : null)}
+                    </select>
+                  </label>
+                )}
+                {chosen && chosen.identity.unknown_device && (
+                  <label className="flex items-center gap-2 text-sm text-muted">
+                    <input
+                      type="checkbox"
+                      checked={allowUnqualified}
+                      onChange={(e) => setApproved(e.target.checked ? chosen : null)}
+                    />
+                    Use this unrecognised device without qualification
+                  </label>
+                )}
+                {isSynthetic(selectedEntry.device_type) &&
+                  (selectedEntry.category === "hr" ? (
+                    <label className="text-sm text-muted">
+                      <span className="block">Heart rate (BPM)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        aria-invalid={invalidRate}
+                        value={bpm}
+                        onChange={(e) => setBpm(e.target.value)}
+                        aria-label="Heart rate"
+                        className="mt-1 w-28 rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
+                      />
+                    </label>
+                  ) : (
+                    <label className="text-sm text-muted">
+                      <span className="block">Dominant frequency (Hz)</span>
+                      <input
+                        type="number"
+                        step="any"
+                        aria-invalid={invalidRate}
+                        value={freq}
+                        onChange={(e) => setFreq(e.target.value)}
+                        aria-label="Dominant frequency"
+                        className="mt-1 w-28 rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
+                      />
+                    </label>
+                  ))}
+                {isSynthetic(selectedEntry.device_type) && invalidRate && (
+                  <p role="alert" className="border-l-4 border-red-500 pl-2 text-sm font-medium text-foreground">Enter a number greater than zero.</p>
+                )}
+                {chosen && source ? (
+                  <DeviceSourceConnection
+                    key={`${accountId}:${selected}:${chosen.descriptor_id}`}
+                    {...source}
+                    name={selectedEntry.display_name}
+                    busy={busy}
+                    onConnect={params => connectSelected(selectedEntry, params)}
                   />
-                  Use this unrecognised device without qualification
-                </label>
-              )}
-              {isSynthetic(selectedEntry.device_type) &&
-                (selectedEntry.category === "hr" ? (
-                  <label className="text-sm text-muted">
-                    <span className="block">Heart rate (BPM)</span>
-                    <input
-                      type="number"
-                      step="any"
-                      aria-invalid={invalidRate}
-                      value={bpm}
-                      onChange={(e) => setBpm(e.target.value)}
-                      aria-label="Heart rate"
-                      className="mt-1 w-28 rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
-                    />
-                  </label>
+                ) : chosen && (sharedBoard || selectedEntry.paths?.some(({ transport }) => transport === "brainflow_local")) ? (
+                  <BrainFlowMontageEditor
+                    key={`${accountId}:${selectedEntry.device_type}:${chosen.descriptor_id}`}
+                    device={selectedEntry.display_name}
+                    busy={busy}
+                    shared={sharedBoard}
+                    onConnect={settings => connectSelected(selectedEntry, settings)}
+                  />
                 ) : (
-                  <label className="text-sm text-muted">
-                    <span className="block">Dominant frequency (Hz)</span>
-                    <input
-                      type="number"
-                      step="any"
-                      aria-invalid={invalidRate}
-                      value={freq}
-                      onChange={(e) => setFreq(e.target.value)}
-                      aria-label="Dominant frequency"
-                      className="mt-1 w-28 rounded-lg border border-border bg-surface-2 px-3 py-1.5 font-mono text-foreground"
-                    />
-                  </label>
-                ))}
-              {isSynthetic(selectedEntry.device_type) && invalidRate && (
-                <p role="alert" className="text-sm text-red-400">Enter a number greater than zero.</p>
-              )}
-              {chosen && source ? (
-                <DeviceSourceConnection
-                  key={`${accountId}:${selected}:${chosen.descriptor_id}`}
-                  {...source}
-                  name={selectedEntry.display_name}
-                  busy={busy}
-                  onConnect={(params) =>
-                    void connect({
-                      device_type: selectedEntry.device_type,
-                      discovery_device_id: chosen.descriptor_id,
-                      allow_unqualified_device: allowUnqualified,
-                      ...params,
-                    })
-                  }
-                />
-              ) : chosen && (sharedBoard || selectedEntry.paths?.some(({ transport }) => transport === "brainflow_local")) ? (
-                <BrainFlowMontageEditor
-                  key={`${accountId}:${selectedEntry.device_type}:${chosen.descriptor_id}`}
-                  device={selectedEntry.display_name}
-                  busy={busy}
-                  shared={sharedBoard}
-                  onConnect={settings =>
-                    void connect({
-                      device_type: selectedEntry.device_type,
-                      discovery_device_id: chosen.descriptor_id,
-                      allow_unqualified_device: allowUnqualified,
-                      ...settings,
-                    })
-                  }
-                />
-              ) : (
-                <button
-                  onClick={() =>
-                    void connect(
-                      chosen
-                        ? {
-                            device_type: selectedEntry.device_type,
-                            discovery_device_id: chosen.descriptor_id,
-                            allow_unqualified_device: allowUnqualified,
-                          }
-                        : selectedEntry.category === "hr"
-                          ? { device_type: selectedEntry.device_type, hr_bpm: rate }
-                          : { device_type: selectedEntry.device_type, eeg_frequency_hz: rate },
-                    )
-                  }
-                  disabled={busy || (!chosen && invalidRate)}
-                  className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
-                >
-                  {busy ? "Connecting…" : `Connect ${selectedEntry.display_name}`}
-                </button>
-              )}
-            </div>
-          )}
+                  <button
+                    onClick={() => connectSelected(selectedEntry)}
+                    disabled={busy || (!chosen && invalidRate)}
+                    className="rounded-full bg-gradient-to-r from-accent to-accent-2 px-6 py-2 text-sm font-medium text-white disabled:opacity-50"
+                  >
+                    {busy ? "Connecting…" : `Connect ${selectedEntry.display_name}`}
+                  </button>
+                )}
+              </div>
+            )}
+          </DeviceCatalogue>
         </section>
 
         <section className="mt-8">
@@ -803,9 +857,15 @@ function DeviceWorkspace({ accountId }: { accountId: string }) {
           busSnapshot={busSnapshot}
           audioPlaying={compiledAudioSlot.playing || protocolAudioSlot.playing}
           audioArmed={Boolean(compiledAudioSlot.src || protocolAudioSlot.src)}
-          onSelectDeviceType={selectDevice}
+          onSelectDeviceType={type => {
+            setFilters(ALL_DEVICES);
+            selectDevice(type);
+            requestAnimationFrame(() => {
+              catalogue.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')?.focus();
+            });
+          }}
         />
-        <BrowserSensorBusPanel onSnapshotChange={setBusSnapshot} />
+        <BrowserSensorBusPanel plugins={plugins} onSnapshotChange={setBusSnapshot} />
         <MidiInteropPanel
           compiledSession={activeCompiledSession}
           activeAudioSlot={activeMidiAudioSlot}

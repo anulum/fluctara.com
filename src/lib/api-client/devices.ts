@@ -25,7 +25,7 @@ export interface DevicePathEntry {
   requirement: string;
 }
 
-/** A biosignal device the backend can talk to (real hardware or a synthetic source). */
+/** Catalogue entries include import sources, simulations and models without a live adapter. */
 export interface DeviceCatalogEntry {
   /** Catalogue identifier of the device type, for example `muse_2` or `synthetic_eeg`. */
   device_type: string;
@@ -162,10 +162,65 @@ export interface ConnectDeviceBody {
   brainflow_exg_montage?: BrainFlowExgChannel[];
 }
 
+/** Dated access conditions shared by models using the same interface. */
+export interface DeviceAccessProfile {
+  /** Manufacturer, platform or signal family. */
+  title: string;
+  /** Exact device types in the catalogue that these conditions apply to. */
+  devices: string[];
+  /** Published interface and limits on the available signals. */
+  protocol: string;
+  /** Vendor login or local prerequisites. */
+  account: string;
+  /** Applicable licensing or access conditions. */
+  terms: string;
+  /** Product status at the time of review. */
+  availability: string;
+  /** Regional availability and gaps in the evidence. */
+  regions: string;
+  /** Reviewed source labels and destinations. */
+  sources: Record<string, string>;
+}
+
+/** A BrainFlow board can have a file reader without a live device adapter. */
+export interface DeviceRecordingBoard {
+  /** Non-negative board identifier used by the recording format. */
+  board_id: number;
+  /** Display name for the device or the original recording format. */
+  display_name: string;
+  /** Corresponding catalogue entry, or null for a layout outside the catalogue. */
+  device_type: string | null;
+  /** The installed server has a local adapter. Hardware qualification is separate. */
+  local_adapter: boolean;
+  /** The Python interface can load an existing recording of this layout. */
+  file_replay: boolean;
+}
+
+/** Optional device guide shipped alongside the catalogue by recent servers. */
+export interface DeviceReference {
+  /** Version used to interpret the evidence fields. */
+  schema: "fluctara.device-reference.v1";
+  /** ISO calendar date of the source review. */
+  checked_on: string;
+  /** Model-specific connection requirements. */
+  profiles: DeviceAccessProfile[];
+  /** Versioned local capture and file replay capabilities by board ID. */
+  brainflow: {
+    /** Driver version used when reviewing the available paths. */
+    version: string;
+    /** Upstream reference for board names and layouts. */
+    source: string;
+    /** Original board IDs, including entries without a live capture route. */
+    boards: DeviceRecordingBoard[];
+  };
+}
+
 /** The device catalogue. */
 export interface DeviceCatalog {
   /** Every catalogued device with its paths and integration status. */
   devices: DeviceCatalogEntry[];
+  /** Absent from older servers. The guide does not grant access to any device. */
+  reference?: DeviceReference;
 }
 
 /** The caller's open device connections. */

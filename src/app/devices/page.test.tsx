@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeviceConnection } from "@/lib/api";
+import { adoptSessionDelivery } from "@/lib/session-delivery";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const authState = vi.hoisted(() => ({
@@ -65,6 +66,16 @@ const CATALOG = {
       ],
     },
     {
+      device_type: "generic_ble_hr", category: "hr", display_name: "Bluetooth HR",
+      sample_rate: 0, eeg_channels: [], integration: "adapter_implemented_unqualified", server_connectable: false,
+      paths: [{ transport: "web_bluetooth", status: "adapter_implemented_unqualified", requirement: "Heart Rate Service (0x180D)." }],
+    },
+    {
+      device_type: "movesense_flash", category: "hr", display_name: "Movesense Flash",
+      sample_rate: 250, eeg_channels: [], integration: "not_integrated", server_connectable: false,
+      paths: [{ transport: "web_bluetooth", status: "not_integrated", requirement: "Movesense GSP decoder only." }],
+    },
+    {
       device_type: "polar_h10", category: "hr", display_name: "Polar H10", sample_rate: 0, eeg_channels: [],
       integration: "not_integrated", server_connectable: false,
       paths: [{ transport: "quantum_link", status: "not_integrated", requirement: "Nothing exists." }],
@@ -116,7 +127,10 @@ beforeEach(() => {
   });
   apiMock.disconnectDevice.mockReset().mockResolvedValue({ status: "disconnected" });
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  adoptSessionDelivery(null);
+});
 
 describe("DevicesPage", () => {
   it("redirects to /login when there is no user", () => {
@@ -185,6 +199,26 @@ describe("DevicesPage", () => {
       device_type: "synthetic_hr",
       hr_bpm: 72,
     });
+  });
+
+  it("points at the matching browser control and distinguishes protocol decoders", async () => {
+    const user = userEvent.setup();
+    render(<DevicesPage />);
+    await user.click(await screen.findByRole("button", { name: /^Bluetooth HR/ }));
+    const link = screen.getByRole("link", { name: /Show pairing controls for BLE Heart Rate/ });
+    const panel = screen.getByRole("group", { name: /^BLE Heart Rate/ });
+    expect(link).toHaveAttribute("href", `#${panel.id}`);
+    expect(panel).toHaveAttribute("tabindex", "-1");
+    expect(screen.queryByText(/Bluetooth HR cannot be connected/)).not.toBeInTheDocument();
+
+    const flash = screen.getByRole("button", { name: /^Movesense Flash/ });
+    expect(flash).toHaveTextContent("Nominal ECG sampling 250 Hz");
+    await user.click(flash);
+    expect(screen.getByText(/FLUCTARA can decode Movesense Flash frames/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Show pairing/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Muse 2/ }));
+    expect(screen.queryByRole("link", { name: /^Show pairing/ })).not.toBeInTheDocument();
+    expect(apiMock.connectDevice).not.toHaveBeenCalled();
   });
 
   it("explains why a device without an adapter cannot connect", async () => {
@@ -359,6 +393,7 @@ describe("DevicesPage", () => {
   // C1 uses real discovery and synthetic connections. The page fixture also lets us
   // switch accounts synchronously while the second catalogue is unavailable.
   it("clears connections, device selection and permission before another account loads", async () => {
+    adoptSessionDelivery("1");
     apiMock.deviceStatus.mockResolvedValueOnce({ connections: { abc: CONN } });
     apiMock.capabilities.mockResolvedValue([
       descriptor("muse_2", "present", "same_id", "Personal headset", true),
@@ -375,6 +410,13 @@ describe("DevicesPage", () => {
     expect(screen.queryByRole("button", { name: "Disconnect" })).toBeNull();
     expect(screen.queryByLabelText(label)).toBeNull();
     await user.click(await screen.findByRole("button", { name: /^Muse 2/ }));
+    expect(await screen.findByLabelText(label)).not.toBeChecked();
+    await user.click(screen.getByLabelText(label));
+    expect(screen.getByLabelText(label)).toBeChecked();
+    // A filter change also ends the selection, even when the model still matches.
+    await user.type(screen.getByRole("searchbox", { name: "Search devices" }), "muse");
+    expect(screen.queryByLabelText(label)).toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Muse 2/ }));
     expect(await screen.findByLabelText(label)).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Connect Muse 2" }));
     expect(apiMock.connectDevice).toHaveBeenCalledWith({
@@ -1316,8 +1358,18 @@ describe("DevicesPage", () => {
     expect(scalpMarker).toHaveAttribute("data-live-state", "simulated");
     expect(scalpMarker).toHaveAttribute("data-status", "adapter_implemented_unqualified");
 
+    const search = screen.getByRole("searchbox", { name: "Search devices" });
+    await user.type(search, "polar");
+    expect(screen.queryByRole("button", { name: /^Muse 2/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Focus muse_2 in catalogue" }));
-    expect(screen.getByRole("button", { name: /^Muse 2/ })).toHaveAttribute("aria-pressed", "true");
+    expect(search).toHaveValue("");
+    const model = screen.getByRole("button", { name: /^Muse 2/ });
+    expect(model).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => expect(model).toHaveFocus());
+    await user.type(search, "polar");
+    expect(screen.queryByRole("region", { name: "Details for Muse 2" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("button", { name: /^Muse 2/ })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("keeps sensory body map statuses unconfirmed while catalogue loads and when loading fails", async () => {
@@ -1367,6 +1419,12 @@ it("visits multiple Muse sites and returns focus without choosing a new connecti
   await user.click(within(explorer).getByRole("button", { name: "Back to device" }));
   expect(origin).toHaveFocus();
   expect(screen.getByRole("button", { name: /^Muse 2/ })).toHaveAttribute("aria-pressed", "false");
+
+  await user.click(origin);
+  expect(screen.getByRole("button", { name: "Back to device" })).toBeInTheDocument();
+  await user.type(screen.getByRole("searchbox", { name: "Search devices" }), "polar");
+  expect(origin).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Back to device" })).not.toBeInTheDocument();
 });
 
 it("keeps independent sensor markers until each signal expires during a poll failure", async () => {

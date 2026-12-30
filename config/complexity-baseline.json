@@ -56,7 +56,7 @@
   "src/app/cosmos/SkyView.tsx:SkyView": 25,
   "src/app/cosmos/page.tsx:CosmosPage": 27,
   "src/app/cosmos/sky-chart.ts:spreadLongitudes": 11,
-  "src/app/devices/page.tsx:DeviceWorkspace": 47,
+  "src/app/devices/page.tsx:DeviceWorkspace": 42,
   "src/app/evidence/claims/page.tsx:AccountClaims": 12,
   "src/app/evs/page.tsx:EVSContent": 17,
   "src/app/login/page.tsx:LoginPage": 22,

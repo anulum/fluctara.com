@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { landmark } from "../../src/components/devices/sensory-density";
-import type { DeviceCatalogEntry } from "../../src/lib/api";
+import type { DeviceCatalog, DeviceCatalogEntry } from "../../src/lib/api";
 import { FEEDBACK_LOOP_SPECS, SENSORY_SITE_SPECS } from "../../src/lib/sensory-body-map-data";
 
 interface Directory {
@@ -77,6 +77,188 @@ test("all directory sites and feedback endpoints resolve to the same anatomy", (
   const published = directory.guide.device_directory.flatMap(device =>
     device.site_ids.map(id => [device.device_type, id]));
   expect(pairs.sort()).toEqual(published.sort());
+});
+
+async function checkBrowserControls(page: Page, devices: DeviceCatalogEntry[]) {
+  const catalogue = page.getByRole("heading", { name: "Catalogue", exact: true }).locator("..");
+  const cards = catalogue.locator("button[aria-pressed]");
+  const sensorBus = page.getByRole("region", { name: "Browser sensor bus" });
+  const opened: string[] = [];
+  page.on("websocket", socket => {
+    const path = new URL(socket.url()).pathname;
+    if (path.endsWith("/ws/devices")) opened.push(path);
+  });
+  const formats = sensorBus.getByText("Interfaces and signal formats", { exact: true });
+  await formats.press("Enter");
+  const rates = sensorBus.getByRole("listitem").filter({ hasText: "Polar H10" });
+  await expect(rates).toBeVisible();
+  await expect(rates).toContainText("ECG at 130 Hz and acceleration at 200 Hz");
+  await formats.press("Enter");
+  await expect(rates).toHaveCount(0);
+  const targets: Record<string, RegExp[]> = {
+    generic_ble_hr: [/^BLE Heart Rate/],
+    generic_ble_plx: [/^BLE Pulse Oximeter/],
+    generic_ble_thermometer: [/^BLE Health Thermometer/],
+    polar_h10: [/^Polar H10 PMD/],
+    polar_verity: [/^Polar Verity Sense PMD/],
+    muse_2: [/^Muse 2 \/ S/],
+    muse_s: [/^Muse 2 \/ S/],
+    openbci_cyton: [/^OpenBCI Cyton 8-ch \(WebSerial/, /^OpenBCI Cyton 8-ch \(WebUSB/],
+    openbci_cyton_daisy: [/^OpenBCI Cyton\+Daisy 16-ch \(WebSerial/, /^OpenBCI Cyton\+Daisy 16-ch \(WebUSB/],
+    openbci_ganglion: [/^OpenBCI Ganglion/],
+    movesense_hr2: [],
+    movesense_flash: [],
+  };
+  for (const [type, expected] of Object.entries(targets)) {
+    const index = devices.findIndex(model => model.device_type === type);
+    expect(index, type).toBeGreaterThanOrEqual(0);
+    await cards.nth(index).press("Enter");
+    const name = devices[index].display_name;
+    const detail = catalogue.getByRole("region", { name: "Details for " + name, exact: true });
+    const links = detail.getByRole("link", { name: /^Show pairing controls for/ });
+    await expect(links).toHaveCount(expected.length);
+    await expect(detail).not.toContainText("cannot be connected from this app");
+    if (!expected.length) await expect(detail).toContainText("FLUCTARA can decode " + name + " frames.");
+    for (const [i, label] of expected.entries()) {
+      const target = sensorBus.getByRole("group", { name: label });
+      await links.nth(i).press("Enter");
+      await expect(target).toBeFocused();
+      await expect(target.getByRole("button", { name: /^Pair / })).toBeVisible();
+    }
+  }
+  expect(opened).toEqual([]);
+}
+
+test("read device requirements and replay-only layouts without connecting", async ({ page }) => {
+  const session = JSON.parse(readFileSync("output/playwright/chains-c1-state.json", "utf8"));
+  await page.context().addCookies([
+    { name: "fl_access", value: session.operator.token, url: session.app_origin },
+    { name: "fl_csrf", value: session.operator.csrf, url: session.app_origin },
+  ]);
+  const writes: string[] = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith("/api/v1/devices/") && !["GET", "OPTIONS"].includes(request.method())) {
+      writes.push(path);
+    }
+  });
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const response = page.waitForResponse("**/api/v1/devices/catalog");
+  await page.goto("/devices/");
+  const catalogue = await response;
+  expect(catalogue.status()).toBe(200);
+  const { devices, reference }: DeviceCatalog = await catalogue.json();
+  expect(reference?.schema).toBe("fluctara.device-reference.v1");
+  if (!reference) throw new Error("The test server must supply the dated device reference");
+  const { profiles, brainflow } = reference;
+  expect(profiles.flatMap(p => p.devices).sort()).toEqual(devices.map(d => d.device_type).sort());
+  const published = publicDirectory().guide.device_directory;
+  expect(published.map(d => d.device_type).sort()).toEqual(devices.map(d => d.device_type).sort());
+  const search = page.getByRole("searchbox", { name: "Search devices or board IDs" });
+  const filter = page.getByRole("combobox", { name: "BrainFlow support" });
+  await expect(search).toBeVisible();
+  const directory = page.getByRole("heading", { name: "Catalogue", exact: true }).locator("..");
+  const cards = directory.locator("button[aria-pressed]");
+  await expect(cards).toHaveCount(devices.length);
+  const seen = await cards.allTextContents();
+  for (const [model, label] of [
+    ["polar_h10", "Nominal ECG sampling 130 Hz"],
+    ["polar_verity", "Nominal PPG sampling 55 Hz"],
+    ["movesense_hr2", "Nominal ECG sampling 250 Hz"],
+    ["movesense_flash", "Nominal ECG sampling 250 Hz"],
+  ]) {
+    const index = devices.findIndex(device => device.device_type === model);
+    expect(seen[index], model).toContain(label);
+  }
+  const statuses = {
+    simulated_unqualified: "Simulated",
+    adapter_implemented_unqualified: "Adapter ready · hardware unverified",
+    operator_access_required: "Needs operator access",
+    not_integrated: "Not integrated",
+  };
+  for (const [index, device] of devices.entries()) {
+    if (!device.integration) throw new Error(`Missing integration status for ${device.device_type}`);
+    expect(seen[index]).toContain(device.display_name);
+    expect(seen[index], device.device_type).toContain(statuses[device.integration]);
+  }
+  const extra = page.getByRole("region", { name: "Other board layouts" });
+  const layouts = extra.getByRole("listitem");
+  const unmapped = brainflow.boards.filter(board => board.device_type === null);
+  await expect(layouts).toHaveCount(unmapped.length);
+  await expect(extra.getByRole("button")).toHaveCount(0);
+  const rows = await layouts.allTextContents();
+  for (const board of brainflow.boards) {
+    const label = board.local_adapter ? "Local adapter and file replay"
+      : board.file_replay ? "File replay only" : "No local adapter or file replay";
+    const note = `ID ${board.board_id} ${label}`;
+    if (board.device_type === null) {
+      const row = rows[unmapped.indexOf(board)];
+      expect(row).toContain(board.display_name);
+      expect(row).toContain(note);
+    } else {
+      const index = devices.findIndex(model => model.device_type === board.device_type);
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(seen[index], board.display_name).toContain(note);
+    }
+  }
+  for (const query of ["Polar H10", "H10 chest ECG", "R-R H10", "H10 Browser Bluetooth"]) {
+    await search.fill(query);
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toContainText("Polar H10");
+    await expect(directory.getByRole("button", { name: "Chest ECG & R–R" })).toBeVisible();
+  }
+  await search.fill("Verity PPG");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Polar Verity Sense");
+  await search.fill("H10 Scalp EEG");
+  await expect(cards).toHaveCount(0);
+  await search.clear();
+  await filter.selectOption("neither");
+  await expect(layouts).toHaveCount(unmapped.filter(b => !b.local_adapter && !b.file_replay).length);
+  await expect(cards).toHaveCount(brainflow.boards.filter(
+    b => !b.local_adapter && !b.file_replay && b.device_type !== null,
+  ).length);
+  await filter.selectOption("adapter");
+  await expect(extra).toHaveCount(0);
+  await expect(cards).toHaveCount(brainflow.boards.filter(b => b.local_adapter).length);
+  await filter.selectOption("file");
+  await expect(layouts).toHaveCount(unmapped.filter(b => b.file_replay && !b.local_adapter).length);
+  await expect(cards).toHaveCount(brainflow.boards.filter(
+    b => !b.local_adapter && b.file_replay && b.device_type !== null,
+  ).length);
+  await search.fill("ID 47");
+  await expect(cards).toHaveCount(1);
+  await cards.press("Enter");
+  const detail = page.getByRole("region", { name: "Details for EmotiBit" });
+  const profile = profiles.find(p => p.devices.includes("emotibit"))!;
+  for (const text of [profile.protocol, profile.account, profile.terms, profile.availability,
+    profile.regions, reference.checked_on]) {
+    await expect(detail).toContainText(text);
+  }
+  for (const [name, url] of Object.entries(profile.sources)) {
+    const link = detail.getByRole("link", { name: name + " (opens in a new tab)", exact: true });
+    await expect(link).toHaveAttribute("href", new URL(url).href);
+  }
+  await expect(detail.getByRole("button", { name: /^Connect/ })).toHaveCount(0);
+  for (const width of [320, 390, 768, 1360]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await directory.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await search.fill("#67");
+  await expect(detail).toHaveCount(0);
+  await expect(cards).toHaveCount(0);
+  await expect(extra).toContainText("MuseAthena");
+  await expect(extra).toContainText("File replay only");
+  await expect(extra.getByRole("button")).toHaveCount(0);
+  const map = page.getByRole("region", { name: "Sensory body map" });
+  await map.getByRole("button", { name: /^Scalp EEG — Measures/ }).click();
+  await map.getByRole("button", { name: "Focus muse_2 in catalogue" }).click();
+  await expect(search).toHaveValue("");
+  await expect(filter).toHaveValue("");
+  await expect(directory.getByRole("button", { name: /^Muse 2 eeg/i })).toBeFocused();
+  await checkBrowserControls(page, devices);
+  expect(writes).toEqual([]);
 });
 
 // Separate the three disjoint placement groups so a growing catalogue does not

@@ -25,7 +25,7 @@ import {
   type SensorRoutingTier,
   type SignalFrameV1,
 } from "@/lib/sensor-bus";
-import { devicesSocketUrl, listSensorPlugins } from "@/lib/sensor-bus-plugins";
+import { devicesSocketUrl, listSensorPlugins, sensorControlId, type SensorPluginDescriptor } from "@/lib/sensor-bus-plugins";
 import { connectOpenBciCytonSensor } from "@/lib/sensors/openbci-cyton";
 import { connectOpenBciGanglionSensor } from "@/lib/sensors/openbci-ganglion";
 import type { NavigatorUsbLike } from "@/lib/sensors/webusb-serial";
@@ -70,7 +70,7 @@ const CONNECTION_ERROR = "Sensor bus WebSocket connection error";
 function StreamNote({ refused, waiting }: { refused: boolean; waiting: boolean }) {
   if (refused) {
     return (
-      <p role="alert" className="mt-1 text-sm text-amber-300">
+      <p role="alert" className="mt-1 border-l-4 border-amber-500 pl-2 text-sm text-foreground">
         The running session no longer takes readings from this sensor, because too many were missing or
         unusable. Start the session again to use the sensor.
       </p>
@@ -158,14 +158,16 @@ class StreamRegistrations {
 
 /** Props accepted by the browser-native sensor bus panel. */
 export interface BrowserSensorBusPanelProps {
+  /** Share the catalogue's plugin list so each link targets the displayed pairing control. */
+  readonly plugins?: readonly SensorPluginDescriptor[];
   /** Optional observer invoked whenever active sessions, channel projections, or bus errors change. */
   readonly onSnapshotChange?: (snapshot: BrowserSensorBusSnapshot) => void;
 }
 
 /** Browser-native WebBluetooth (0x180D, Polar H10 PMD, Muse 2/S) and WebSerial live SignalFrame bus panel. */
-export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPanelProps = {}) {
+export function BrowserSensorBusPanel({ plugins: catalogue, onSnapshotChange }: BrowserSensorBusPanelProps = {}) {
   const [support] = useState(() => detectBrowserSensorSupport());
-  const [plugins] = useState(() => listSensorPlugins());
+  const [plugins] = useState(() => catalogue ?? listSensorPlugins());
   const [sessions, setSessions] = useState<BrowserSensorSession[]>([]);
   const [projections, setProjections] = useState<Record<string, ProjectedChannelSummary[]>>({});
   // The streams that the running session refuses until it is started again.
@@ -518,31 +520,51 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
   );
 
   return (
-    <section className="mt-8" aria-label="Browser sensor bus">
+    <section className="mt-8 min-w-0 [overflow-wrap:anywhere]" aria-label="Browser sensor bus">
       <h3 className="text-sm font-semibold uppercase tracking-wide text-muted">
         Browser sensor bus (fluctara.frame.v1)
       </h3>
       <p className="mt-1 text-sm text-muted">
-        Connect Chromium Web Bluetooth peripherals (Polar H10 PMD 130 Hz ECG/ACC, Muse 2/S 256 Hz
-        EEG &amp; 64 Hz 24-bit PPG, standard 0x180D Heart Rate, 0x1822 Pulse Oximeter SpO2, 0x1809
-        Health Thermometer, OpenBCI Ganglion 0xFE84), OpenBCI Cyton/Daisy (WebSerial / WebUSB
-        FTDI &amp; CP2102), or USB/Serial NDJSON biosignal streams directly in Chromium browsers
-        for causal phase projection and hot-pluggable feedback. Safari, iOS WebKit, and Firefox
-        users require the native desktop or mobile host.
+        Check which interfaces your browser offers. Choose Pair to open the device picker.
+        Hardware compatibility still needs verification on your device.
       </p>
+      <details className="mt-2 text-sm">
+        <summary className="w-fit cursor-pointer py-2 text-accent underline underline-offset-4">
+          Interfaces and signal formats
+        </summary>
+        <ul className="ml-5 max-w-prose list-disc space-y-2 leading-relaxed text-muted">
+          <li>
+            Web Bluetooth supports the Heart Rate (0x180D), Pulse Oximeter (0x1822) and
+            Health Thermometer (0x1809) profiles, plus OpenBCI Ganglion (0xFE84).
+          </li>
+          <li>
+            Polar H10 uses separate PMD streams for ECG at 130 Hz and acceleration at 200 Hz.
+            Verity Sense uses optical pulse data, pulse intervals and acceleration.
+          </li>
+          <li>Muse 2 and Muse S use 256 Hz EEG, 64 Hz 24-bit PPG and motion data.</li>
+          <li>
+            OpenBCI Cyton and Cyton with Daisy use Web Serial or WebUSB with FTDI or CP2102.
+            Web Serial also accepts biosignal frames in newline-delimited JSON (NDJSON).
+          </li>
+        </ul>
+        <p className="mt-3 max-w-prose text-muted">
+          FLUCTARA uses the selected streams for phase estimates and feedback.
+          Check the model’s access notes for account and consent requirements.
+        </p>
+      </details>
 
       {!support.webBluetooth && (
         <p
           role="note"
-          className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-300"
+          className="mt-3 rounded-lg border border-amber-500/30 border-l-4 border-l-amber-500 bg-amber-500/10 px-4 py-2 text-sm text-foreground"
         >
-          Web Bluetooth is supported in Chromium desktop and Android browsers only. Safari, iOS
-          WebKit, and Firefox users should connect Polar or Muse sensors through the native host.
+          Web Bluetooth is unavailable here. Some Chromium desktop and Android browsers
+          support it. Check the catalogue for other ways to connect your model.
         </p>
       )}
 
       {busError && (
-        <p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+        <p role="alert" className="mt-3 rounded-lg border border-red-500/30 border-l-4 border-l-red-500 bg-red-500/10 px-4 py-2 text-sm text-foreground">
           {busError}
         </p>
       )}
@@ -559,7 +581,11 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
           return (
             <div
               key={plugin.pluginId}
-              className="flex flex-col justify-between rounded-xl border border-border bg-surface p-4"
+              id={sensorControlId(plugin)}
+              role="group"
+              aria-label={plugin.displayName}
+              tabIndex={-1}
+              className="flex scroll-mt-24 flex-col justify-between rounded-xl border border-border bg-surface p-4 focus:outline-2 focus:outline-offset-2 focus:outline-accent"
             >
               <div>
                 <p className="font-medium">{plugin.displayName}</p>
@@ -574,7 +600,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
                 onClick={() =>
                   void connectPlugin(plugin.pluginId, plugin.transport, plugin.defaultStreamId)
                 }
-                className="mt-3 self-start rounded-full border border-border px-4 py-1.5 text-xs font-medium text-foreground hover:border-accent disabled:opacity-40"
+                className="mt-3 self-start rounded-full border border-border px-4 py-1.5 text-xs font-medium text-foreground enabled:hover:border-accent disabled:border-dashed disabled:text-muted"
               >
                 {connectingPlugin === plugin.pluginId
                   ? "Pairing…"
