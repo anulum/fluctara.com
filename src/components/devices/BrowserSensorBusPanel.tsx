@@ -64,6 +64,7 @@ function needsBiometricChoice(message: DevicesBusMessage): boolean {
 
 // Match devices.orchestrator.SIGNAL_WINDOW_MS for receipt on the local display clock.
 const SIGNAL_WINDOW_MS = 4500;
+const CONNECTION_ERROR = "Sensor bus WebSocket connection error";
 
 /** Say why a sensor shows no reading: it waits, or the running session has refused it for good. */
 function StreamNote({ refused, waiting }: { refused: boolean; waiting: boolean }) {
@@ -215,6 +216,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     /* v8 ignore if -- @preserve A replaced socket has lost its handlers, so only the current one arrives here. */
     if (wsRef.current !== ws) return;
     wsRef.current = null;
+    ws.onopen = null;
     ws.onclose = null;
     ws.onmessage = null;
     ws.onerror = null;
@@ -261,6 +263,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     const ws = wsRef.current;
     wsRef.current = null;
     if (ws) {
+      ws.onopen = null;
       ws.onclose = null;
       ws.onmessage = null;
       ws.onerror = null;
@@ -315,6 +318,8 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     }
     if (existing) forgetSocket(existing);
     const ws = new WebSocket(devicesSocketUrl());
+    // A paired sensor retries on its next frame. A new connection resolves only the transport warning.
+    ws.onopen = () => setBusError(current => current === CONNECTION_ERROR ? null : current);
     ws.onmessage = (ev: MessageEvent) => {
       if (wsRef.current !== ws) return;
       const parsed = JSON.parse(String(ev.data)) as DevicesBusMessage;
@@ -336,7 +341,7 @@ export function BrowserSensorBusPanel({ onSnapshotChange }: BrowserSensorBusPane
     ws.onclose = () => forgetSocket(ws);
     ws.onerror = () => {
       /* v8 ignore else -- @preserve A replaced socket has lost this handler. */
-      if (wsRef.current === ws) setBusError("Sensor bus WebSocket connection error");
+      if (wsRef.current === ws) setBusError(CONNECTION_ERROR);
     };
     wsRef.current = ws;
     return ws;
