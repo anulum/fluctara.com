@@ -14,6 +14,36 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.5.3] — 2026-12-31
+
+Slow-wave cues (SWS PLAS) wait for measured deep sleep. Before, they sounded as soon as a slow wave was
+measured. The engines are built with Rust 1.101.0.
+
+### Before you upgrade
+
+- Slow-wave mode is silent for the first 60 seconds of steady deep-sleep waves, in the demonstration too. The
+  page says why.
+- It pairs with version 0.5.3 of the backend.
+
+### Added (2026-12-31 — Repository domain descriptor)
+
+- Added `repository-domain.json` and its closed JSON Schema describing the
+  application boundary, consumed API ledger, WebAssembly provenance, Node
+  tooling contract, and first-party data-handling boundary.
+
+### Changed (2026-12-31 — Rust 1.101.0)
+
+- The WebAssembly engines are built with Rust 1.101.0 and are slightly smaller.
+  Their JavaScript interface has not changed.
+
+### Fixed (2026-12-31 — Sleep gate of slow-wave cues)
+
+- Slow-wave cues (SWS PLAS) in the browser played as soon as a slow wave was
+  measured, without a check that the person sleeps deeply. They now wait for 60
+  seconds of steady deep-sleep waves. Waking, movement or a signal that cannot be
+  read stops them at once.
+- The panel says why there is no sound yet.
+
 ## [0.5.2] — 2026-12-31
 
 A small release beside version 0.5.2 of the backend, which repairs the sign-in with a passkey. The
