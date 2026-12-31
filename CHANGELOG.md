@@ -14,6 +14,35 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.5.2] — 2026-12-31
+
+A small release beside version 0.5.2 of the backend, which repairs the sign-in with a passkey. The
+closed-loop page no longer shows an estimated audio delay as if it had been measured.
+
+### Before you upgrade
+
+- Install version 0.5.2 of the backend first: it holds the security repair for passkeys.
+
+### Security (2026-12-31 — markdown-it behind the documentation)
+
+- Raise markdown-it to 14.5.0 (GHSA-h3w3-h3f6-6jhg). It renders the guide of the
+  source code. The application does not contain it.
+
+### Fixed (2026-12-30 — closed-loop audio)
+
+- The closed-loop page now distinguishes the combined delay limit of 40 ms
+  from the loopback calibration requirement of less than 40 ms. The wired
+  output option no longer implies a measured delay before calibration.
+- Instrumentation keeps the measured output delay separate from the worklet's
+  actuation time. An unmeasured route no longer shows an estimate as a reading.
+
+### Fixed (2026-12-30 — Python requirement locks)
+
+- The refresh command now keeps the licence headers of the web checks.
+  Bandit and Scriv read the new versions of their shared dependencies
+  in the same run. Preflight and the specialised CI shard check the
+  refresh offline using local wheels.
+
 ## [0.5.1] — 2026-12-30
 
 A release of repairs beside version 0.5.1 of the backend. The Devices page says for each model how it
