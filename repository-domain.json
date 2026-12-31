@@ -1,0 +1,30 @@
+{
+  "$schema": "./repository-domain.schema.json",
+  "boundary": "Browser application of Fluctara: practice sessions, Studio, workspaces and local audio rendering.",
+  "category": "web_application",
+  "consumed_api_ledger": "config/api-consumption.json",
+  "lifecycle": "release_or_deployment",
+  "owned_schema_ids": [
+    "fluctara.offline-vault.v1",
+    "fluctara.wasm-provenance.v1"
+  ],
+  "owner_group": "Fluctara",
+  "personal_data_outbound": "first_party_api_only",
+  "public_remote": "https://github.com/anulum/fluctara.com",
+  "repository_name": "fluctara-app",
+  "schema": "fluctara.repository-domain.v1",
+  "server_credentials_held": "none",
+  "sources": {
+    "api_consumption": "config/api-consumption.json",
+    "architecture": "ARCHITECTURE.md",
+    "boundary": "README.md",
+    "dependencies": "package.json",
+    "metadata": "codemeta.json",
+    "wasm_provenance": "config/wasm-provenance.json"
+  },
+  "tooling_node": {
+    "package_manager": "pnpm@12.31.0",
+    "supported_range": ">=26"
+  },
+  "wasm_provenance": "config/wasm-provenance.json"
+}

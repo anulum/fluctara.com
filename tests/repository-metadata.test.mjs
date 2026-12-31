@@ -449,3 +449,65 @@ test("every link inside the repository's own documents leads to a file and a hea
   assert.ok(checked > 0);
   assert.deepEqual(broken, []);
 });
+
+test("repository-domain.json and its schema match the package, metadata and ledgers", () => {
+  const domain = closed(json("repository-domain.json"), "repository-domain.json", [
+    "$schema",
+    "boundary",
+    "category",
+    "consumed_api_ledger",
+    "lifecycle",
+    "owned_schema_ids",
+    "owner_group",
+    "personal_data_outbound",
+    "public_remote",
+    "repository_name",
+    "schema",
+    "server_credentials_held",
+    "sources",
+    "tooling_node",
+    "wasm_provenance",
+  ]);
+  const schema = closed(json("repository-domain.schema.json"), "repository-domain.schema.json", [
+    "$id",
+    "$schema",
+    "additionalProperties",
+    "description",
+    "properties",
+    "required",
+    "title",
+    "type",
+  ]);
+  assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
+  assert.equal(schema.$id, "urn:fluctara:fluctara-app:repository-domain:v1");
+  assert.equal(schema.additionalProperties, false);
+  assert.deepEqual(schema.required, Object.keys(domain).sort());
+  assert.equal(domain.$schema, "./repository-domain.schema.json");
+  assert.equal(domain.schema, "fluctara.repository-domain.v1");
+  assert.equal(domain.owner_group, "Fluctara");
+  assert.equal(domain.repository_name, pkg.name);
+  assert.equal(domain.public_remote, codemeta.codeRepository);
+  assert.equal(domain.boundary, codemeta.description);
+  assert.equal(domain.personal_data_outbound, "first_party_api_only");
+  assert.equal(domain.server_credentials_held, "none");
+  const architectureProse = readFileSync(join(ROOT, domain.sources.architecture), "utf8")
+    .replace(/\s+/g, " ")
+    .trim();
+  assert.ok(
+    architectureProse.includes(
+      "all data and computation behind the backend API (the separate `fluctara` repository)",
+    ),
+  );
+  assert.ok(architectureProse.includes("it holds no server credentials"));
+  assert.deepEqual(domain.tooling_node, {
+    package_manager: pkg.packageManager,
+    supported_range: pkg.engines.node,
+  });
+  const provenance = json(domain.wasm_provenance);
+  assert.ok(domain.owned_schema_ids.includes(provenance.schema));
+  assert.ok(domain.owned_schema_ids.includes("fluctara.offline-vault.v1"));
+  assert.ok(Array.isArray(json(domain.consumed_api_ledger).operations));
+  for (const rel of Object.values(domain.sources)) {
+    assert.ok(existsSync(join(ROOT, rel)), `missing source ${rel}`);
+  }
+});
