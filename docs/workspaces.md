@@ -426,10 +426,22 @@ stays open, its late selection is discarded.
 
 Supported real-time paradigms cover
 slow-oscillation up-state pink-noise bursts (`SWS PLAS`), EEG theta-gamma phase-amplitude coupling
-(`PAC`), and `0.1 Hz` cardiorespiratory baroreflex pacing (`RSA`). Uncalibrated Bluetooth `A2DP`
-sinks and combined sensor-to-ear latencies above `40 ms` are automatically refused for sub-cycle
-Tier-1 modes (`SWS PLAS` and `PAC`), and latched `ControlTrustGate` `off` states require an
-explicit operator reset. Switching outputs, including during startup, discards the
+(`PAC`), and `0.1 Hz` cardiorespiratory baroreflex pacing (`RSA`).
+
+Choosing wired headphones does not measure their latency. In Instrumentation,
+the configured preset, measured output delay and worklet actuation delay are
+separate readings. If there is no valid output measurement for the selected
+route, the panel shows `Unmeasured` even while the worklet runs.
+
+Tier-1 modes (`SWS PLAS`
+and `PAC`) require a measured route. The combined sensor and audio delay may be at
+most `40 ms`. For example, a `36 ms` output delay and a `4 ms` sensor delay meet
+this limit. Acoustic loopback calibration has a separate requirement. Its round-trip
+upper bound must be **below** `40 ms` even when the sensor delay is zero. An
+explicit Bluetooth `A2DP` route cannot qualify for Tier-1.
+
+A latched `ControlTrustGate` `off` state requires an explicit operator reset.
+Switching outputs, including during startup, discards the
 previous numeric delay and transport hints. Confirm the new route or use a valid
 calibration for that device before resuming Tier-1 playback.
 All outputs are mathematical DSP and control signals, not clinical

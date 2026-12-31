@@ -1381,6 +1381,25 @@ describe("ClosedLoopPage", () => {
     expect(listeners.size).toBe(0);
   });
 
+  it("keeps output delay unmeasured when only the render quantum is known", async () => {
+    const { assessAudioRouteLatency } = await import("@/lib/closedloop-worklet-engine");
+    workletMockState.assessment = assessAudioRouteLatency({
+      sampleRateHz: 48_000, baseLatencyS: 0, outputLatencyS: 0, sensorLatencyMs: 4,
+    });
+    expect(workletMockState.assessment.outputLatencyMs).toBeGreaterThan(0);
+    const user = userEvent.setup();
+    render(<ClosedLoopPage />);
+    await user.click(screen.getByRole("radio", { name: "Instrumentation" }));
+    await user.click(screen.getByRole("button", { name: "0.1 Hz RSA" }));
+    await user.click(screen.getByRole("button", { name: "Start session" }));
+    await screen.findByRole("button", { name: "Stop session" });
+    await settlePage();
+    const panel = screen.getByTestId("closedloop-instrumentation-panel");
+    expect(panel).not.toHaveTextContent("2.7 ms");
+    const reading = screen.getByText("Measured latency").nextElementSibling;
+    expect(reading?.textContent).toBe("Unmeasured");
+  });
+
   it("shows live worklet coherence and sensor quality in the instrumentation lens", async () => {
     vi.useFakeTimers();
     try {
@@ -1414,6 +1433,7 @@ describe("ClosedLoopPage", () => {
       const panel = screen.getByTestId("closedloop-instrumentation-panel");
       expect(panel).toHaveTextContent("0.64");
       expect(panel).toHaveTextContent("87%");
+      expect(panel).toHaveTextContent("8.0 ms (output)");
       expect(panel).toHaveTextContent("1.25 ms (worklet)");
       workletMockState.telemetry = null;
       act(() => vi.advanceTimersByTime(READING_SHOWN_MS));

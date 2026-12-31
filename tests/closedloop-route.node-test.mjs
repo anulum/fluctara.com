@@ -36,6 +36,29 @@ function pac(initial = wired, shared = true) {
   };
 }
 
+test("PAC accepts 40 ms sensor-to-ear, fades out above it and resumes at the limit", () => {
+  // The worklet adds the PAC sensor's 4 ms transport delay to the measured output.
+  const { host, route, block } = pac({ ...wired, outputLatencyMs: 35.999 }, false);
+  try {
+    for (const outputLatencyMs of [35.999, 36, 36.001, 36]) {
+      if (outputLatencyMs !== 35.999) route({ ...wired, outputLatencyMs });
+      const { refusal, peak } = block();
+      const totalMs = host.posted.at(-1).values[9];
+      assert.ok(Math.abs(totalMs - (outputLatencyMs + 4)) < 1e-9);
+      if (outputLatencyMs > 36) {
+        assert.equal(refusal, 2);
+        for (let i = 0; i < 12; i++) block();
+        assert.deepEqual(block(), { refusal: 2, peak: 0 });
+      } else {
+        assert.equal(refusal, 0);
+        assert.ok(peak > 0.001);
+      }
+    }
+  } finally {
+    host.send({ type: "stop" });
+  }
+});
+
 for (const [name, profile, code] of [
   ["over-range Bluetooth", { outputLatencyMs: 5001, isBluetoothA2dp: true, latencyMeasured: false }, 1],
   ["over-range wired", { ...wired, outputLatencyMs: 5001 }, 4],

@@ -19,13 +19,13 @@ const BLUETOOTH_A2DP_LABEL_PATTERN =
 export function refusalMessageFor(code: WorkletRouteRefusal): string | null {
   switch (code) {
     case "bluetooth_a2dp_refused":
-      return "Bluetooth A2DP wireless output introduces variable codec buffering above 40 ms; connect wired headphones for millisecond phase-locked stimulation, or switch to 0.1 Hz RSA baroreflex pacing.";
+      return "Bluetooth A2DP is unavailable for Tier-1 phase locking. Choose a measured wired route or switch to 0.1 Hz RSA baroreflex pacing.";
     case "total_latency_exceeded_40ms":
-      return "Combined sensor and audio output latency exceeds the 40 ms Tier-1 phase-locking bound; sub-cycle cortical stimulation is held until a lower-latency route is active.";
+      return "Tier-1 phase locking is paused. Check that the combined sensor and audio delay is at most 40 ms and any loopback round-trip upper bound is under 40 ms.";
     case "tier2_insufficient_for_sub_cycle":
       return "Sensor timing jitter exceeds 30 degrees of phase uncertainty (Tier 2); sub-cycle cortical stimulation is held until phase lock improves.";
     case "route_latency_unmeasured":
-      return "Audio output latency could not be measured on this browser or route (route_latency_unmeasured); verify a wired route under 40 ms via calibrated acoustic loopback before enabling Tier-1 cortical stimulation, or switch to 0.1 Hz RSA baroreflex pacing.";
+      return "Route timing is unverified (route_latency_unmeasured). Calibrate the wired output with acoustic loopback or switch to 0.1 Hz RSA baroreflex pacing.";
     case "sleep_gate_vetoed":
       return "The sleep gate has paused audio cues until its conditions are met.";
     case "missing_oscillator_role":
@@ -109,7 +109,8 @@ function measureOutputLatency(input: AudioRouteProbeInput) {
 }
 
 /**
- * Assess audio output latency and Bluetooth A2DP wireless buffering against the 40 ms Tier-1 limit.
+ * Check the inclusive 40 ms sensor-to-ear limit and the strictly lower loopback limit.
+ * An explicit Bluetooth A2DP transport always blocks Tier-1, even after calibration.
  *
  * Unmeasured routes (missing, non-finite, or zero `outputLatencyS`, or missing/non-finite/negative
  * `baseLatencyS`) are refused with `route_latency_unmeasured` unless an explicit positive numeric

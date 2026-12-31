@@ -28,9 +28,38 @@ describe("closedloop-defaults", () => {
     expect(res.engine).toBe("rsa_baroreflex");
     expect(res.localWasmCapable).toBe(true);
     expect(res.tier1Qualified).toBe(false);
-    expect(res.tier1QualificationNote).toMatch(/under 40 ms/);
+    expect(res.tier1QualificationNote).toMatch(/sensor and audio delays together.*at most 40 ms/i);
+    expect(res.tier1QualificationNote).toMatch(/loopback.*under 40 ms/i);
     expect(res.fallbackReason).toBeNull();
   });
+
+  it.each(["sws_plas", "theta_gamma_pac"] as const)(
+    "can start %s at a combined 40 ms but keeps RSA at a 40 ms loopback",
+    (preferTier1Mode) => {
+      const environment = {
+        crossOriginIsolated: true,
+        hasSharedArrayBuffer: true,
+        hasAudioWorklet: true,
+        preferTier1Mode,
+      };
+      const wired = { sampleRateHz: 48_000, transportKind: "wired" } as const;
+      const combined = resolveInitialClosedLoopEngine({
+        ...environment,
+        routeAssessment: assessAudioRouteLatency({
+          ...wired, calibratedLoopbackMs: 36, sensorLatencyMs: 4,
+        }),
+      });
+      expect(combined.engine).toBe(preferTier1Mode);
+      expect(combined.tier1QualificationNote).toBeNull();
+      const refused = resolveInitialClosedLoopEngine({
+        ...environment,
+        routeAssessment: assessAudioRouteLatency({ ...wired, calibratedLoopbackMs: 40 }),
+      });
+      expect(refused.engine).toBe("rsa_baroreflex");
+      expect(refused.tier1Qualified).toBe(false);
+      expect(refused.tier1QualificationNote).toMatch(/loopback.*under 40 ms/i);
+    },
+  );
 
   it("refuses Tier-1 default when route assessment is unmeasured or Bluetooth A2DP", () => {
     const a2dp = assessAudioRouteLatency({

@@ -19,7 +19,7 @@ export interface ClosedLoopEnvironmentProbe {
   hasSharedArrayBuffer: boolean;
   /** Whether Web Audio AudioWorkletNode is exposed. */
   hasAudioWorklet: boolean;
-  /** Optional preferred Tier-1 local WASM mode when a measured < 40 ms wired route is qualified. */
+  /** Preferred local WASM mode for a measured wired route that qualifies for Tier-1. */
   preferTier1Mode?: ClosedLoopWorkletMode;
   /** Optional measured route assessment from `assessAudioRouteLatency`. */
   routeAssessment?: AudioRouteAssessment | null;
@@ -31,7 +31,7 @@ export interface InitialClosedLoopResolution {
   engine: ClosedLoopEngineChoice;
   /** True when the browser supports cross-origin-isolated local WebAssembly AudioWorklet execution. */
   localWasmCapable: boolean;
-  /** True only when a measured wired route under 40 ms qualified Tier-1 sub-cycle actuation. */
+  /** Whether the route passed the Tier-1 measurement, transport and latency checks. */
   tier1Qualified: boolean;
   /** Explicit qualification boundary note when local WASM defaults to 0.1 Hz RSA rather than Tier-1. */
   tier1QualificationNote: string | null;
@@ -63,8 +63,9 @@ export function probeClosedLoopEnvironment(): ClosedLoopEnvironmentProbe {
  * Resolve the initial closed-loop engine: default to local WebAssembly AudioWorklet (`0.1 Hz RSA`,
  * requiring zero server WebSocket) when cross-origin isolated with SharedArrayBuffer and
  * AudioWorklet available. Tier-1 sub-cycle modes (`sws_plas`, `theta_gamma_pac`) are selected only
- * when an explicit measured wired route assessment proves `< 40 ms` latency (`tier1Admissible`);
- * otherwise the route stays on `rsa_baroreflex` and states the qualification boundary explicitly.
+ * for a qualified route (`tier1Admissible`). The combined delay may reach 40 ms, but an acoustic
+ * loopback upper bound must stay below 40 ms. Otherwise the engine stays on `rsa_baroreflex` and
+ * explains the timing requirements.
  * Falls back to `server_macro` with a visible reason when cross-origin isolation or WebAudio
  * prerequisites are unavailable.
  */
@@ -107,7 +108,9 @@ export function resolveInitialClosedLoopEngine(
     tier1Qualified,
     tier1QualificationNote: tier1Qualified
       ? null
-      : "Local WASM runs without a server WebSocket; Tier-1 sub-cycle modes (SWS PLAS, EEG θ–γ PAC) require a measured wired audio route under 40 ms at start.",
+      : "Local WASM runs without a server WebSocket. Tier-1 modes (SWS PLAS and EEG θ–γ PAC) " +
+        "require a measured wired audio route. Sensor and audio delays together must be at most 40 ms. " +
+        "If you use loopback calibration, the round-trip upper bound must be under 40 ms.",
     fallbackReason: null,
   };
 }

@@ -175,15 +175,15 @@ export default function ClosedLoopPage() {
     presetLatencyMs !== null
       ? `${presetLatencyMs.toFixed(1)} ms (configured preset)`
       : "Wired default (no override)";
-  const measuredLatencyLabel =
-    running && isWorkletMode && workletTelemetry
+  const liveWorklet = running && isWorkletMode;
+  const measuredOutput =
+    liveWorklet && presetLatencyMs === null && routeAssessment?.latencyMeasured
+      ? `${routeAssessment.outputLatencyMs.toFixed(1)} ms (output)`
+      : "Unmeasured";
+  const actuationDelay =
+    liveWorklet && workletTelemetry?.actuationLatencyMs
       ? `${workletTelemetry.actuationLatencyMs.toFixed(2)} ms (worklet)`
-      : running &&
-          presetLatencyMs === null &&
-          routeAssessment?.outputLatencyMs !== undefined &&
-          routeAssessment?.outputLatencyMs !== null
-        ? `${routeAssessment.outputLatencyMs.toFixed(1)} ms (browser output)`
-        : "Unmeasured";
+      : "Unmeasured";
   const routeEligibility = closedLoopRouteEligibilityLabel({
     running,
     engineChoice,
@@ -237,7 +237,11 @@ export default function ClosedLoopPage() {
             </div>
             <div>
               <dt className="uppercase tracking-wide text-muted">Measured latency</dt>
-              <dd className="mt-0.5 font-mono text-foreground">{measuredLatencyLabel}</dd>
+              <dd className="mt-0.5 font-mono text-foreground">{measuredOutput}</dd>
+            </div>
+            <div>
+              <dt className="uppercase tracking-wide text-muted">Actuation delay</dt>
+              <dd className="mt-0.5 font-mono text-foreground">{actuationDelay}</dd>
             </div>
             <div>
               <dt className="uppercase tracking-wide text-muted">Route eligibility</dt>
@@ -407,13 +411,9 @@ export default function ClosedLoopPage() {
                 onChange={(e) => selectClosedLoopRoutePreset(e.target.value as ClosedLoopRoutePreset)}
                 className="flex-1 rounded-lg border border-border bg-background px-3 py-1.5 text-xs text-foreground"
               >
-                <option value="wired">Wired / USB headphones (&lt; 40 ms)</option>
-                <option value="bluetooth_a2dp">
-                  Bluetooth A2DP wireless (&gt; 40 ms uncalibrated)
-                </option>
-                <option value="high_latency_wired">
-                  Buffered sink (65 ms &gt; 40 ms bound)
-                </option>
+                <option value="wired">Wired / USB headphones</option>
+                <option value="bluetooth_a2dp">Bluetooth A2DP (no Tier-1)</option>
+                <option value="high_latency_wired">Buffered output (65 ms preset)</option>
               </select>
             </label>
           )}
@@ -554,7 +554,7 @@ export default function ClosedLoopPage() {
                 <p className="text-[10px] uppercase text-muted">
                   Worklet ({workletSharedSab ? "SAB ring" : "Port"})
                 </p>
-                <p>{workletTelemetry.actuationLatencyMs.toFixed(2)} ms</p>
+                <p>{actuationDelay}</p>
               </div>
               <div>
                 <p className="text-[10px] uppercase text-muted">Ear φ · Kuramoto R</p>

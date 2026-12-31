@@ -50,7 +50,7 @@
   "src/app/account/email-change/EmailChangeClient.tsx:EmailChangeClient": 13,
   "src/app/biometrics/page.tsx:BiometricsWorkspace": 14,
   "src/app/breathe/page.tsx:AccountPacer": 37,
-  "src/app/closedloop/page.tsx:ClosedLoopPage": 65,
+  "src/app/closedloop/page.tsx:ClosedLoopPage": 64,
   "src/app/cosmos/LearnView.tsx:LearnView": 27,
   "src/app/cosmos/NatalView.tsx:NatalView": 14,
   "src/app/cosmos/SkyView.tsx:SkyView": 25,

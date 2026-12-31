@@ -169,13 +169,13 @@ export interface AudioRouteProbeInput {
 
 /** Result of assessing an audio output route against Tier-1 phase-locking invariants. */
 export interface AudioRouteAssessment {
-  /** Estimated output path latency (baseLatency + outputLatency + 128-frame quantum) in ms. */
+  /** Output delay in ms, including any larger applicable loopback or preset delay. */
   outputLatencyMs: number;
-  /** Combined sensor + audio output latency in ms. */
+  /** Sensor and output delay in ms. Tier-1 permits a combined delay of at most 40 ms. */
   totalLatencyMs: number;
-  /** True when positive browser output latency was measured or a calibrated < 40 ms loopback receipt was provided. */
+  /** Whether timing is known for this route. A measured route can still be too slow. */
   latencyMeasured: boolean;
-  /** True when Bluetooth A2DP wireless codec buffering is active without calibrated < 40 ms proof. */
+  /** Explicit Bluetooth A2DP transport, or an inferred wireless label without calibration. */
   isBluetoothA2dp: boolean;
   /** True when the audio destination has only 1 output channel (destroying dichotic separation). */
   isMonoDestination: boolean;

@@ -8,6 +8,7 @@
 
 import { expect, it } from "vitest";
 import { assessAudioRouteLatency } from "../closedloop-worklet-engine";
+import { applyLatencyOverride } from "./route";
 import { parsePassport } from "../calibration-passport-contracts";
 import { audioLoopbackFixture, fullPassport } from "@/components/calibration/calibration-fixtures";
 
@@ -204,6 +205,39 @@ it("assesses audio output latency, unmeasured routes, Bluetooth A2DP sinks, cali
     nowMs: Date.parse("2026-11-28T08:00:00Z"),
   });
   expect(otherSinkMeasured.tier1Admissible).toBe(true);
+});
+
+it.each([
+  { ms: 39.999, combined: true, loopback: true },
+  { ms: 40, combined: true, loopback: false },
+  { ms: 40.001, combined: false, loopback: false },
+])("distinguishes a $ms ms sensor-to-ear total from the same loopback reading", ({
+  ms, combined, loopback,
+}) => {
+  const input = { sampleRateHz: 32_000, transportKind: "wired" } as const;
+  // At 32 kHz the 128-frame quantum adds 4 ms to the 16 ms browser measurement.
+  const browser = assessAudioRouteLatency({
+    ...input, baseLatencyS: 0, outputLatencyS: 0.016, sensorLatencyMs: ms - 20,
+  });
+  const calibrated = assessAudioRouteLatency({
+    ...input, calibratedLoopbackMs: ms - 4, sensorLatencyMs: 4,
+  });
+  const measured = assessAudioRouteLatency({
+    ...input, calibratedLoopbackMs: 10, sensorLatencyMs: 4,
+  });
+  const overridden = applyLatencyOverride(measured, ms - 4, 10);
+  for (const route of [browser, calibrated, overridden]) {
+    expect(route.totalLatencyMs).toBeCloseTo(ms, 10);
+    expect(route.tier1Admissible).toBe(combined);
+    expect(route.routeRefusal).toBe(combined ? "none" : "total_latency_exceeded_40ms");
+  }
+
+  const isolated = assessAudioRouteLatency({ ...input, calibratedLoopbackMs: ms });
+  expect(isolated.tier1Admissible).toBe(loopback);
+  expect(isolated.routeRefusal).toBe(loopback ? "none" : "total_latency_exceeded_40ms");
+  if (!loopback) {
+    expect(isolated.refusalReason).toMatch(/loopback.*under 40 ms/i);
+  }
 });
 
 it.each([-1, NaN, Infinity, -Infinity])("refuses invalid sensor latency %s even with calibration", (sensorLatencyMs) => {

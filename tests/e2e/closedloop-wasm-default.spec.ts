@@ -98,7 +98,7 @@ test.describe("governed COOP/COEP local-WASM closed-loop, persistent live cymati
     const isolated = await page.evaluate(() => globalThis.crossOriginIsolated === true);
     expect(isolated).toBe(true);
 
-    // 2. Default engine is local WASM 0.1 Hz RSA with honest Tier-1 < 40 ms qualification notice
+    // 2. The local RSA default distinguishes total delay from loopback qualification.
     await expect(page.getByRole("button", { name: "0.1 Hz RSA" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -110,7 +110,23 @@ test.describe("governed COOP/COEP local-WASM closed-loop, persistent live cymati
     await expect(
       page.getByText(/Local WebAssembly AudioWorklet default \(cross-origin isolated\)/),
     ).toBeVisible();
-    await expect(page.getByText(/require a measured wired audio route under 40 ms/i)).toBeVisible();
+    const notice = page.getByText(/require a measured wired audio route/i);
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText(/sensor and audio delays together.*at most 40 ms/i);
+    await expect(notice).toContainText(/loopback.*under 40 ms/i);
+    const route = page.getByRole("combobox", { name: "Audio output route" });
+    await expect(route).toBeVisible();
+    await expect(route.locator("option:checked")).toHaveText("Wired / USB headphones");
+    await expect(route.locator('option[value="bluetooth_a2dp"]')).toContainText("no Tier-1");
+    await page.getByRole("radio", { name: "Instrumentation" }).click();
+    const panel = page.getByTestId("closedloop-instrumentation-panel");
+    const delay = panel.locator("div").filter({ hasText: "Measured latency" }).locator("dd");
+    await expect(delay).toHaveText("Unmeasured");
+    await route.selectOption("high_latency_wired");
+    await expect(panel).toContainText("65.0 ms (configured preset)");
+    await expect(delay).toHaveText("Unmeasured");
+    await route.selectOption("wired");
+    await page.getByRole("radio", { name: "Contemplative" }).click();
     await expect(page.getByRole("button", { name: "Connect WebSerial sensor" })).toBeVisible();
 
     // 3. Start local WASM session: fetches shipped WASM 200, opens ZERO /ws/closedloop sockets,
