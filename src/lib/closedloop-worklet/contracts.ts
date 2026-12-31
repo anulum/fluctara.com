@@ -476,13 +476,19 @@ export interface ClosedLoopWorkletSession {
   readAudioClock?(): AudioClockSnapshot | null;
   /** Latest audio output route assessment. */
   routeAssessment(): AudioRouteAssessment;
-  /** Switch between SWS PLAS, Theta-Gamma PAC, and 0.1 Hz RSA modes without audio clicks. */
+  /**
+   * Switch between SWS PLAS, Theta-Gamma PAC, and 0.1 Hz RSA modes without audio clicks.
+   * SWS PLAS starts silent: its sleep gate opens after 60 s of steady N2/N3 waves.
+   */
   setMode(mode: ClosedLoopWorkletMode): void;
   /** Update audio route transport / latency metadata at runtime. */
   updateRouteProfile(update: RouteProfileUpdateInput): AudioRouteAssessment;
   /** Push raw contiguous sensor samples into slotIdx via lock-free SAB or MessagePort fallback. */
   ingestSamples(input: WorkletSampleIngestInput): void;
-  /** Route a canonical fluctara.frame.v1 SignalFrame into real-time worklet slots and return occupied slots. */
+  /**
+   * Route a canonical fluctara.frame.v1 SignalFrame into real-time worklet slots and return occupied slots.
+   * Accelerometer channels take no slot: their movement goes to the sleep gate.
+   */
   ingestSignalFrame(frame: SignalFrameV1): number[];
   /** Evaluate one sensor tick. `null` fields are missing. NaN is present and invalid. */
   evaluateSafety(observation: ClosedLoopSafetyObservation): void;

@@ -25,6 +25,7 @@ import type {
   ClosedLoopWorkletSession,
 } from "./contracts";
 import { loadClosedLoopWasmModule, ensureWorkletModuleRegistered } from "./loader";
+import { sleepMotionG } from "./motion";
 import { qualityCode, createSensorSampleRingBuffer, workletChannelRoute } from "./ring";
 import { createClosedLoopTelemetryReader, attachTelemetry } from "./telemetry";
 
@@ -364,6 +365,8 @@ export async function startClosedLoopWorkletSession(
           quality,
         });
       }
+      const deltaG = sleepMotionG(frame, hasInvalid);
+      if (deltaG !== null) node.port.postMessage({ type: "sleep_motion", deltaG });
       return [...occupiedSlots].sort((a, b) => a - b);
     },
     configureSspeSlot(config: SspeSlotConfig): void {

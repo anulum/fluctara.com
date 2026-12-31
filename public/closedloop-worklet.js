@@ -21,6 +21,12 @@ const MAX_STAGED_SAMPLES = 1024;
 const MAX_QUANTUM_FRAMES = 4096;
 /** Number of Float64 elements in the WASM telemetry vector. */
 const TELEMETRY_LEN = 16;
+/** Mode code of slow-wave cues, the only mode behind the sleep gate. */
+const SWS_PLAS_MODE = 0;
+/** Sensor slot of the slow-wave EEG that the sleep gate reads. */
+const SLOW_WAVE_SLOT = 0;
+/** EEG rate the closed sleep gate starts with; the first packet replaces it with its own. */
+const SLEEP_GATE_START_RATE_HZ = 256;
 /** SHA-256 round constants. The flight entry uses the same FIPS 180-4 hash as the native recorder. */
 const SAFETY_SHA256_K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -286,7 +292,81 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     /** True until an explicit stop message destroys the WASM engine handle. */
     this.active = true;
     this.port.onmessage = (event) => this.receive(event.data);
+    /** Active actuation mode code. */
+    this.modeCode = modeCodeFrom(settings.mode);
+    /** EEG rate of the attached sleep gate in hertz. */
+    this.sleepGateRateHz = SLEEP_GATE_START_RATE_HZ;
     this.applyRoute(settings);
+    this.closeSleepGate(SLEEP_GATE_START_RATE_HZ);
+  }
+
+  /**
+   * Attach a new sleep gate. It is closed until the engine has seen 60 s of steady
+   * N2/N3 waves at this rate, and it closes again on waking or movement.
+   * @param {number} rateHz EEG sampling rate in hertz.
+   * @returns {boolean} False when the engine refuses the rate.
+   */
+  attachSleepGate(rateHz) {
+    this.refreshViews();
+    this.stagingView[0] = rateHz;
+    this.sleepGateRateHz = rateHz;
+    return this.wasm.closedloop_worklet_configure_sleep_gate_from_staging(this.handle, 1) === 1;
+  }
+
+  /**
+   * Close the sleep gate in slow-wave mode, or end the processor when that is impossible.
+   * Slow-wave cues never sound without the gate.
+   * @param {number} rateHz EEG sampling rate in hertz.
+   */
+  closeSleepGate(rateHz) {
+    if (!this.active || this.modeCode !== SWS_PLAS_MODE || this.attachSleepGate(rateHz)) return;
+    this.holdHardSilence("sleep_gate");
+    this.stopProcessor();
+  }
+
+  /**
+   * Follow the rate of the slow-wave EEG. A new rate starts a new, closed gate.
+   * @param {number} slotIdx Target sensor slot index.
+   * @param {number} rateHz Stream sampling rate in hertz.
+   * @returns {boolean} False when the packet has to be dropped, because no gate can read it.
+   */
+  sleepGateReads(slotIdx, rateHz) {
+    if (this.modeCode !== SWS_PLAS_MODE || slotIdx !== SLOW_WAVE_SLOT) return true;
+    if (rateHz === this.sleepGateRateHz || this.attachSleepGate(rateHz)) return true;
+    this.closeSleepGate(SLEEP_GATE_START_RATE_HZ);
+    return false;
+  }
+
+  /**
+   * Switch the actuation mode. Slow-wave mode starts behind a closed sleep gate.
+   * @param {unknown} mode Requested mode name or code.
+   */
+  switchMode(mode) {
+    const modeCode = modeCodeFrom(mode);
+    if (this.wasm.closedloop_worklet_set_mode(this.handle, modeCode) !== 1) {
+      this.port.postMessage({ type: "mode_refused", mode, reason: "missing_oscillator_role" });
+      return;
+    }
+    if (modeCode === this.modeCode) return;
+    this.modeCode = modeCode;
+    if (modeCode === SWS_PLAS_MODE) this.closeSleepGate(SLEEP_GATE_START_RATE_HZ);
+    else this.wasm.closedloop_worklet_disable_sleep_gate(this.handle);
+  }
+
+  /** Clear the trust latch. The time without a trusted signal does not count as sleep. */
+  resetTrust() {
+    this.wasm.closedloop_worklet_reset_trust(this.handle);
+    this.closeSleepGate(this.sleepGateRateHz);
+  }
+
+  /**
+   * Unplug a sensor slot. Without its EEG the sleep gate has to start again.
+   * @param {unknown} slot Sensor slot index.
+   */
+  unplugSlot(slot) {
+    const slotIdx = Math.trunc(Number(slot) || 0);
+    this.wasm.closedloop_worklet_unplug_slot(this.handle, slotIdx);
+    if (slotIdx === SLOW_WAVE_SLOT) this.closeSleepGate(SLEEP_GATE_START_RATE_HZ);
   }
 
   /**
@@ -372,6 +452,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
    */
   ingestSamplesChunk(slotIdx, samples, rateHz, uncertaintyNs, qualityCode, enqueueMs) {
     this.refreshViews();
+    if (!this.sleepGateReads(slotIdx, rateHz)) return;
     const total = samples.length;
     for (let offset = 0; offset < total; offset += MAX_STAGED_SAMPLES) {
       const count = Math.min(MAX_STAGED_SAMPLES, total - offset);
@@ -402,7 +483,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
     if (resetSeq !== this.lastTrustResetSeq) {
       this.lastTrustResetSeq = resetSeq;
       this.lastOverflowCount = Atomics.load(this.ringHeader, 2);
-      this.wasm.closedloop_worklet_reset_trust(this.handle);
+      this.resetTrust();
     }
     const overflowCount = Atomics.load(this.ringHeader, 2);
     const overflowDelta = (overflowCount - this.lastOverflowCount) >>> 0;
@@ -427,7 +508,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
       const uncertaintyNs = this.ringSlots[base + 3];
       const qualityCode = Math.trunc(this.ringSlots[base + 4]);
       const enqueueMs = this.ringSlots[base + 5];
-      if (count > 0) {
+      if (count > 0 && this.sleepGateReads(slotIdx, rateHz)) {
         for (let i = 0; i < count; i++) {
           this.stagingView[i] = this.ringSlots[base + RING_SAMPLE_OFFSET + i];
         }
@@ -791,18 +872,12 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
           );
         }
         break;
-      case "mode": {
-        const modeCode = modeCodeFrom(message.mode);
-        const switched = this.wasm.closedloop_worklet_set_mode(this.handle, modeCode) === 1;
-        if (!switched) {
-          this.port.postMessage({
-            type: "mode_refused",
-            mode: message.mode,
-            reason: "missing_oscillator_role",
-          });
-        }
+      case "mode":
+        this.switchMode(message.mode);
         break;
-      }
+      case "sleep_motion":
+        this.wasm.closedloop_worklet_observe_sleep_imu(this.handle, Number(message.deltaG));
+        break;
       case "route":
         this.applyRoute(message);
         break;
@@ -836,10 +911,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
         break;
       }
       case "unplug_slot":
-        this.wasm.closedloop_worklet_unplug_slot(
-          this.handle,
-          Math.trunc(Number(message.slotIdx) || 0),
-        );
+        this.unplugSlot(message.slotIdx);
         break;
       case "configure_sspe_slot": {
         this.refreshViews();
@@ -892,7 +964,7 @@ class FluctaraClosedLoopWorklet extends AudioWorkletProcessor {
         if (this.ringHeader) {
           this.lastOverflowCount = Atomics.load(this.ringHeader, 2);
         }
-        this.wasm.closedloop_worklet_reset_trust(this.handle);
+        this.resetTrust();
         break;
       case "reset":
         if (this.ringHeader) {

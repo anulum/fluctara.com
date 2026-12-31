@@ -105,7 +105,7 @@ it("decodes all telemetry combinations and enforces seqlock consistency", () => 
 it("rejects corrupt vectors without coercion, rounding or default codes", () => {
   const good = [1, 2, 1, 4, 1, 1, 0.9, 0.1, 0.7, 10, 2.5, 0, 0.8, 6, 256, 2];
   expect(decodeClosedLoopTelemetry(good.with(0, 0).with(3, 6))).toMatchObject({
-    routeRefusal: "sleep_gate_vetoed", refusalReason: expect.stringContaining("sleep gate"),
+    routeRefusal: "sleep_gate_vetoed", refusalReason: expect.stringContaining("60 seconds of steady deep-sleep waves"),
   });
   for (const values of [good.slice(0, -1), [...good, 0], new Array<number>(16),
     good.with(1, "0" as unknown as number)]) {

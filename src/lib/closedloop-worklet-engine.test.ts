@@ -380,6 +380,19 @@ describe("closedloop-worklet-engine", () => {
       }),
     );
     session2.ingestSignalFrame({ ...swsFrame, channels: [], sample_count: 0 });
+    // Movement takes no slot. It crosses the port of either transport and closes the sleep gate.
+    const chest = buildSignalFrame({
+      streamId: "chest.acc", sourceId: "polar", sourceKind: "wearable.ble.polar_pmd_acc",
+      epochId: "ep1", sequence: 4, numeratorHz: 50,
+      channels: ["x", "y", "z"].map((axis, index) => ({
+        index, channel_id: `acc_${axis}`, measure_id: `motion.acc_${axis}`, unit_ucum: "m[g_0]",
+      })),
+      channelValues: [[0], [0], [1500]],
+    });
+    expect([session.ingestSignalFrame(chest), session2.ingestSignalFrame(chest)]).toEqual([[], []]);
+    expect(harness.sentMessages.slice(-2)).toEqual([
+      { type: "sleep_motion", deltaG: 0.5 }, { type: "sleep_motion", deltaG: 0.5 },
+    ]);
 
     // Update route overrides (uncalibrated or bare-boolean override refused; numeric calibratedLoopbackMs admitted; > 40 ms & A2DP refused)
     const uncalibratedLowOverride = session.updateRouteProfile({

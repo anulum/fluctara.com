@@ -428,6 +428,14 @@ Supported real-time paradigms cover
 slow-oscillation up-state pink-noise bursts (`SWS PLAS`), EEG theta-gamma phase-amplitude coupling
 (`PAC`), and `0.1 Hz` cardiorespiratory baroreflex pacing (`RSA`).
 
+`SWS PLAS` starts silent. A sleep gate reads the slow-wave EEG and lets the bursts
+sound after 60 seconds of steady deep-sleep (N2/N3) waves. Waking waves, an
+accelerometer reading of 0.15 g or more away from rest, or a signal it cannot read
+stop them at once. They come back after a pause of 30 seconds and another steady
+minute. A replugged sensor, a trust reset and another sampling rate start the minute
+again. The demonstration follows the same rule. The gate is signal processing, not a
+medical judgement of sleep.
+
 Choosing wired headphones does not measure their latency. In Instrumentation,
 the configured preset, measured output delay and worklet actuation delay are
 separate readings. If there is no valid output measurement for the selected

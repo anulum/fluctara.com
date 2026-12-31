@@ -27,7 +27,7 @@ export function refusalMessageFor(code: WorkletRouteRefusal): string | null {
     case "route_latency_unmeasured":
       return "Route timing is unverified (route_latency_unmeasured). Calibrate the wired output with acoustic loopback or switch to 0.1 Hz RSA baroreflex pacing.";
     case "sleep_gate_vetoed":
-      return "The sleep gate has paused audio cues until its conditions are met.";
+      return "No sound yet. Audio cues start after 60 seconds of steady deep-sleep waves. Waking, movement or a gap in the signal starts the wait again.";
     case "missing_oscillator_role":
       return "Loaded oscillator network does not declare the rhythm node role required for the selected closed-loop mode; stimulation is held until a compatible network or mode is selected.";
     default:

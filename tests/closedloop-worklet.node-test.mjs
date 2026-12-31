@@ -97,10 +97,23 @@ test("executes SWS PLAS, Theta-Gamma PAC, and RSA over lock-free SharedArrayBuff
   assert.equal(host.instance.process([], []), true);
   pushSabPacket(0, [], 250, 0, 0, 0);
 
-  // Stream 4 seconds of 0.85 Hz slow-oscillation EEG via SharedArrayBuffer SPSC ring
+  // The sleep gate opens after its first minute of slow waves (240 packets of 0.256 s).
   let eegCursor = 0;
   let audioFrame = 0;
   let maxAbs = 0;
+  for (let step = 0; step < 240; step++) {
+    const chunk = Float64Array.from({ length: 64 }, (_, i) =>
+      60 * Math.cos((2 * Math.PI * 0.85 * (eegCursor + i)) / 250));
+    eegCursor += 64;
+    pushSabPacket(0, chunk, 250, 500_000, 0, (audioFrame / 48000) * 1000);
+    for (let q = 0; q < 3; q++) {
+      const { out } = host.render(audioFrame, 4096, 3);
+      assert.ok(step > 230 || out[0].every((v) => v === 0), "no cue sounds during the first minute");
+      audioFrame += 4096;
+    }
+  }
+
+  // Stream 4 more seconds of 0.85 Hz slow-oscillation EEG via SharedArrayBuffer SPSC ring
   for (let step = 0; step < 40; step++) {
     const chunk = new Float64Array(25);
     for (let i = 0; i < 25; i++) {
@@ -469,8 +482,9 @@ test("16-node connectome binds PAC/RSA by declared node_roles, refuses missing r
 
 test("SSPE worklet slot holds pure Gaussian noise and admits clean slow waves with one fixed unit-independent config across uV and V scales", () => {
   for (const scenario of [
-    { label: "microvolt", noiseSd: 40, waveAmp: 50, minAmp: 1 },
-    { label: "volt", noiseSd: 40e-6, waveAmp: 50e-6, minAmp: 1e-6 },
+    // The sleep gate reads microvolts and needs 30 s without waking waves, then 60 s of sleep.
+    { label: "microvolt", noiseSd: 40, waveAmp: 50, minAmp: 1, wavePackets: 1_560, cues: true },
+    { label: "volt", noiseSd: 40e-6, waveAmp: 50e-6, minAmp: 1e-6, wavePackets: 128, cues: false },
   ]) {
     const telemetrySab = new SharedArrayBuffer(TELEMETRY_SAB_BYTES);
     const telemetryData = new Float64Array(telemetrySab, 8, 16);
@@ -547,7 +561,7 @@ test("SSPE worklet slot holds pure Gaussian noise and admits clean slow waves wi
     // Feed clean 0.85 Hz slow wave on the EXACT SAME config (no reconfiguration!).
     let sampleIdx = 0;
     let admitQuanta = 0;
-    for (let pkt = 0; pkt < 128; pkt += 1) {
+    for (let pkt = 0; pkt < scenario.wavePackets; pkt += 1) {
       const samples = Array.from({ length: 16 }, () => {
         const v =
           scenario.waveAmp * Math.cos((2 * Math.PI * 0.85 * sampleIdx) / 256) +
@@ -574,9 +588,10 @@ test("SSPE worklet slot holds pure Gaussian noise and admits clean slow waves wi
       admitQuanta > 500,
       `${scenario.label}: expected >500 Admit quanta on clean slow wave, got ${admitQuanta}`,
     );
-    assert.ok(
+    assert.equal(
       telemetryData[11] >= 2,
-      `${scenario.label}: expected >= 2 SWS PLAS bursts, got ${telemetryData[11]}`,
+      scenario.cues,
+      `${scenario.label}: unexpected number of SWS PLAS bursts: ${telemetryData[11]}`,
     );
 
     host.send({ type: "query_sspe_variance", slotIdx: 0 });
