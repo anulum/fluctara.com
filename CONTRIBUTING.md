@@ -80,7 +80,7 @@ in the checkout untouched.
 
 ## Dockerfile checks
 
-With Hadolint 2.19.0 on `PATH`, run `pnpm lint:dockerfiles` from the repository root.
+With Hadolint 2.20.0 on `PATH`, run `pnpm lint:dockerfiles` from the repository root.
 CI verifies the Linux x86-64 release checksum before running the same check.
 Preflight and CI require `.devcontainer/Dockerfile` in Git and lint
 tracked `Dockerfile`, `Dockerfile.*` and `*.dockerfile` names at any depth, ignoring case.
