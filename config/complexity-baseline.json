@@ -5,7 +5,7 @@
   "public/breath-mic-worklet.js:FluctaraBreathMicProcessor.process": 18,
   "public/closedloop-worklet.js:FluctaraClosedLoopWorklet.constructor": 15,
   "public/closedloop-worklet.js:FluctaraClosedLoopWorklet.process": 18,
-  "public/closedloop-worklet.js:FluctaraClosedLoopWorklet.receive": 58,
+  "public/closedloop-worklet.js:FluctaraClosedLoopWorklet.receive": 57,
   "public/loopback-worklet.js:FluctaraLoopbackCaptureWorklet.process": 21,
   "public/noise-worklet.js:FluctaraNoiseStream.constructor.this.port.onmessage.=>": 14,
   "public/noise-worklet.js:FluctaraNoiseStream.process": 11,
