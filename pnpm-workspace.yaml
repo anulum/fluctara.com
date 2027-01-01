@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — Package policy and dependency advisory disposition
@@ -24,7 +24,7 @@ overrides:
   'zod@<4.6.7': 4.6.7
   'linkify-it@<5.0.4': 5.0.4
   'markdown-it@<14.5.0': 14.5.0
-  '@typescript-eslint/typescript-estree>minimatch': 11.0.31
+  '@typescript-eslint/typescript-estree>minimatch': 11.0.33
   'cross-spawn@>=7.0.0 <7.1.0': 7.1.2
   'ws@>=8.0.0 <8.23.4': 8.23.4
 audit:
@@ -33,7 +33,7 @@ audit:
     # minimatch >=7.0.0 <11.0.1, GHSA-g3hv-75wg-m249: fixed only in minimatch 11,
     # which typedoc cannot use (0.28.20, the latest, needs ^10.2.5; with 11 it fails
     # "mini.matchOne is not a function"). Only the typedoc path stays at 10.x; the
-    # @typescript-eslint path is overridden to 11.0.31, which also closes GHSA-cf2h-pxjq-68xw
+    # @typescript-eslint path is overridden to 11.0.33, which also closes GHSA-cf2h-pxjq-68xw
     # (fixed in 11.0.7), GHSA-hqmv-qgp3-jx75 (fixed in 11.0.8), GHSA-3924-r96c-gp9w (fixed in
     # 11.0.10), GHSA-2mvf-44v5-7m6v (fixed in 11.0.11), GHSA-49wm-jrhm-7jr8 (fixed in 11.0.12),
     # GHSA-x3pc-7mcg-p4r2 (fixed in 11.0.14) and GHSA-j45f-28x4-x885 (fixed in 11.0.31).
@@ -53,7 +53,7 @@ audit:
     # contract of minimatch.escape(). Fixed only in 11.0.8, which typedoc cannot use (see
     # above). typedoc 0.28.20 never calls minimatch.escape(): dist/node-utils.js escapes
     # with its own escapeGlob and only constructs Minimatch over our own reviewed globs.
-    # The @typescript-eslint path is already on 11.0.31. Development tooling, absent from
+    # The @typescript-eslint path is already on 11.0.33. Development tooling, absent from
     # the production dependency tree. Reviewed 2026-12-03, 2026-12-17 and 2026-12-24 (unchanged:
     # typedoc 0.28.20 still needs ^10.2.5, the advisory is still active); review by 2027-01-31; remove
     # immediately when a typedoc release accepts minimatch 11.

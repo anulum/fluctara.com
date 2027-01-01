@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Calibration of the CI workflow modularity audit
@@ -117,7 +117,7 @@ test("the unpatched advisory exceptions are specific, dated and removed when wit
   assert.match(source, /typedoc 0\.28\.20 never calls minimatch\.escape\(\)/);
   assert.equal(source.match(/Review by 2027-01-31; remove immediately when a typedoc release accepts minimatch 11/g)?.length, 1);
   assert.match(source, /review by 2027-01-31; remove\n\s*# immediately when a typedoc release accepts minimatch 11/);
-  assert.equal(policy.overrides["@typescript-eslint/typescript-estree>minimatch"], "11.0.31");
+  assert.equal(policy.overrides["@typescript-eslint/typescript-estree>minimatch"], "11.0.33");
   assert.equal(Object.hasOwn(policy.overrides, "typedoc>minimatch"), false, "typedoc fails with minimatch 11");
 });
 
