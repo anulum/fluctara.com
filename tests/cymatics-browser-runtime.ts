@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Owned real HTTP runtime for browser source qualification
@@ -131,7 +131,7 @@ async function reapReleasedResponse(page: BrowserCommandContext["page"], id: str
   if (released!.size === 0) releasedResponses.delete(page);
 }
 
-/** Delay one unchanged, actual backend response to exercise native in-flight cancellation. */
+/** Delay one actual backend response, of audio its beginning, to exercise native in-flight cancellation. */
 async function holdCymaticsResponse({ page, context }: BrowserCommandContext, stage: "spectrum" | "images" | "activation" | "stream" | "experience-auth" | "experience-capabilities" | "experience-import" | "experience-export" | "experience-references" | "privacy-check", id = "default"): Promise<void> {
   const holds = responseHolds.get(page) ?? new Map<string, ResponseHold>();
   if (holds.has(id)) throw new Error("This browser already owns this in-flight response hold");
@@ -150,7 +150,10 @@ async function holdCymaticsResponse({ page, context }: BrowserCommandContext, st
       if (hold.started || hold.released) { await route.fallback(); return; }
       hold.started = true;
       try {
-        const response = await route.fetch({ timeout: HANGING_STEP_MS });
+        // A player that is stopped while it prepares has read the beginning only. The held request would read
+        // the whole recording at once, and the weekly place counts as used from half of it on.
+        const beginning = stage === "stream" ? { headers: { ...route.request().headers(), range: "bytes=0-65535" } } : {};
+        const response = await route.fetch({ timeout: HANGING_STEP_MS, ...beginning });
         hold.status = response.status(); hold.accept(hold.status);
         await released;
         await route.fulfill({ response });
