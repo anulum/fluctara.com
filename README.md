@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Web application README
@@ -16,7 +16,7 @@ Fluctara — Web application README
 
 [![CI](https://github.com/anulum/fluctara.com/actions/workflows/ci.yml/badge.svg)](https://github.com/anulum/fluctara.com/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/anulum/fluctara.com/branch/main/graph/badge.svg?precision=2)](https://codecov.io/gh/anulum/fluctara.com)
-[![Version](https://img.shields.io/badge/version-0.5.3-blue)](https://github.com/anulum/fluctara.com/releases)
+[![Version](https://img.shields.io/badge/version-0.5.4-blue)](https://github.com/anulum/fluctara.com/releases)
 [![Docs](https://img.shields.io/badge/docs-guides-blue)][guides]
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 [![REUSE status](https://api.reuse.software/badge/github.com/anulum/fluctara.com)](https://api.reuse.software/info/github.com/anulum/fluctara.com)

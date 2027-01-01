@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Contributing to the frontend
@@ -145,8 +145,8 @@ Use a new output directory and pass the previous archive to retain older
 versions. The result has links to each version and a copy of the latest guide.
 
 ```sh
-pnpm docs:archive --version 0.5.3 --output build/docs-release-0.5.3
-pnpm docs:archive --version 0.5.4 --output build/docs-release-0.5.4 --previous build/docs-release-0.5.3
+pnpm docs:archive --version 0.5.4 --output build/docs-release-0.5.4
+pnpm docs:archive --version 0.5.5 --output build/docs-release-0.5.5 --previous build/docs-release-0.5.4
 ```
 
 `pnpm docs:links:external` audits HTTP links using a one-day cache and writes

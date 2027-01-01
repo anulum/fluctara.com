@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Frontend changelog
@@ -13,6 +13,24 @@ Fluctara — Frontend changelog
 This changelog starts on 2026-11-18; earlier changes are recorded in the Git history.
 
 ## [Unreleased]
+
+## [0.5.4] — 2027-01-01
+
+The browser engines hold slow-wave cues behind their own sleep gate, and an EEG gap of more than two seconds begins
+the minute of steady deep sleep again.
+
+### Before you upgrade
+
+- Slow-wave cues pause for at least 60 seconds after the EEG was away for more than two seconds, also while another
+  sensor goes on.
+- It pairs with version 0.5.4 of the backend.
+
+### Changed (2027-01-01 — Engines with the default sleep gate)
+
+- The browser engines keep a sleep gate in front of slow-wave cues themselves.
+  The app attaches its gate as before. A pause of more than two seconds in the
+  EEG now begins the minute of steady deep sleep again, also while another
+  sensor goes on. Until now the cues went on in that case.
 
 ## [0.5.3] — 2026-12-31
 

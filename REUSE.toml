@@ -167,6 +167,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later AND CC-BY-4.0"
 [[annotations]]
 path = [
     "config/ci-workflow-inventory.json",
+    "config/runtime-sbom.cdx.json",
     "public/fluctara_wasm_bg.wasm",
     "public/fluctara_worklet_wasm_bg.wasm",
 ]
