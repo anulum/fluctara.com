@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Tests for the neurodivergent sensory-load governor and Calm Chrome policy.
@@ -9,13 +9,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SENSORY_LOAD_POLICIES,
+  clearSensoryChannelDemand,
   governForDocument,
   governSensoryLoad,
   isCalmChromeActive,
   normaliseSensoryLoadMode,
   policyForSensoryLoadMode,
+  readActiveSensoryDemands,
   readDocumentSensoryPolicy,
+  setSensoryChannelDemand,
   shouldSuppressSurpriseToast,
+  subscribeLiveSensoryLoad,
 } from "./sensory-load-governor";
 
 afterEach(() => {
@@ -211,6 +215,30 @@ describe("sensory-load governor", () => {
       expect(governed.totalLoad).toBeCloseTo(0.9, 10);
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+
+  it("tells its listeners only about a demand that really changed", () => {
+    let heard = 0;
+    const leave = subscribeLiveSensoryLoad(() => { heard += 1; });
+    try {
+      // A producer that never asked has nothing to take back.
+      setSensoryChannelDemand("audio", "silent", 0);
+      clearSensoryChannelDemand("audio", "silent");
+      expect(heard).toBe(0);
+      setSensoryChannelDemand("audio", "tone", 0.4);
+      setSensoryChannelDemand("audio", "tone", 0.4);
+      expect(heard).toBe(1);
+      setSensoryChannelDemand("visual", "pulse", 0.9);
+      setSensoryChannelDemand("visual", "ring", 0.9);
+      expect(readActiveSensoryDemands()).toEqual({ audioLoad: 0.4, visualLoad: 1, hapticLoad: 0 });
+      setSensoryChannelDemand("audio", "tone", 0);
+      clearSensoryChannelDemand("visual", "pulse");
+      clearSensoryChannelDemand("visual", "ring");
+      expect(heard).toBe(6);
+      expect(readActiveSensoryDemands()).toEqual({ audioLoad: 0, visualLoad: 0, hapticLoad: 0 });
+    } finally {
+      leave();
     }
   });
 
