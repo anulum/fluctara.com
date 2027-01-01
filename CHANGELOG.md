@@ -14,6 +14,20 @@ This changelog starts on 2026-11-18; earlier changes are recorded in the Git his
 
 ## [Unreleased]
 
+## [0.5.5] — 2027-01-02
+
+The membership page shows when a trial ends and leads to the member's own page at Polar.
+
+### Before you upgrade
+
+- It pairs with version 0.5.5 of the backend.
+
+### Fixed (2027-01-01 — Trial membership)
+
+- The membership page now shows when a Polar trial ends. Members can
+  cancel the trial or open their own page at Polar to change plans
+  without starting a second checkout.
+
 ## [0.5.4] — 2027-01-01
 
 The browser engines hold slow-wave cues behind their own sleep gate, and an EEG gap of more than two seconds begins

@@ -145,8 +145,8 @@ Use a new output directory and pass the previous archive to retain older
 versions. The result has links to each version and a copy of the latest guide.
 
 ```sh
-pnpm docs:archive --version 0.5.4 --output build/docs-release-0.5.4
-pnpm docs:archive --version 0.5.5 --output build/docs-release-0.5.5 --previous build/docs-release-0.5.4
+pnpm docs:archive --version 0.5.5 --output build/docs-release-0.5.5
+pnpm docs:archive --version 0.5.6 --output build/docs-release-0.5.6 --previous build/docs-release-0.5.5
 ```
 
 `pnpm docs:links:external` audits HTTP links using a one-day cache and writes
