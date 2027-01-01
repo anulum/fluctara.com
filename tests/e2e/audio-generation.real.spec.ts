@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — AudioGeneration real reload and idempotent native dispatch tests
@@ -24,7 +24,7 @@ test("AudioGeneration reuses native result after response loss and real reload",
   const panel = page.getByRole("region", { name: "Render capacity and results" });
   await page.getByLabel("Duration (s)", { exact: true }).fill("0.1");
   await page.getByRole("button", { name: "Generate", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(panel.getByRole("status")).toContainText("99 of 100");
   const saved = await page.evaluate(() => sessionStorage.getItem("fluctara_audio_intents_v1"));
   expect(saved).not.toBeNull();
@@ -56,7 +56,7 @@ test("AudioGeneration retains the original retry across an actual account switch
   const panel = page.getByRole("region", { name: "Render capacity and results" });
   await page.getByLabel("Duration (s)", { exact: true }).fill("0.1");
   await page.getByRole("button", { name: "Generate", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(panel.getByRole("status")).toContainText("99 of 100");
   const saved = await page.evaluate(() => sessionStorage.getItem("fluctara_audio_intents_v1"));
   expect(saved).not.toBeNull();

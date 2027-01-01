@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Real exported browser finding lifecycle and owner boundaries
@@ -187,7 +187,7 @@ test("a lost real create acknowledgement is replayed once with the same explicit
   const editor = await begin(page, id);
   const graph = await editor.getByRole("combobox", { name: "Owned source graph", exact: true }).inputValue();
   await editor.getByRole("button", { name: "Save finding", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await editor.getByLabel("Graph ID", { exact: true }).fill(graph);
   await editor.getByRole("button", { name: "Read exact graph ID", exact: true }).click();
   await expect(editor.getByRole("button", { name: "Save finding", exact: true })).toBeEnabled();
@@ -218,7 +218,7 @@ test("a second actual writer wins CAS and the stale browser correction is refuse
   await correction.getByLabel("Structured reason", { exact: true }).fill("stale_browser_writer");
   await correction.getByLabel("Correction reason", { exact: true }).fill("stale_review");
   await correction.getByRole("button", { name: "Save correction", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   const actual = await page.request.get("/api/v1/evidence-findings/" + id);
   expect(await actual.json()).toEqual(await winner.json());
   await expect(page.getByRole("article", { name: id + " · Revision 2", exact: true })).toHaveCount(0);
@@ -242,7 +242,7 @@ test("actual corrupted list data is refused and an explicit fresh read recovers"
     }
   });
   await page.goto("/evidence/findings");
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open finding finding.alice.0", exact: true })).toHaveCount(0);
   // Remove the fault, then let every intercepted real response finish before the fresh read.
   corrupt = false;
