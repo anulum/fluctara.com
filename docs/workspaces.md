@@ -1,8 +1,8 @@
 <!--
 SPDX-License-Identifier: AGPL-3.0-or-later
 Commercial license available
-© Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-© Code 2020–2026 Miroslav Šotek. All rights reserved.
+© Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+© Code 2020–2027 Miroslav Šotek. All rights reserved.
 ORCID: 0009-0009-3560-0851
 Contact: www.anulum.li | protoscience@anulum.li
 Fluctara — Workspace guide
@@ -288,16 +288,17 @@ boundaries and real browser/API verification.
 ## Membership and billing
 
 The membership page and navigation share the caller-bound `/api/v1/membership/capabilities`
-projection. Current plan includes valid operator grants and paid entitlements.
-The paid subscription is displayed separately so its renewal and cancellation
-remain available when a higher grant supplies access. Completed billing actions
-refresh the shared projection; unavailable membership disables new purchases and
-provides retry. Plans already covered by effective membership are not offered as
+projection. Current plan includes valid trials, paid plans and operator grants.
+The page shows the subscription separately, so the member can still manage
+it when a higher grant supplies access. A trial shows its end date in the
+browser's time zone. If the date is missing or invalid, the page says so.
+Completed billing actions refresh the shared projection. If the plan cannot
+be read, the member can retry and new purchases stay disabled. Plans already covered by effective membership are not offered as
 upgrades. Bought programme files retain their separate purchase authorisation.
 
-A member with a running paid plan changes it on their own page at the payment
-provider, not through a second checkout. Both the plan cards and Open your page
-at Polar request a new short-lived address from `POST /api/v1/billing/portal`.
+Members manage a trial or a paid plan on their own page at Polar.
+Both the plan cards and Open your page at Polar request a new short-lived
+address from `POST /api/v1/billing/portal`.
 The page follows it only to Polar's own sites and never stores it. A cancelled
 plan shows the day until which access lasts, in the time zone of the browser.
 When the account became a member elsewhere meanwhile, the server refuses a

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Backend client: membership plans, capabilities and billing
@@ -76,13 +76,13 @@ export interface BillingMode {
 
 /** The caller's current subscription. */
 export interface Subscription {
-  /** Tier the subscription grants; `FREE` when the account has none. */
+  /** Plan named by billing. The access policy decides the effective tier. */
   tier: string;
-  /** Subscription state, for example `active` or `canceled`; `none` without a subscription. */
+  /** Billing state such as `active`, `trialing` or `canceled`. Without a subscription this is `none`. */
   status: string;
   /** Billing interval: `monthly`, `yearly`, or `granted` for an operator access grant. */
   interval?: string;
-  /** When the paid or granted period ends, as an ISO 8601 timestamp, or `null`. */
+  /** End of the trial, paid period or grant as an ISO 8601 timestamp with offset, or `null`. */
   current_period_end?: string | null;
   /** When a cancellation was requested, as an ISO 8601 timestamp; access lasts until the period ends. */
   canceled_at?: string | null;

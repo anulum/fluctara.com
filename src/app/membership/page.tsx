@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Commercial license available
-// © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-// © Code 2020–2026 Miroslav Šotek. All rights reserved.
+// © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+// © Code 2020–2027 Miroslav Šotek. All rights reserved.
 // ORCID: 0009-0009-3560-0851
 // Contact: www.anulum.li | protoscience@anulum.li
 // Fluctara — Membership & billing: compare tiers, upgrade (demo mode completes
@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { AppHeader } from "@/components/AppHeader";
 import { useMembershipAccess } from "@/components/MembershipAccessProvider";
+import { localDay, membershipBilling, type BillingSummary } from "@/lib/membership-billing";
 import { RefusedRequestError } from "@/lib/api-client/transport";
 import {
   api,
@@ -54,11 +55,6 @@ function price(tier: MembershipTier, interval: "monthly" | "yearly"): string {
   return `${tier.currency.toUpperCase()} ${amount.toFixed(2)}/${interval === "monthly" ? "mo" : "yr"}`;
 }
 
-/** Whether the account pays for a running membership, unlike an operator grant or an ended one. */
-function isPaidMembership(subscription: Subscription | null): boolean {
-  return subscription?.status === "active" && subscription.source !== "granted_access";
-}
-
 /**
  * The page at Polar where the choice of a plan goes on: the member's own page, or a new order.
  * The demonstration completes the order here and has no such page.
@@ -77,22 +73,6 @@ async function paymentPage(
 /** The account became a member or lost its membership meanwhile. */
 function membershipChanged(refusal: unknown): boolean {
   return refusal instanceof RefusedRequestError && (refusal.status === 409 || refusal.status === 404);
-}
-
-/** The day of an instant where the reader is, as `YYYY-MM-DD`; a server names it in UTC. */
-function localDay(instant: string): string {
-  const at = new Date(instant);
-  const two = (part: number) => String(part).padStart(2, "0");
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
-}
-
-/** Say what happens at the end of the paid period. */
-function periodText(subscription: Subscription, periodEnded: boolean): string {
-  if (!subscription.current_period_end) return "";
-  const day = localDay(subscription.current_period_end);
-  if (periodEnded) return ` · period ended ${day}`;
-  if (subscription.status !== "active") return ` · period ends ${day}`;
-  return subscription.canceled_at ? ` · cancelled, access until ${day}` : ` · renews ${day}`;
 }
 
 /** What a plan includes: its limits and what it adds, or where its terms are agreed. */
@@ -118,10 +98,9 @@ function PlanItems({ plan }: { plan: MembershipTier }) {
 }
 
 /** The present plan, its period and the button that cancels a running membership. */
-function CurrentPlan({ tier, subscription, periodEnded, busy, onCancel }: {
+function CurrentPlan({ tier, billing, busy, onCancel }: {
   tier: string;
-  subscription: Subscription | null;
-  periodEnded: boolean;
+  billing: BillingSummary;
   busy: string | null;
   onCancel: () => void;
 }) {
@@ -130,15 +109,9 @@ function CurrentPlan({ tier, subscription, periodEnded, busy, onCancel }: {
       <div>
         <p className="text-sm text-muted">Current plan</p>
         <p className="font-mono text-lg uppercase">{tier}</p>
-        {subscription && subscription.status !== "none" && (
-          <p className="mt-1 text-sm text-muted">
-            {subscription.source === "granted_access"
-              ? "Operator granted access"
-              : `Paid subscription: ${subscription.tier} · ${subscription.status}${periodText(subscription, periodEnded)}`}
-          </p>
-        )}
+        {billing.description && <p className="mt-1 text-sm text-muted">{billing.description}</p>}
       </div>
-      {isPaidMembership(subscription) && !subscription?.canceled_at && (
+      {billing.canCancel && (
         <button
           onClick={onCancel}
           disabled={busy !== null}
@@ -306,7 +279,8 @@ function MembershipContent() {
   const currentTier = plan.status === "ready" ? plan.value?.tier.toLowerCase() : null;
   const canPurchase = paidFor >= rereads && plan.status === "ready" && provider !== "stripe";
   const currentLevel = tiers.find((tier) => tier.tier.toLowerCase() === currentTier)?.level;
-  const isMember = provider === "polar" && isPaidMembership(subscription);
+  const billing = membershipBilling(subscription, provider, periodEnded);
+  const isMember = billing.usePortal;
   const upgradeVerb = isMember ? "Change" : "Upgrade";
 
   const upgrade = useCallback(
@@ -384,8 +358,7 @@ function MembershipContent() {
 
         <CurrentPlan
           tier={currentTier ?? (plan.status === "loading" ? "Checking membership…" : "Membership unavailable")}
-          subscription={subscription}
-          periodEnded={periodEnded}
+          billing={billing}
           busy={busy}
           onCancel={() => void cancel()}
         />
