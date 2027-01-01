@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Commercial license available
-# © Concepts 1996–2026 Miroslav Šotek. All rights reserved.
-# © Code 2020–2026 Miroslav Šotek. All rights reserved.
+# © Concepts 1996–2027 Miroslav Šotek. All rights reserved.
+# © Code 2020–2027 Miroslav Šotek. All rights reserved.
 # ORCID: 0009-0009-3560-0851
 # Contact: www.anulum.li | protoscience@anulum.li
 # Fluctara — CI static analysis and workflow governance
@@ -88,13 +88,13 @@ jobs:
         # ShellCheck over every run block; .github/actionlint.yaml accepts ubuntu-26.04.
         run: pnpm lint:workflows
 
-      - name: Install typos 1.53.0 at its release digest
+      - name: Install typos 1.54.0 at its release digest
         # The release archive, verified against the SHA-256 GitHub records for
-        # typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz; the pre-commit hook pins the same release.
+        # typos-v1.54.0-x86_64-unknown-linux-musl.tar.gz; the pre-commit hook pins the same release.
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/typos.tar.gz" \
-            https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz
-          echo "e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681  $RUNNER_TEMP/typos.tar.gz" \
+            https://github.com/crate-ci/typos/releases/download/v1.54.0/typos-v1.54.0-x86_64-unknown-linux-musl.tar.gz
+          echo "12111285386a5aac0785547f4472f20d82194b95fe0db5bdf525eae20bb9c52b  $RUNNER_TEMP/typos.tar.gz" \
             | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/typos-bin"
           tar -xzf "$RUNNER_TEMP/typos.tar.gz" -C "$RUNNER_TEMP/typos-bin" ./typos

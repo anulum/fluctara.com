@@ -124,7 +124,7 @@
         "pnpm test:dockerfiles",
         "shell Install immutable Actionlint revision",
         "pnpm lint:workflows",
-        "shell Install typos 1.53.0 at its release digest",
+        "shell Install typos 1.54.0 at its release digest",
         "pnpm lint:spelling",
         "pnpm test:spelling",
         "pnpm lint:shell",
