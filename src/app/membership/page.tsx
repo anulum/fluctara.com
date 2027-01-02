@@ -159,8 +159,8 @@ function PlanChange({ busy, onOpen }: { busy: string | null; onOpen: () => void 
   );
 }
 
-function readyTier(plan: ReturnType<typeof useMembershipAccess>): string | null {
-  return plan.status === "ready" ? (plan.value?.tier.toLowerCase() ?? null) : null;
+function readyTier(plan: ReturnType<typeof useMembershipAccess>): string | null | undefined {
+  return plan.status === "ready" ? plan.value?.tier.toLowerCase() : null;
 }
 
 function billingBadgeText(provider: string, live: boolean): string {
