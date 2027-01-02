@@ -30,16 +30,46 @@ export function localDay(instant: string, unavailable = "Date unavailable"): str
   return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
 }
 
-function periodText(subscription: Subscription, ended: boolean): string {
+const INACTIVE_BILLING: BillingSummary = {
+  description: null,
+  usePortal: false,
+  canCancel: false,
+};
+
+function activePeriodLabel(subscription: Subscription, day: string, ended: boolean): string {
   const trial = subscription.status === "trialing";
+  if (ended) return trial ? `ended ${day}` : `period ended ${day}`;
+  if (!trial && subscription.status !== "active") return `period ends ${day}`;
+  if (subscription.canceled_at) return `cancelled, access until ${day}`;
+  return trial ? `ends ${day}` : `renews ${day}`;
+}
+
+function periodText(subscription: Subscription, ended: boolean): string {
   const end = subscription.current_period_end;
-  if (!end && !trial) return "";
+  if (!end && subscription.status !== "trialing") return "";
   const day = localDay(end ?? "", "");
   if (!day) return " · end date unavailable";
-  if (ended) return trial ? ` · ended ${day}` : ` · period ended ${day}`;
-  if (!trial && subscription.status !== "active") return ` · period ends ${day}`;
-  if (subscription.canceled_at) return ` · cancelled, access until ${day}`;
-  return trial ? ` · ends ${day}` : ` · renews ${day}`;
+  return ` · ${activePeriodLabel(subscription, day, ended)}`;
+}
+
+function staticBillingSummary(subscription: Subscription | null): BillingSummary | null {
+  if (!subscription || subscription.status === "none") return INACTIVE_BILLING;
+  if (subscription.source === "granted_access") {
+    return { ...INACTIVE_BILLING, description: "Operator granted access" };
+  }
+  if (subscription.status === "trial_ended") {
+    return { ...INACTIVE_BILLING, description: `${subscription.tier} trial · ended` };
+  }
+  return null;
+}
+
+function canCancelSubscription(
+  subscription: Subscription,
+  usePortal: boolean,
+  periodEnded: boolean,
+): boolean {
+  if (subscription.canceled_at) return false;
+  return subscription.status === "active" || (usePortal && !periodEnded);
 }
 
 /** Describe the billing record and choose how to manage it without assigning a tier. */
@@ -48,24 +78,18 @@ export function membershipBilling(
   provider: string,
   periodEnded: boolean,
 ): BillingSummary {
-  if (!subscription || subscription.status === "none") {
-    return { description: null, usePortal: false, canCancel: false };
-  }
-  if (subscription.source === "granted_access") {
-    return { description: "Operator granted access", usePortal: false, canCancel: false };
-  }
-  const { status, tier } = subscription;
-  if (status === "trial_ended") {
-    return { description: `${tier} trial · ended`, usePortal: false, canCancel: false };
-  }
+  const fixed = staticBillingSummary(subscription);
+  if (fixed) return fixed;
+  const active = subscription!;
+  const { status, tier } = active;
   const trial = status === "trialing";
   const usePortal = provider === "polar" && (status === "active" || trial);
   const name = trial ? `${tier} trial` : `Paid subscription: ${tier} · ${status}`;
   return {
-    description: name + periodText(subscription, periodEnded),
+    description: name + periodText(active, periodEnded),
     // Polar blocks a second checkout while it still lists the subscription.
     usePortal,
     // The local cancellation endpoint accepts only active records outside Polar.
-    canCancel: !subscription.canceled_at && (status === "active" || (usePortal && !periodEnded)),
+    canCancel: canCancelSubscription(active, usePortal, periodEnded),
   };
 }

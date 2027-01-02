@@ -159,6 +159,55 @@ function PlanChange({ busy, onOpen }: { busy: string | null; onOpen: () => void 
   );
 }
 
+function readyTier(plan: ReturnType<typeof useMembershipAccess>): string | null {
+  return plan.status === "ready" ? (plan.value?.tier.toLowerCase() ?? null) : null;
+}
+
+function billingBadgeText(provider: string, live: boolean): string {
+  if (provider === "stripe") return "New checkout unavailable";
+  return live ? `Live ${provider} billing` : "Demo billing";
+}
+
+function currentPlanTierText(currentTier: string | null | undefined, status: string): string {
+  if (currentTier) return currentTier;
+  return status === "loading" ? "Checking membership…" : "Membership unavailable";
+}
+
+function StripeNotice({ provider }: { provider: string }) {
+  if (provider !== "stripe") return null;
+  return (
+    <p className="mt-4 text-sm text-muted">
+      New memberships require Polar checkout. Stripe checkout is not available yet.
+    </p>
+  );
+}
+
+function MembershipAlerts({ message, showRetry, busy, onRetry }: {
+  message: string | null;
+  showRetry: boolean;
+  busy: string | null;
+  onRetry: () => void;
+}) {
+  return (
+    <>
+      {message && (
+        <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
+          {message}
+        </p>
+      )}
+      {showRetry && (
+        <button
+          onClick={onRetry}
+          disabled={busy !== null}
+          className="mt-3 rounded-full border border-border px-4 py-2 text-sm"
+        >
+          Retry
+        </button>
+      )}
+    </>
+  );
+}
+
 /** Membership plans, billing status, checkout, and invoice history. */
 export default function MembershipPage() {
   const { user, hydrated } = useAuth();
@@ -276,7 +325,7 @@ function MembershipContent() {
     return () => window.removeEventListener("pageshow", back);
   }, [load, access]);
 
-  const currentTier = plan.status === "ready" ? plan.value?.tier.toLowerCase() : null;
+  const currentTier = readyTier(plan);
   const canPurchase = paidFor >= rereads && plan.status === "ready" && provider !== "stripe";
   const currentLevel = tiers.find((tier) => tier.tier.toLowerCase() === currentTier)?.level;
   const billing = membershipBilling(subscription, provider, periodEnded);
@@ -339,6 +388,9 @@ function MembershipContent() {
     }
   }, [refresh, access]);
 
+  const alertMessage = error ?? unread;
+  const showRetry = unread !== null || plan.status === "error";
+
   return (
     <div className="flex-1">
       <AppHeader />
@@ -346,18 +398,14 @@ function MembershipContent() {
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-semibold">Membership</h2>
           <span className="rounded-full border border-border px-3 py-1 text-xs text-muted">
-            {provider === "stripe" ? "New checkout unavailable" : live ? `Live ${provider} billing` : "Demo billing"}
+            {billingBadgeText(provider, live)}
           </span>
         </div>
 
-        {provider === "stripe" && (
-          <p className="mt-4 text-sm text-muted">
-            New memberships require Polar checkout. Stripe checkout is not available yet.
-          </p>
-        )}
+        <StripeNotice provider={provider} />
 
         <CurrentPlan
-          tier={currentTier ?? (plan.status === "loading" ? "Checking membership…" : "Membership unavailable")}
+          tier={currentPlanTierText(currentTier, plan.status)}
           billing={billing}
           busy={busy}
           onCancel={() => void cancel()}
@@ -365,21 +413,12 @@ function MembershipContent() {
 
         {isMember && <PlanChange busy={busy} onOpen={() => void upgrade(PORTAL_BUTTON)} />}
 
-        {(error ?? unread) && (
-          <p role="alert" className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm text-red-400">
-            {error ?? unread}
-          </p>
-        )}
-
-        {(unread !== null || plan.status === "error") && (
-          <button
-            onClick={() => { access.refresh(); setError(null); setUnread(null); load(); }}
-            disabled={busy !== null}
-            className="mt-3 rounded-full border border-border px-4 py-2 text-sm"
-          >
-            Retry
-          </button>
-        )}
+        <MembershipAlerts
+          message={alertMessage}
+          showRetry={showRetry}
+          busy={busy}
+          onRetry={() => { access.refresh(); setError(null); setUnread(null); load(); }}
+        />
 
         <div className="mt-6 inline-flex rounded-full border border-border p-1 text-sm">
           {(["monthly", "yearly"] as const).map((iv) => (
